@@ -276,6 +276,7 @@ class ConfirmSheet extends StatelessWidget {
       ),
       child: SingleChildScrollView(
         padding: EdgeInsetsDirectional.only(
+          top: 20,
           start: AppTokens.gap,
           end: AppTokens.gap,
           bottom: AppTokens.gap + MediaQuery.viewInsetsOf(context).bottom,
@@ -287,6 +288,7 @@ class ConfirmSheet extends StatelessWidget {
             Text(title, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: AppTokens.compactGap),
             ...children,
+            const SizedBox(height: AppTokens.gap),
             ...actions,
           ],
         ),

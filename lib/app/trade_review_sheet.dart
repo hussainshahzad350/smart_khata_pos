@@ -83,11 +83,7 @@ class _TradeReviewSheetState extends State<TradeReviewSheet> {
         ),
       ],
       children: [
-        for (final item in widget.items)
-          MoneyRow(
-            label: R.namedQuantity(item.name, item.quantity),
-            amount: item.amount,
-          ),
+        for (final item in widget.items) TradeReviewItem(item: item),
         if (!widget.sale && widget.freight > 0)
           MoneyRow(label: R.freightLabel, amount: widget.freight),
         const Divider(height: AppTokens.compactGap),
@@ -95,6 +91,51 @@ class _TradeReviewSheetState extends State<TradeReviewSheet> {
         if (warning) InfoBanner(R.belowCost, warning: true),
         if (error != null) InfoBanner(error!, error: true),
         if (guard != null) InfoBanner(guard!, error: true),
+      ],
+    ),
+  );
+}
+
+/// Keeps the quantity beside the name and the amount on the same item row.
+class TradeReviewItem extends StatelessWidget {
+  const TradeReviewItem({super.key, required this.item});
+  final ReceiptLine item;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 3,
+          child: Semantics(
+            label: '${item.name} × ${item.quantity}',
+            excludeSemantics: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: Text(
+                    item.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text(' × ${item.quantity}', softWrap: false),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: AppTokens.innerGap),
+        Expanded(
+          flex: 2,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.topEnd,
+            child: AmountText(item.amount),
+          ),
+        ),
       ],
     ),
   );
