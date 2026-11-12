@@ -1,3 +1,4 @@
+import '../core/display_dates.dart';
 import '../l10n/redesign_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,7 +84,7 @@ class _TransactionDetail extends ConsumerWidget {
                   '${d.title} ${d.number}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                Text('${d.day} · ${d.time}'),
+                Text('${readableDate(d.day)} · ${d.time}'),
                 if (d.type == 'INVESTMENT' && d.stockOnly)
                   Text(R.items(d.items.length)),
                 Align(

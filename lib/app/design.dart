@@ -1,3 +1,4 @@
+import '../core/display_dates.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/finance.dart';
@@ -843,12 +844,11 @@ class HistoryCashSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dates = range;
-    final dateFormat = MaterialLocalizations.of(context);
     final period = dates == null
         ? 'All dates'
         : dates.start == dates.end
-        ? dateFormat.formatCompactDate(dates.start)
-        : '${dateFormat.formatCompactDate(dates.start)} – ${dateFormat.formatCompactDate(dates.end)}';
+        ? readableDate(dates.start.toIso8601String())
+        : '${readableDate(dates.start.toIso8601String())} – ${readableDate(dates.end.toIso8601String())}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

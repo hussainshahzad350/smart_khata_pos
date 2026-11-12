@@ -1,3 +1,4 @@
+import '../core/display_dates.dart';
 import '../l10n/redesign_strings.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -41,7 +42,7 @@ class ReceiptCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Text(
-                  '${data.date} · ${data.time}',
+                  '${readableDate(data.date)} · ${data.time}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (data.cancelled)

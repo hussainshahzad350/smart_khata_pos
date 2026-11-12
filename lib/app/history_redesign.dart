@@ -1,3 +1,4 @@
+import '../core/display_dates.dart';
 import '../l10n/redesign_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -172,7 +173,7 @@ class HistoryRedesignState extends ConsumerState<HistoryRedesign> {
               children: [
                 Expanded(
                   child: Text(
-                    '${range!.start.toIso8601String().substring(0, 10)} – ${range!.end.toIso8601String().substring(0, 10)}',
+                    '${readableDate(range!.start.toIso8601String())} – ${readableDate(range!.end.toIso8601String())}',
                   ),
                 ),
                 TextButton(onPressed: clear, child: const Text(R.clearFilters)),

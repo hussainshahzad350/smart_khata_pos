@@ -1,3 +1,4 @@
+import '../core/display_dates.dart';
 import 'package:drift/drift.dart' show QueryRow;
 import '../core/finance.dart';
 
@@ -88,27 +89,15 @@ List<LedgerEvent> ledgerEvents(
 
 String postingDayLabel(String day, {DateTime? now}) {
   final local = (now ?? DateTime.now()).toUtc().add(const Duration(hours: 5));
-  final today = DateTime(local.year, local.month, local.day);
+  final today = DateTime.utc(local.year, local.month, local.day);
   final parsed = DateTime.tryParse(day);
   if (parsed == null) return day;
-  final distance = today.difference(parsed).inDays;
+  final distance = today
+      .difference(DateTime.utc(parsed.year, parsed.month, parsed.day))
+      .inDays;
   if (distance == 0) return 'Today';
   if (distance == 1) return 'Yesterday';
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return '${parsed.day} ${months[parsed.month - 1]}${parsed.year == today.year ? '' : ' ${parsed.year}'}';
+  return readableDate(day);
 }
 
 String? cancellationDescription(LedgerEvent event) {

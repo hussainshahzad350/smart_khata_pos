@@ -1,18 +1,10 @@
+import '../core/display_dates.dart';
+export '../core/display_dates.dart' show karachiDay, postingTime;
 import '../l10n/redesign_strings.dart';
 import 'package:drift/drift.dart' show QueryRow, Variable;
 import '../core/finance.dart';
 import '../data/shop_database.dart';
 import '../data/trade.dart';
-
-String karachiDay(DateTime instant) => instant
-    .toUtc()
-    .add(const Duration(hours: 5))
-    .toIso8601String()
-    .substring(0, 10);
-String postingTime(String utc) {
-  final t = DateTime.parse(utc).toUtc().add(const Duration(hours: 5));
-  return '${t.hour % 12 == 0 ? 12 : t.hour % 12}:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
-}
 
 int wholeRupees(int paisa) {
   final n = BigInt.from(paisa).abs();
@@ -53,7 +45,7 @@ class ReceiptData {
   String get text => [
     shop,
     R.receiptTitle(number),
-    '$date · $time',
+    '${readableDate(date)} · $time',
     for (final l in items)
       '${l.name}\n${l.quantity} × ${money(l.unitPrice)}  ${money(l.amount)}',
     R.totalText(money(total)),

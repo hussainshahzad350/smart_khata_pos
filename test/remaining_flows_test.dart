@@ -88,7 +88,7 @@ void main() {
     final now = DateTime.utc(2026, 10, 24, 20); // 25 Oct in Karachi.
     expect(postingDayLabel('2026-10-25', now: now), 'Today');
     expect(postingDayLabel('2026-10-24', now: now), 'Yesterday');
-    expect(postingDayLabel('2026-10-15', now: now), '15 Oct');
+    expect(postingDayLabel('2026-10-15', now: now), '15 Oct 2026');
     expect(postingDayLabel('2025-10-15', now: now), '15 Oct 2025');
   });
   Future<void> mountSale(WidgetTester tester, {int price = 20000}) async {

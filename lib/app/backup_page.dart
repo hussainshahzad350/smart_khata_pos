@@ -1,3 +1,4 @@
+import '../core/display_dates.dart';
 import 'design.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -215,7 +216,7 @@ class _BackupPageState extends State<BackupPage> {
               for (final file in files)
                 ListTile(
                   title: Text(
-                    'Before restore · ${file.lastModifiedSync().toLocal()}',
+                    'Before restore · ${readableTimestamp(file.lastModifiedSync())}',
                   ),
                   onTap: () => Navigator.pop(c, file),
                 ),
@@ -285,7 +286,7 @@ class _BackupPageState extends State<BackupPage> {
                       Text(
                         lastExport == null
                             ? 'Not yet'
-                            : lastExport!.toLocal().toString().substring(0, 16),
+                            : readableTimestamp(lastExport!),
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ],
@@ -406,7 +407,7 @@ class RestoreReviewPage extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                'Backup: ${preview.business}\nCreated: ${preview.createdAt}\nEntries: ${preview.entries}\nCash: ${money(preview.cash)}\nStock value: ${money(preview.stock)}',
+                'Backup: ${preview.business}\nCreated: ${readableTimestamp(DateTime.parse(preview.createdAt))}\nEntries: ${preview.entries}\nCash: ${money(preview.cash)}\nStock value: ${money(preview.stock)}',
                 textAlign: TextAlign.center,
               ),
               const Divider(height: 32),
