@@ -1,0 +1,101 @@
+import '../l10n/redesign_strings.dart';
+import 'package:flutter/material.dart';
+import '../data/trade.dart';
+import 'design.dart';
+import 'redesign_models.dart';
+import 'redesign_widgets.dart';
+
+class TradeReviewSheet extends StatefulWidget {
+  const TradeReviewSheet({
+    super.key,
+    required this.sale,
+    required this.total,
+    required this.items,
+    required this.onConfirm,
+    this.freight = 0,
+  });
+  final bool sale;
+  final int total, freight;
+  final List<ReceiptLine> items;
+  final Future<String> Function(bool acknowledged) onConfirm;
+  @override
+  State<TradeReviewSheet> createState() => _TradeReviewSheetState();
+}
+
+class _TradeReviewSheetState extends State<TradeReviewSheet> {
+  bool busy = false, warning = false, acknowledged = false;
+  String? error, guard;
+  Future<void> confirm({bool continueAnyway = false}) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+      guard = null;
+      acknowledged = acknowledged || continueAnyway;
+    });
+    try {
+      final id = await widget.onConfirm(acknowledged);
+      if (mounted) Navigator.pop(context, id);
+    } on SalePriceWarning {
+      if (mounted) setState(() => warning = true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = widget.sale ? R.saleError : R.purchaseError;
+          guard =
+              e is StateError && e.message.toString().startsWith('Not enough')
+              ? e.message.toString()
+              : null;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !busy,
+    child: ConfirmSheet(
+      title: widget.sale ? R.confirmSale : R.confirmPurchase,
+      actions: [
+        if (warning)
+          FilledButton(
+            onPressed: busy ? null : () => confirm(continueAnyway: true),
+            child: const Text(R.continueAnyway),
+          )
+        else
+          FilledButton(
+            onPressed: busy ? null : confirm,
+            child: Text(
+              busy
+                  ? R.saving
+                  : error != null
+                  ? R.retry
+                  : widget.sale
+                  ? R.confirmSale
+                  : R.confirmPurchase,
+            ),
+          ),
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(context),
+          child: const Text(R.backToEdit),
+        ),
+      ],
+      children: [
+        for (final item in widget.items)
+          MoneyRow(
+            label: R.namedQuantity(item.name, item.quantity),
+            amount: item.amount,
+          ),
+        if (!widget.sale && widget.freight > 0)
+          MoneyRow(label: R.freightLabel, amount: widget.freight),
+        const Divider(height: AppTokens.compactGap),
+        MoneyRow(label: widget.sale ? R.collect : R.pay, amount: widget.total),
+        if (warning) InfoBanner(R.belowCost, warning: true),
+        if (error != null) InfoBanner(error!, error: true),
+        if (guard != null) InfoBanner(guard!, error: true),
+      ],
+    ),
+  );
+}

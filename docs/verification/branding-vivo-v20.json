@@ -1,0 +1,11 @@
+{
+  "passed": false,
+  "startedAtUtc": "2026-10-25T08:40:23.855235Z",
+  "completedAtUtc": "2026-10-25T08:40:38.139485Z",
+  "failures": [
+    {
+      "test": "branding and onboarding use an isolated ledger",
+      "details": "\u2550\u2550\u2561 EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK \u255e\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\nThe following message was thrown:\nMultiple exceptions (2) were detected during the running of the\ncurrent test, and at least one was unexpected.\n\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-07",
+  "versionName": "1.1.5",
+  "versionCode": 7,
+  "apk": "output\\android\\smart-khata-1.1.5-release.apk",
+  "bytes": 21052847,
+  "sha256": "04d64040f812c3fc6fe45fa8082b28a5028b06148cdabe864180db6a7c577d47",
+  "signatureVerified": true,
+  "certificateMatchesPreviousRelease": true,
+  "certificateSha256": "de6793fa716e2dfaa563305c844a495e72260c98f0acabfb059029da0b0003d9",
+  "device": "Vivo V2025 / 4cd3434d",
+  "installedOnPhone": true,
+  "testsPassed": 115,
+  "analysis": "No issues found",
+  "schemaChanged": false,
+  "ownerRecordsSavedDuringVerification": false,
+  "visibleMetricsBefore": {
+    "Cash available": "13,047",
+    "Stock value": "42,699.37",
+    "Today's profit": "0",
+    "Products": "32"
+  },
+  "visibleMetricsAfter": {
+    "Cash available": "13,047",
+    "Stock value": "42,699.37",
+    "Today's profit": "0",
+    "Products": "32"
+  },
+  "firstProductHeightPixelsBefore": 330,
+  "firstProductHeightPixelsAfter": 234,
+  "phoneChecks": {
+    "visible_balances_and_product_count_retained": true,
+    "stock_action_outside_list": true,
+    "stock_card_shorter": true,
+    "history_date_context": true,
+    "history_opening_explanation": true,
+    "report_calculation": true,
+    "report_all_dates": true
+  },
+  "screenshots": "output\\usability-polish-1.1.5",
+  "testLog": "tmp/usability-polish-tests.log",
+  "analysisLog": "tmp/usability-polish-analysis.log",
+  "buildLog": "tmp/usability-polish-build.log"
+}

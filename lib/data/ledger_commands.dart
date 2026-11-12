@@ -1,0 +1,461 @@
+part of 'shop_database.dart';
+
+/// Permitted cash entries; owner capital stays separate from profit.
+enum CashKind { investment, withdrawal, expense, income, adjustment }
+
+/// Signed report contributions for an inclusive posting-day range.
+class LedgerReport {
+  LedgerReport(this.amounts, this.cashChange);
+  final Map<String, int> amounts;
+  final int cashChange;
+  int get gross => checkedSigned(
+    BigInt.from(amounts['sales_paisa']!) - BigInt.from(amounts['cogs_paisa']!),
+  );
+  int get profit => checkedSigned(
+    BigInt.from(gross) +
+        BigInt.from(amounts['other_income_paisa']!) -
+        BigInt.from(amounts['expense_paisa']!) -
+        BigInt.from(amounts['stock_loss_paisa']!) +
+        BigInt.from(amounts['cash_adjustment_paisa']!),
+  );
+}
+
+const _contributions = [
+  'sales_paisa',
+  'cogs_paisa',
+  'other_income_paisa',
+  'expense_paisa',
+  'stock_loss_paisa',
+  'cash_adjustment_paisa',
+  'investment_paisa',
+  'withdrawal_paisa',
+];
+
+/// Atomic cash, loss, correction and report services on the local ledger.
+extension LedgerCommands on ShopDatabase {
+  /// Warns about a device clock reporting a day before the previous posting.
+  Future<String?> postingDayWarning() async {
+    final last = await customSelect(
+      'SELECT local_day FROM transactions ORDER BY sequence DESC LIMIT 1',
+    ).getSingleOrNull();
+    final day = DateTime.now()
+        .toUtc()
+        .add(const Duration(hours: 5))
+        .toIso8601String()
+        .substring(0, 10);
+    if (last != null && day.compareTo(last.read<String>('local_day')) < 0) {
+      return 'Check the phone clock: the posting day $day is before the previous entry. Entries remain in posting-sequence order.';
+    }
+    return null;
+  }
+
+  Future<String?> _priorOperation(String operation) async {
+    _assertWritable();
+    if (operation.trim().isEmpty) throw ArgumentError('Missing operation ID.');
+    final row = await customSelect(
+      'SELECT id FROM transactions WHERE operation_id=?',
+      variables: [Variable(operation)],
+    ).getSingleOrNull();
+    return row?.read<String>('id');
+  }
+
+  Future<String> _header(
+    String operation,
+    String type,
+    int total,
+    String note, {
+    Map<String, int> contributions = const {},
+    String? original,
+    String? reason,
+  }) async {
+    if (!await isOpen()) throw StateError('Complete opening setup first.');
+    final last = (await customSelect(
+      'SELECT COALESCE(MAX(sequence),0) AS n FROM transactions',
+    ).getSingle()).read<int>('n');
+    final now = DateTime.now().toUtc();
+    final id = const Uuid().v4();
+    await customStatement(
+      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,reverses_id,reversal_reason,${_contributions.join(',')}) VALUES (${List.filled(18, '?').join(',')})',
+      [
+        id,
+        operation,
+        checked(BigInt.from(last) + BigInt.one),
+        type,
+        now.toIso8601String(),
+        now.add(const Duration(hours: 5)).toIso8601String().substring(0, 10),
+        total,
+        note.trim(),
+        original,
+        reason,
+        for (final field in _contributions) contributions[field] ?? 0,
+      ],
+    );
+    return id;
+  }
+
+  /// Count cash uses an actual count, not a manually entered difference.
+  Future<String> postCash({
+    required String operationId,
+    required CashKind kind,
+    required int amount,
+    required String category,
+    required String reason,
+  }) => transaction(() async {
+    final prior = await _priorOperation(operationId);
+    if (prior != null) return prior;
+    if (amount < 0 ||
+        (amount == 0 && kind != CashKind.adjustment) ||
+        category.trim().isEmpty ||
+        reason.trim().isEmpty) {
+      throw ArgumentError(
+        'Enter a positive amount, category and reason. Counted cash may be zero.',
+      );
+    }
+    final balance = await cash();
+    final delta = kind == CashKind.adjustment
+        ? checkedSigned(BigInt.from(amount) - BigInt.from(balance))
+        : (kind == CashKind.withdrawal || kind == CashKind.expense)
+        ? -amount
+        : amount;
+    if (delta == 0) {
+      throw StateError('Count matches recorded cash. No adjustment is needed.');
+    }
+    if (BigInt.from(balance) + BigInt.from(delta) < BigInt.zero) {
+      throw StateError('Available cash is ${money(balance)}.');
+    }
+    checked(BigInt.from(balance) + BigInt.from(delta));
+    final type = switch (kind) {
+      CashKind.investment => 'INVESTMENT',
+      CashKind.withdrawal => 'WITHDRAWAL',
+      CashKind.expense => 'EXPENSE',
+      CashKind.income => 'INCOME',
+      CashKind.adjustment => 'CASH_ADJUSTMENT',
+    };
+    final field = switch (kind) {
+      CashKind.investment => 'investment_paisa',
+      CashKind.withdrawal => 'withdrawal_paisa',
+      CashKind.expense => 'expense_paisa',
+      CashKind.income => 'other_income_paisa',
+      CashKind.adjustment => 'cash_adjustment_paisa',
+    };
+    final id = await _header(
+      operationId,
+      type,
+      checked(BigInt.from(delta).abs()),
+      reason,
+      contributions: {field: kind == CashKind.adjustment ? delta : amount},
+    );
+    await customStatement('INSERT INTO cash_movements VALUES (?,?,?,?,?)', [
+      const Uuid().v4(),
+      id,
+      delta,
+      category.trim(),
+      reason.trim(),
+    ]);
+    await verifyLedger();
+    return id;
+  });
+
+  /// Records owner-supplied inventory without a cash purchase or profit.
+  /// Uses the existing investment contribution, preserving backup compatibility.
+  Future<String> postExistingStock({
+    required String operationId,
+    required String productId,
+    required int quantity,
+    required int unitCost,
+    String note = '',
+  }) => transaction(() async {
+    final prior = await _priorOperation(operationId);
+    if (prior != null) return prior;
+    if (quantity <= 0 || unitCost < 0) {
+      throw ArgumentError(
+        'Enter a positive whole quantity and a nonnegative cost.',
+      );
+    }
+    final p = (await products())
+        .where((p) => p.read<String>('id') == productId)
+        .firstOrNull;
+    if (p == null || p.read<int>('active') != 1) {
+      throw StateError('Select an active product.');
+    }
+    final value = checked(BigInt.from(quantity) * BigInt.from(unitCost));
+    final nextQuantity = checked(
+      BigInt.from(p.read<int>('quantity')) + BigInt.from(quantity),
+    );
+    final nextValue = checked(
+      BigInt.from(p.read<int>('value_paisa')) + BigInt.from(value),
+    );
+    final id = await _header(
+      operationId,
+      'INVESTMENT',
+      value,
+      note,
+      contributions: {'investment_paisa': value},
+    );
+    final line = const Uuid().v4();
+    await customStatement(
+      'INSERT INTO transaction_lines VALUES (?,?,?,?,?,0,0,?)',
+      [line, id, productId, quantity, unitCost, value],
+    );
+    await customStatement('INSERT INTO stock_movements VALUES (?,?,?,?,?,?)', [
+      const Uuid().v4(),
+      id,
+      productId,
+      line,
+      quantity,
+      value,
+    ]);
+    await customStatement(
+      'INSERT INTO product_balances VALUES (?,?,?) ON CONFLICT(product_id) DO UPDATE SET quantity=excluded.quantity,value_paisa=excluded.value_paisa',
+      [productId, nextQuantity, nextValue],
+    );
+    await verifyLedger();
+    return id;
+  });
+
+  /// Removes damaged or missing pieces at their current weighted cost.
+  Future<String> postStockLoss({
+    required String operationId,
+    required String productId,
+    required int quantity,
+    required String reason,
+  }) => transaction(() async {
+    final prior = await _priorOperation(operationId);
+    if (prior != null) return prior;
+    if (quantity <= 0 || reason.trim().isEmpty) {
+      throw ArgumentError('Enter a positive quantity and reason.');
+    }
+    final p = (await products())
+        .where((p) => p.read<String>('id') == productId)
+        .firstOrNull;
+    if (p == null || p.read<int>('active') != 1) {
+      throw StateError('Select an active product.');
+    }
+    final available = p.read<int>('quantity');
+    if (quantity > available) {
+      throw StateError('Only $available pieces available.');
+    }
+    final cost = stockCost(p.read<int>('value_paisa'), available, quantity);
+    final id = await _header(
+      operationId,
+      'STOCK_LOSS',
+      cost,
+      reason,
+      contributions: {'stock_loss_paisa': cost},
+    );
+    final line = const Uuid().v4();
+    await customStatement(
+      'INSERT INTO transaction_lines VALUES (?,?,?,?,0,0,0,?)',
+      [line, id, productId, quantity, cost],
+    );
+    await customStatement('INSERT INTO stock_movements VALUES (?,?,?,?,?,?)', [
+      const Uuid().v4(),
+      id,
+      productId,
+      line,
+      -quantity,
+      -cost,
+    ]);
+    await customStatement(
+      'UPDATE product_balances SET quantity=?,value_paisa=? WHERE product_id=?',
+      [available - quantity, p.read<int>('value_paisa') - cost, productId],
+    );
+    await verifyLedger();
+    return id;
+  });
+
+  /// Finds the latest original still effective, excluding opening and reversals.
+  Future<String?> cancellableId() async => (await customSelect(
+    "SELECT t.id FROM transactions t WHERE t.type NOT IN ('OPENING','REVERSAL') AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.reverses_id=t.id) ORDER BY t.sequence DESC LIMIT 1",
+  ).getSingleOrNull())?.read<String>('id');
+
+  /// Appends exact inverses using original source lines and stored costs.
+  Future<String> cancelLatest({
+    required String operationId,
+    required String originalId,
+    required String reason,
+  }) => transaction(() async {
+    final prior = await _priorOperation(operationId);
+    if (prior != null) return prior;
+    if (reason.trim().isEmpty) {
+      throw ArgumentError('Enter a cancellation reason.');
+    }
+    if (await cancellableId() != originalId) {
+      throw StateError(
+        'Only the latest effective original entry can be cancelled. Undo later entries first.',
+      );
+    }
+    final original = await transactionHeader(originalId);
+    final cashRows = await cashDetails(originalId);
+    final stockRows = await customSelect(
+      'SELECT * FROM stock_movements WHERE transaction_id=?',
+      variables: [Variable(originalId)],
+    ).get();
+    final inverseCash = -cashRows.fold(
+      BigInt.zero,
+      (a, r) => a + BigInt.from(r.read<int>('signed_amount_paisa')),
+    );
+    checked(BigInt.from(await cash()) + inverseCash);
+    final id = await _header(
+      operationId,
+      'REVERSAL',
+      original.read<int>('total_paisa'),
+      reason,
+      original: originalId,
+      reason: reason.trim(),
+      contributions: {
+        for (final f in _contributions)
+          f: checkedSigned(-BigInt.from(original.read<int>(f))),
+      },
+    );
+    for (final row in cashRows) {
+      await customStatement('INSERT INTO cash_movements VALUES (?,?,?,?,?)', [
+        const Uuid().v4(),
+        id,
+        checkedSigned(-BigInt.from(row.read<int>('signed_amount_paisa'))),
+        row.read<String>('category'),
+        reason.trim(),
+      ]);
+    }
+    for (final row in stockRows) {
+      final productId = row.read<String>('product_id');
+      final p = await customSelect(
+        'SELECT * FROM product_balances WHERE product_id=?',
+        variables: [Variable(productId)],
+      ).getSingle();
+      final q = checked(
+        BigInt.from(p.read<int>('quantity')) -
+            BigInt.from(row.read<int>('quantity_delta')),
+      );
+      final v = checked(
+        BigInt.from(p.read<int>('value_paisa')) -
+            BigInt.from(row.read<int>('value_delta_paisa')),
+      );
+      await customStatement(
+        'INSERT INTO stock_movements VALUES (?,?,?,?,?,?)',
+        [
+          const Uuid().v4(),
+          id,
+          productId,
+          row.read<String>('source_line_id'),
+          -row.read<int>('quantity_delta'),
+          checkedSigned(-BigInt.from(row.read<int>('value_delta_paisa'))),
+        ],
+      );
+      await customStatement(
+        'UPDATE product_balances SET quantity=?,value_paisa=? WHERE product_id=?',
+        [q, v, productId],
+      );
+    }
+    await verifyLedger();
+    return id;
+  });
+
+  /// Full header including reversal linkage and signed report contributions.
+  Future<QueryRow> transactionHeader(String id) => customSelect(
+    'SELECT * FROM transactions WHERE id=?',
+    variables: [Variable(id)],
+  ).getSingle();
+
+  /// Cash effects retain their entered categories and reasons.
+  Future<List<QueryRow>> cashDetails(String id) => customSelect(
+    'SELECT * FROM cash_movements WHERE transaction_id=?',
+    variables: [Variable(id)],
+  ).get();
+
+  /// Inclusive local-day filters preserve posting order, even for reversals.
+  Future<List<QueryRow>> filteredHistory({
+    String? from,
+    String? to,
+    String? type,
+    String? product,
+  }) => customSelect(
+    'SELECT t.* FROM transactions t WHERE (? IS NULL OR local_day>=?) AND (? IS NULL OR local_day<=?) AND (? IS NULL OR type=?) AND (? IS NULL OR EXISTS (SELECT 1 FROM stock_movements m WHERE m.transaction_id=t.id AND m.product_id=?)) ORDER BY sequence DESC',
+    variables: [
+      Variable<String>(from),
+      Variable<String>(from),
+      Variable<String>(to),
+      Variable<String>(to),
+      Variable<String>(type),
+      Variable<String>(type),
+      Variable<String>(product),
+      Variable<String>(product),
+    ],
+  ).get();
+
+  /// Existing-stock contributions, including reversals on their posting date.
+  Future<int> contributedStock({String? from, String? to}) async {
+    final rows = await customSelect(
+      'SELECT t.investment_paisa FROM transactions t '
+      'WHERE t.investment_paisa != 0 '
+      'AND (? IS NULL OR t.local_day>=?) AND (? IS NULL OR t.local_day<=?) '
+      'AND EXISTS (SELECT 1 FROM transaction_lines l WHERE l.transaction_id=COALESCE(t.reverses_id,t.id))',
+      variables: [
+        Variable<String>(from),
+        Variable<String>(from),
+        Variable<String>(to),
+        Variable<String>(to),
+      ],
+    ).get();
+    return checkedSigned(
+      rows.fold(
+        BigInt.zero,
+        (sum, row) => sum + BigInt.from(row.read<int>('investment_paisa')),
+      ),
+    );
+  }
+
+  /// Sums signed contributions; cancellation is reported on its own posting day.
+  Future<LedgerReport> report({String? from, String? to}) async {
+    final rows = await filteredHistory(from: from, to: to);
+    final values = {for (final f in _contributions) f: BigInt.zero};
+    var cashTotal = BigInt.zero;
+    for (final r in rows) {
+      for (final f in _contributions) {
+        values[f] = values[f]! + BigInt.from(r.read<int>(f));
+      }
+    }
+    final movements = await customSelect(
+      'SELECT m.signed_amount_paisa FROM cash_movements m JOIN transactions t ON t.id=m.transaction_id WHERE (? IS NULL OR t.local_day>=?) AND (? IS NULL OR t.local_day<=?)',
+      variables: [
+        Variable<String>(from),
+        Variable<String>(from),
+        Variable<String>(to),
+        Variable<String>(to),
+      ],
+    ).get();
+    for (final m in movements) {
+      cashTotal += BigInt.from(m.read<int>('signed_amount_paisa'));
+    }
+    return LedgerReport({
+      for (final f in _contributions) f: checkedSigned(values[f]!),
+    }, checkedSigned(cashTotal));
+  }
+
+  /// Checks nonnegative balances, cached stock and the business equation.
+  Future<void> verifyLedger() async {
+    final balance = await cash();
+    final inventory = await stock();
+    if (balance < 0 || inventory < 0) {
+      throw StateError('Negative ledger balance.');
+    }
+    final mismatches = await customSelect(
+      'SELECT p.id FROM products p LEFT JOIN product_balances b ON b.product_id=p.id LEFT JOIN (SELECT product_id,SUM(quantity_delta) q,SUM(value_delta_paisa) v FROM stock_movements GROUP BY product_id) m ON m.product_id=p.id WHERE COALESCE(b.quantity,0)!=COALESCE(m.q,0) OR COALESCE(b.value_paisa,0)!=COALESCE(m.v,0)',
+    ).get();
+    if (mismatches.isNotEmpty) {
+      throw StateError('Stock ledger does not match saved balances.');
+    }
+    final opening = (await customSelect(
+      'SELECT opening_capital_paisa AS n FROM settings',
+    ).getSingle()).read<int>('n');
+    final totals = await report();
+    final expected =
+        BigInt.from(opening) +
+        BigInt.from(totals.amounts['investment_paisa']!) -
+        BigInt.from(totals.amounts['withdrawal_paisa']!) +
+        BigInt.from(totals.profit);
+    if (BigInt.from(balance) + BigInt.from(inventory) != expected) {
+      throw StateError('Ledger reconciliation failed.');
+    }
+  }
+}

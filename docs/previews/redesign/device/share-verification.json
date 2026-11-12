@@ -1,0 +1,16 @@
+{
+  "date": "2026-11-08",
+  "deviceModel": "Vivo V2025",
+  "isolatedPackage": "com.smartkhata.smart_khata_app.verification",
+  "imageChooserOpened": true,
+  "imagePreviewDecoded": true,
+  "textChooserOpened": true,
+  "hasReceiptNumber": true,
+  "hasTotal": true,
+  "hasPaidInCash": true,
+  "hasThankYou": true,
+  "privateFieldsPresent": false,
+  "recipientSelected": false,
+  "choosersDismissed": true,
+  "nativeBridgeSha256": "8402b00f81dec9d5d6e9d39a982bd2fda5b364c3e045e1ce4dcff34f1ab14886"
+}

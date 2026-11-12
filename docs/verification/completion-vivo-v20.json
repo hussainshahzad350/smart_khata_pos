@@ -1,0 +1,40 @@
+{
+  "startedAtUtc": "2026-10-25T15:26:51.136501Z",
+  "dartReleaseMode": true,
+  "isolatedPackage": true,
+  "deviceFinancialChecks": {
+    "passed": true,
+    "cashPaisa": 4280000,
+    "stockPaisa": 750000,
+    "profitPaisa": 80000,
+    "freshDatabaseBackupRestore": true,
+    "invalidPostingsAtomic": true,
+    "idempotentRetry": true,
+    "exactLossReversal": true
+  },
+  "performance": {
+    "products": 2000,
+    "postingsBeforeMeasurement": 20000,
+    "workload": "Opening plus 10,000 sales and 9,999 purchases, with real lines, movements and stock projections",
+    "seedMs": 5438,
+    "searchMs": [
+      16,
+      34,
+      15,
+      15,
+      19
+    ],
+    "singleProductSalePostingMs": [
+      470,
+      520,
+      450
+    ],
+    "searchTargetMs": 1000,
+    "postingTargetMs": 2000,
+    "passed": true,
+    "measurement": "Optimized Dart release/AOT; real Drift Android opener. Evidence exported to the isolated verification package external files directory. Search includes database loading and matching; posting includes full reconciliation."
+  },
+  "shareChooserOpened": true,
+  "passed": true,
+  "completedAtUtc": "2026-10-25T15:26:58.502728Z"
+}

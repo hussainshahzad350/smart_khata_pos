@@ -1,0 +1,40 @@
+{
+  "date": "2026-10-25",
+  "kind": "direct_adb_ui_smoke_check",
+  "device": "Vivo V20 / V2025, Android 13",
+  "passed": true,
+  "checks": [
+    "Optimized Phase A APK installed successfully with the existing app identity.",
+    "Sample app data cleared successfully with Android pm clear; fresh Welcome confirmed.",
+    "Ledger K launcher icon and first-use welcome visually inspected on the phone.",
+    "Welcome Set up my shop opens the compact Opening setup screen with empty business name and cash.",
+    "Opening setup exited without reviewing or confirming a financial posting.",
+    "Backup route and Settings appearance page inspected directly on the phone.",
+    "Phone left at clean light Welcome; USB stay-awake retained as requested."
+  ],
+  "hostValidation": {
+    "flutterAnalyze": "No issues found",
+    "testsPassed": 63,
+    "goldenImages": 10,
+    "goldenCoverage": "360 dp, light and dark, 100% and 200% text; enlarged action captures included"
+  },
+  "automatedPhoneHarness": {
+    "status": "not_used_for_acceptance",
+    "reason": "Standalone Flutter integration harness stalled while waiting for startup; diagnostics retained in ignored tmp. Phone acceptance used direct UI checks."
+  },
+  "sampleDataReset": {
+    "confirmedByAndroid": true,
+    "newOpeningPosted": false,
+    "recoveryCopy": "tmp\\phase-a-safety\\before-reset-app-data.tar",
+    "recoveryBytes": 79021056,
+    "recoverySha256": "96cb473a948ea5361802d457ee3317438a5f6acab77bb01c5b117565d051a237"
+  },
+  "installedApk": "output\\android\\smart-khata-phase-a-release.apk",
+  "apkBytes": 20921023,
+  "apkSha256": "ed7d017d0d6ec3495eb3da79417c7fc712f11a780dff7abb220e2a95bf8a78b3",
+  "ledgerSchemaChanged": false,
+  "limits": [
+    "200% text and dark-mode verification are host golden/widget checks, not claimed as completed phone automation.",
+    "Phases B-F remain separate work, including full accessibility, scaled performance and production signing."
+  ]
+}

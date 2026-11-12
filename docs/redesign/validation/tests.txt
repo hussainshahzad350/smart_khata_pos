@@ -1,0 +1,154 @@
+00:00 +0: loading G:/src/project/smart_khata_app/test/appearance_test.dart
+00:00 +0: G:/src/project/smart_khata_app/test/appearance_test.dart: appearance survives reopening independently of ledger files
+00:00 +1: G:/src/project/smart_khata_app/test/appearance_test.dart: settings switches theme, follows system and retains choice on failure
+00:01 +2: G:/src/project/smart_khata_app/test/appearance_test.dart: settings switches theme, follows system and retains choice on failure
+00:01 +3: G:/src/project/smart_khata_app/test/appearance_test.dart: settings switches theme, follows system and retains choice on failure
+00:02 +4: G:/src/project/smart_khata_app/test/appearance_test.dart: settings switches theme, follows system and retains choice on failure
+00:02 +5: G:/src/project/smart_khata_app/test/backup_test.dart: corrupt, future-schema, wrong currency and path entries preserve current records
+00:02 +6: G:/src/project/smart_khata_app/test/appearance_test.dart: all tabs, Reports and Saved use compact accessible app bars at text scale 1.0
+00:03 +7: G:/src/project/smart_khata_app/test/appearance_test.dart: all tabs, Reports and Saved use compact accessible app bars at text scale 1.0
+00:03 +8: G:/src/project/smart_khata_app/test/appearance_test.dart: all tabs, Reports and Saved use compact accessible app bars at text scale 1.0
+00:03 +9: G:/src/project/smart_khata_app/test/backup_test.dart: failure after installing restored file rolls back previous ledger
+00:03 +10: G:/src/project/smart_khata_app/test/appearance_test.dart: all tabs, Reports and Saved use compact accessible app bars at text scale 2.0
+00:04 +11: G:/src/project/smart_khata_app/test/appearance_test.dart: all tabs, Reports and Saved use compact accessible app bars at text scale 2.0
+00:04 +12: G:/src/project/smart_khata_app/test/appearance_test.dart: all tabs, Reports and Saved use compact accessible app bars at text scale 2.0
+00:04 +13: G:/src/project/smart_khata_app/test/appearance_test.dart: dark semantic text and action labels meet normal text contrast
+00:05 +14: G:/src/project/smart_khata_app/test/backup_widget_test.dart: cancelled export keeps date; completed export records date and saved ZIP
+00:07 +15: G:/src/project/smart_khata_app/test/backup_widget_test.dart: cancelled export keeps date; completed export records date and saved ZIP
+00:07 +16: G:/src/project/smart_khata_app/test/backup_widget_test.dart: cancelled export keeps date; completed export records date and saved ZIP
+00:07 +17: G:/src/project/smart_khata_app/test/backup_widget_test.dart: cancelled export keeps date; completed export records date and saved ZIP
+00:07 +18: G:/src/project/smart_khata_app/test/backup_widget_test.dart: cancelled export keeps date; completed export records date and saved ZIP
+00:07 +19: G:/src/project/smart_khata_app/test/backup_widget_test.dart: cancelled export keeps date; completed export records date and saved ZIP
+00:08 +20: G:/src/project/smart_khata_app/test/existing_stock_test.dart: Stock menu adds missing inventory only after review and labels history
+00:08 +21: G:/src/project/smart_khata_app/test/existing_stock_test.dart: Stock menu adds missing inventory only after review and labels history
+00:09 +22: G:/src/project/smart_khata_app/test/existing_stock_test.dart: Stock menu adds missing inventory only after review and labels history
+00:09 +23: G:/src/project/smart_khata_app/test/existing_stock_test.dart: Stock menu adds missing inventory only after review and labels history
+00:09 +24: G:/src/project/smart_khata_app/test/existing_stock_test.dart: Stock menu adds missing inventory only after review and labels history
+00:09 +25: G:/src/project/smart_khata_app/test/existing_stock_test.dart: Stock menu adds missing inventory only after review and labels history
+00:10 +26: G:/src/project/smart_khata_app/test/existing_stock_test.dart: Stock menu adds missing inventory only after review and labels history
+00:10 +27: G:/src/project/smart_khata_app/test/existing_stock_test.dart: Stock menu adds missing inventory only after review and labels history
+00:10 +28: G:/src/project/smart_khata_app/test/existing_stock_test.dart: Stock menu adds missing inventory only after review and labels history
+00:10 +29: G:/src/project/smart_khata_app/test/existing_stock_test.dart: existing stock form fits 360dp at 1.0x and adds a new product
+00:11 +30: G:/src/project/smart_khata_app/test/existing_stock_test.dart: existing stock form fits 360dp at 1.0x and adds a new product
+00:11 +31: G:/src/project/smart_khata_app/test/existing_stock_test.dart: existing stock form fits 360dp at 1.0x and adds a new product
+00:11 +32: G:/src/project/smart_khata_app/test/ledger_test.dart: latest-effective cancellation walks backwards across reversals
+00:11 +33: G:/src/project/smart_khata_app/test/existing_stock_test.dart: existing stock form fits 360dp at 2.0x and adds a new product
+00:11 +34: G:/src/project/smart_khata_app/test/existing_stock_test.dart: existing stock form fits 360dp at 2.0x and adds a new product
+00:11 +35: G:/src/project/smart_khata_app/test/existing_stock_test.dart: existing stock form fits 360dp at 2.0x and adds a new product
+00:11 +36: G:/src/project/smart_khata_app/test/existing_stock_test.dart: existing stock form fits 360dp at 2.0x and adds a new product
+00:11 +37: G:/src/project/smart_khata_app/test/existing_stock_test.dart: existing stock form fits 360dp at 2.0x and adds a new product
+00:11 +38: G:/src/project/smart_khata_app/test/existing_stock_test.dart: existing stock form fits 360dp at 2.0x and adds a new product
+00:11 +39: G:/src/project/smart_khata_app/test/existing_stock_test.dart: stock cancellation links back to its original without exposing valuation
+00:12 +40: G:/src/project/smart_khata_app/test/ledger_widget_test.dart: expense form reviews cash and profit effects then posts
+00:14 +41: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A welcome golden at 360dp light-100
+00:14 +42: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A welcome golden at 360dp light-100
+00:15 +43: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A welcome golden at 360dp light-100
+00:15 +44: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A shared component golden at 360dp light-100
+00:15 +45: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A welcome golden at 360dp light-200
+00:15 +46: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A shared component golden at 360dp light-200
+00:16 +47: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A welcome golden at 360dp dark-100
+00:16 +48: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A shared component golden at 360dp dark-100
+00:16 +49: G:/src/project/smart_khata_app/test/product_management_test.dart: catalogue edits preserve identity, stock, cash, posting prices and costs
+00:16 +50: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A welcome golden at 360dp dark-200
+00:16 +51: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A welcome golden at 360dp dark-200
+00:16 +52: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A welcome golden at 360dp dark-200
+00:16 +53: G:/src/project/smart_khata_app/test/phase_a_test.dart: Phase A welcome golden at 360dp dark-200
+00:16 +54: G:/src/project/smart_khata_app/test/product_management_test.dart: edit uses current values and refreshes detail, search and future sale price
+00:16 +55: G:/src/project/smart_khata_app/test/product_management_test.dart: edit uses current values and refreshes detail, search and future sale price
+00:16 +56: G:/src/project/smart_khata_app/test/product_management_test.dart: edit uses current values and refreshes detail, search and future sale price
+00:16 +57: G:/src/project/smart_khata_app/test/product_management_test.dart: edit uses current values and refreshes detail, search and future sale price
+00:17 +58: G:/src/project/smart_khata_app/test/product_management_test.dart: edit uses current values and refreshes detail, search and future sale price
+00:18 +59: G:/src/project/smart_khata_app/test/receipt_test.dart: 31-item owner purchase detail stays safe and scrolls at 1.0 text
+00:19 +60: G:/src/project/smart_khata_app/test/product_management_test.dart: unchanged own code/name saves and duplicate code is blocked with draft retained
+00:19 +61: G:/src/project/smart_khata_app/test/receipt_test.dart: 31-item owner purchase detail stays safe and scrolls at 2.0 text
+00:19 +62: G:/src/project/smart_khata_app/test/product_management_test.dart: archive then find and unarchive product at 1.0x text
+00:19 +63: G:/src/project/smart_khata_app/test/product_management_test.dart: archive then find and unarchive product at 1.0x text
+00:20 +64: G:/src/project/smart_khata_app/test/product_management_test.dart: archive then find and unarchive product at 2.0x text
+00:21 +65: G:/src/project/smart_khata_app/test/redesign_buy_test.dart: Buy creates a product inline, keeps cost blank, and guards cash
+00:23 +66: G:/src/project/smart_khata_app/test/redesign_foundations_test.dart: money is exact paisa, grouped, and omits zero fractions
+00:23 +67: G:/src/project/smart_khata_app/test/redesign_foundations_test.dart: English plural forms
+00:23 +68: G:/src/project/smart_khata_app/test/redesign_foundations_test.dart: input groups digits, retains partial decimals, rejects extra decimals
+00:23 +69: G:/src/project/smart_khata_app/test/redesign_history_test.dart: keyset pagination is stable when a newer entry arrives; Cash includes expenses
+00:24 +70: G:/src/project/smart_khata_app/test/redesign_history_test.dart: History filters and clear filters; detail is separate from receipt
+00:25 +71: G:/src/project/smart_khata_app/test/redesign_home_test.dart: profit preference persists and hides only profit
+00:25 +72: G:/src/project/smart_khata_app/test/redesign_history_test.dart: latest cancellation requires a reason, commits once, links reversal, and hides sensitive figures
+00:25 +73: G:/src/project/smart_khata_app/test/redesign_history_test.dart: latest cancellation requires a reason, commits once, links reversal, and hides sensitive figures
+00:26 +74: G:/src/project/smart_khata_app/test/redesign_history_test.dart: older entries link the latest and opening never offers cancellation
+00:26 +75: G:/src/project/smart_khata_app/test/redesign_history_test.dart: six-item detail actions remain reachable at 200 percent, dark false
+00:26 +76: G:/src/project/smart_khata_app/test/redesign_history_test.dart: six-item detail actions remain reachable at 200 percent, dark true
+00:26 +77: G:/src/project/smart_khata_app/test/redesign_history_test.dart: six-item detail actions remain reachable at 200 percent, dark true
+00:26 +78: G:/src/project/smart_khata_app/test/redesign_integration_test.dart: in-memory buy, sell, expense, withdrawal and reverse map Home to Reports
+00:26 +79: G:/src/project/smart_khata_app/test/redesign_history_test.dart: stock-only record detail does not show internal valuation
+00:26 +80: G:/src/project/smart_khata_app/test/redesign_integration_test.dart: concurrent application submissions share one operation and retry returns the original
+00:26 +81: G:/src/project/smart_khata_app/test/redesign_integration_test.dart: overflow is a validation issue rather than a build exception
+00:26 +82: loading G:/src/project/smart_khata_app/test/redesign_layout_test.dart
+00:28 +82: G:/src/project/smart_khata_app/test/redesign_layout_test.dart: populated v4 tabs scroll without overflow at 360dp and 200 percent
+00:28 +83: G:/src/project/smart_khata_app/test/redesign_layout_test.dart: populated v4 tabs scroll without overflow at 360dp and 200 percent
+00:28 +84: G:/src/project/smart_khata_app/test/redesign_layout_test.dart: populated v4 tabs scroll without overflow at 360dp and 200 percent
+00:30 +85: G:/src/project/smart_khata_app/test/redesign_receipt_test.dart: (setUpAll)
+00:30 +85: G:/src/project/smart_khata_app/test/redesign_receipt_test.dart: receipt 1 items at 360dp and 1.0 scale is theme invariant
+00:31 +86: G:/src/project/smart_khata_app/test/redesign_receipt_test.dart: receipt 1 items at 360dp and 2.0 scale is theme invariant
+00:32 +87: G:/src/project/smart_khata_app/test/redesign_receipt_test.dart: receipt 6 items at 360dp and 1.0 scale is theme invariant
+00:32 +88: G:/src/project/smart_khata_app/test/redesign_sell_test.dart: double-tapping Confirm commits exactly one sale in Drift
+00:32 +89: G:/src/project/smart_khata_app/test/redesign_sell_test.dart: double-tapping Confirm commits exactly one sale in Drift
+00:33 +90: G:/src/project/smart_khata_app/test/redesign_sell_test.dart: double-tapping Confirm commits exactly one sale in Drift
+00:33 +91: G:/src/project/smart_khata_app/test/redesign_sell_test.dart: double-tapping Confirm commits exactly one sale in Drift
+00:33 +92: G:/src/project/smart_khata_app/test/redesign_receipt_test.dart: image/text share use safe content, delete PNG, and disable after cancellation
+00:34 +93: G:/src/project/smart_khata_app/test/redesign_sell_test.dart: stock limit blocks typing and disables plus
+00:34 +94: G:/src/project/smart_khata_app/test/redesign_receipt_test.dart: saved screen actions at 200 percent, sale false dark false
+00:34 +95: G:/src/project/smart_khata_app/test/redesign_sell_test.dart: Done returns Home when the sale starts from another tab
+00:34 +96: G:/src/project/smart_khata_app/test/redesign_sell_test.dart: Done returns Home when the sale starts from another tab
+00:34 +97: G:/src/project/smart_khata_app/test/redesign_sell_test.dart: Done returns Home when the sale starts from another tab
+00:34 +98: G:/src/project/smart_khata_app/test/redesign_sell_test.dart: Done returns Home when the sale starts from another tab
+00:35 +99: G:/src/project/smart_khata_app/test/redesign_test.dart: cash changing after Review rejects purchase and retains the draft
+00:36 +100: G:/src/project/smart_khata_app/test/redesign_test.dart: cash changing after Review rejects purchase and retains the draft
+00:36 +101: G:/src/project/smart_khata_app/test/redesign_test.dart: cash changing after Review rejects purchase and retains the draft
+00:37 +102: G:/src/project/smart_khata_app/test/remaining_flows_test.dart: saved sale has New sale and Done without unguarded Undo
+00:38 +103: G:/src/project/smart_khata_app/test/remaining_flows_test.dart: zero-price sale requires explicit warning confirmation
+00:39 +104: G:/src/project/smart_khata_app/test/remaining_flows_test.dart: History displays one cancelled event and one date heading
+00:39 +105: G:/src/project/smart_khata_app/test/remaining_flows_test.dart: Reports has one profit figure, hides zero rows and supports yesterday
+00:39 +106: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: (setUpAll)
+00:39 +106: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp light-100
+00:40 +107: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp light-100
+00:40 +108: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp light-100
+00:40 +109: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp light-100
+00:40 +110: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp light-100
+00:40 +111: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp light-100
+00:40 +112: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp light-100
+00:40 +113: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp light-100
+00:42 +114: G:/src/project/smart_khata_app/test/trade_widget_test.dart: purchase entry reviews full payment and commits stock
+00:43 +115: G:/src/project/smart_khata_app/test/trade_widget_test.dart: purchase entry reviews full payment and commits stock
+00:43 +116: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: archived stock and product editing at 360dp light-100
+00:43 +117: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: fresh setup and review at 360dp light-100
+00:44 +118: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp light-200
+00:45 +119: G:/src/project/smart_khata_app/test/ui_polish_test.dart: Undo is dismissed on tab navigation
+00:45 +120: G:/src/project/smart_khata_app/test/ui_polish_test.dart: Undo is dismissed on tab navigation
+00:45 +121: G:/src/project/smart_khata_app/test/ui_polish_test.dart: Undo is dismissed on tab navigation
+00:46 +122: G:/src/project/smart_khata_app/test/ui_polish_test.dart: Undo is dismissed on tab navigation
+00:46 +123: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp dark-100
+00:47 +124: G:/src/project/smart_khata_app/test/ui_polish_test.dart: Undo is dismissed on route navigation
+00:47 +125: G:/src/project/smart_khata_app/test/ui_polish_test.dart: Undo is dismissed on route navigation
+00:47 +126: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: archived stock and product editing at 360dp dark-100
+00:47 +127: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: archived stock and product editing at 360dp dark-100
+00:48 +128: G:/src/project/smart_khata_app/test/ui_polish_test.dart: older entry explains the cancellation order and opens the latest
+00:48 +129: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: fresh setup and review at 360dp dark-100
+00:48 +130: G:/src/project/smart_khata_app/test/ui_polish_test.dart: freight folds away without losing its value or changing the total
+00:48 +131: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp dark-200
+00:48 +132: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp dark-200
+00:49 +133: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp dark-200
+00:49 +134: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: populated daily screens at 360dp dark-200
+00:49 +135: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: existing stock and review at 360dp dark-200
+00:49 +136: G:/src/project/smart_khata_app/test/remaining_visuals_test.dart: archived stock and product editing at 360dp dark-200
+00:50 +137: G:/src/project/smart_khata_app/test/welcome_test.dart: welcome actions remain reachable at 360dp, scale 1.0, dark false
+00:50 +138: G:/src/project/smart_khata_app/test/welcome_test.dart: welcome actions remain reachable at 360dp, scale 1.0, dark false
+00:51 +139: G:/src/project/smart_khata_app/test/welcome_test.dart: welcome actions remain reachable at 360dp, scale 2.0, dark false
+00:51 +140: G:/src/project/smart_khata_app/test/welcome_test.dart: welcome actions remain reachable at 360dp, scale 1.0, dark true
+00:51 +141: G:/src/project/smart_khata_app/test/welcome_test.dart: welcome actions remain reachable at 360dp, scale 2.0, dark true
+00:51 +142: G:/src/project/smart_khata_app/test/welcome_test.dart: welcome restore opens verified backup flow without posting an opening
+00:51 +143: G:/src/project/smart_khata_app/test/widget_test.dart: existing shop setup reviews and posts cash plus existing stock
+00:52 +144: G:/src/project/smart_khata_app/test/widget_test.dart: existing shop setup reviews and posts cash plus existing stock
+00:52 +145: G:/src/project/smart_khata_app/test/widget_test.dart: existing shop setup reviews and posts cash plus existing stock
+00:53 +146: G:/src/project/smart_khata_app/test/widget_test.dart: all foundation destinations fit at 360 dp with doubled text
+00:54 +147: G:/src/project/smart_khata_app/test/widget_test.dart: opening form fits a 360 dp phone with 200 percent text
+00:54 +148: G:/src/project/smart_khata_app/test/widget_test.dart: fresh shop guides setup without posting suggested capital
+00:55 +149: All tests passed!

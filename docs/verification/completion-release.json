@@ -1,0 +1,19 @@
+{
+  "version": "1.1.0+2",
+  "applicationId": "com.smartkhata.smart_khata_app",
+  "apk": "output/android/smart-khata-1.1.0-release.apk",
+  "bytes": 20921671,
+  "sha256": "582291003F2350BFCD64209AFCD7EDD2D6B4FCEC3B74ECFD5BDEA124850235CD",
+  "certificateSha256": "de6793fa716e2dfaa563305c844a495e72260c98f0acabfb059029da0b0003d9",
+  "certificateMatchesPhaseA": true,
+  "debuggable": false,
+  "targetArchitecture": "arm64-v8a",
+  "device": "Vivo V2025 (V20), Android 13",
+  "installation": "adb install -r: Success; no app-data clear",
+  "previousVersion": "1.0.0+1",
+  "installedVersion": "1.1.0+2",
+  "firstInstallTimeBeforeAndAfter": "2026-10-15 22:04:02",
+  "updateTimeDeviceLocal": "2026-10-25 21:00:07",
+  "coldActivityStartMs": 2377,
+  "isolatedVerificationPackageRemovedAfterEvidence": true
+}
