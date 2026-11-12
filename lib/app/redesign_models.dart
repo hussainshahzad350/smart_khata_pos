@@ -301,7 +301,7 @@ class RedesignQueries {
   Future<Map<String, String>> lastPurchaseCosts() async {
     final rows = await db
         .customSelect(
-          "SELECT l.product_id,l.unit_price_paisa FROM transaction_lines l JOIN transactions t ON t.id=l.transaction_id WHERE t.type='PURCHASE' ORDER BY t.sequence DESC",
+          "SELECT l.product_id,l.unit_price_paisa FROM transaction_lines l JOIN transactions t ON t.id=l.transaction_id WHERE t.type='PURCHASE' AND t.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.reverses_id=t.id) ORDER BY t.sequence DESC",
         )
         .get();
     final result = <String, String>{};
