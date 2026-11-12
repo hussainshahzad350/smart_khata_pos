@@ -449,8 +449,12 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                   const SizedBox(height: AppTokens.compactGap),
                   ExpansionTile(
                     title: Text(widget.sale ? R.moreDetails : R.extras),
+                    childrenPadding: const EdgeInsets.only(
+                      top: AppTokens.innerGap,
+                      bottom: AppTokens.gap,
+                    ),
                     children: [
-                      if (!widget.sale)
+                      if (!widget.sale) ...[
                         TextField(
                           controller: freight,
                           enabled: !saving,
@@ -463,6 +467,8 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                             labelText: R.freight,
                           ),
                         ),
+                        const SizedBox(height: AppTokens.compactGap),
+                      ],
                       TextField(
                         controller: reference,
                         enabled: !saving,
