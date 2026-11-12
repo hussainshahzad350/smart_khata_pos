@@ -212,7 +212,7 @@ void main() {
       expect(await db.cash(), 5000000);
       expect((await db.report()).profit, 0);
       await tap(tester, 'View in History');
-      expect(find.textContaining('Investment added T'), findsOneWidget);
+      expect(find.textContaining('Existing stock added T'), findsOneWidget);
       expect(find.text('Total'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },

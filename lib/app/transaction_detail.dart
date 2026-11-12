@@ -80,10 +80,12 @@ class _TransactionDetail extends ConsumerWidget {
               padding: const EdgeInsetsDirectional.all(AppTokens.gap),
               children: [
                 Text(
-                  '${recordLabel(d.type)} ${d.number}',
+                  '${d.title} ${d.number}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text('${d.day} · ${d.time}'),
+                if (d.type == 'INVESTMENT' && d.stockOnly)
+                  Text(R.items(d.items.length)),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: StatusChip(

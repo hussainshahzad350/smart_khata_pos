@@ -251,6 +251,7 @@ class TransactionDetail {
   final List<ReceiptLine> items;
   final bool cancelled, stockOnly;
   final String? note, reference, latestId, latestNumber, reversalId, originalId;
+  String get title => recordLabel(type, existingStock: stockOnly);
   bool get canCancel =>
       id == latestId && type != 'OPENING' && type != 'REVERSAL' && !cancelled;
 }
@@ -462,6 +463,7 @@ class RedesignQueries {
       final ls = await lines(id);
       final label = recordLabel(
         type == 'REVERSAL' ? h.read<String>('original_type') : type,
+        existingStock: ls.isNotEmpty && h.readNullable<int>('cash') == null,
       );
       final time = postingTime(h.read<String>('posted_at_utc'));
       final subtitle = type == 'CASH_ADJUSTMENT'
@@ -499,11 +501,11 @@ class RedesignQueries {
   }
 }
 
-String recordLabel(String type) => switch (type) {
+String recordLabel(String type, {bool existingStock = false}) => switch (type) {
   'SALE' => R.sale,
   'PURCHASE' => R.purchase,
   'OPENING' => R.openingStock,
-  'INVESTMENT' => R.investment,
+  'INVESTMENT' => existingStock ? 'Existing stock added' : R.investment,
   'INCOME' => R.income,
   'WITHDRAWAL' => R.withdrawal,
   'STOCK_LOSS' => R.stockLoss,
