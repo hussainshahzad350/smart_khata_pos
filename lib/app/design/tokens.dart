@@ -1,6 +1,18 @@
 import 'package:flutter/material.dart';
 
 abstract final class VisualTokens {
+  static const receiptShadow = 0.1;
+  static const receiptExportBackground = Color(0xfff4f5fa);
+  static const receiptNameFlex = 3;
+  static const receiptBusiness = TextStyle(
+    fontSize: 22,
+    fontWeight: FontWeight.w700,
+  );
+  static const receiptTotal = TextStyle(
+    fontSize: 24,
+    fontWeight: FontWeight.w700,
+  );
+  static const receiptDash = 4.0, receiptDashGap = 3.0, receiptRule = 1.5;
   static const searchLeading = 46.0;
   static const priceDigits = 5.0;
   static const disabledControl = Color(0xffb6bbcb);

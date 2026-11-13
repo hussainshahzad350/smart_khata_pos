@@ -64,7 +64,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('11 Nov 2026 · 3:42 PM'), findsOneWidget);
+    expect(find.text('Receipt S001 · 11 Nov 2026, 3:42 PM'), findsOneWidget);
     expect(
       find.text('Cash change · 11 Nov 2026 – 12 Nov 2026'),
       findsOneWidget,

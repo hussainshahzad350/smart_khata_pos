@@ -18,55 +18,227 @@ import 'redesign_widgets.dart';
 class ReceiptCard extends StatelessWidget {
   const ReceiptCard({super.key, required this.data});
   final ReceiptData data;
+
   @override
   Widget build(BuildContext context) => Theme(
     data: khataLightTheme(),
     child: Builder(
-      builder: (context) => SizedBox(
-        width: AppTokens.receiptWidth,
-        child: Material(
-          color: AppTokens.surface,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.all(AppTokens.gap),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      builder: (context) {
+        final p = context.khata;
+        final radius = BorderRadius.circular(16);
+        return SizedBox(
+          width: AppTokens.receiptWidth,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              color: p.surface,
+              boxShadow: [
+                BoxShadow(
+                  color: p.ink.withValues(alpha: VisualTokens.receiptShadow),
+                  offset: const Offset(0, 2),
+                  blurRadius: 12,
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    data.shop,
+                    textAlign: TextAlign.center,
+                    style: VisualTokens.receiptBusiness.copyWith(color: p.ink),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${R.receiptTitle(data.number)} · ${readableDate(data.date)}, ${data.time}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: p.grey),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: ReceiptRule(),
+                  ),
+                  for (var index = 0; index < data.items.length; index++) ...[
+                    if (index > 0) const SizedBox(height: 12),
+                    _ReceiptLineView(item: data.items[index]),
+                  ],
+                  const SizedBox(height: 16),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: p.info,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              R.total.toUpperCase(),
+                              style: VisualTokens.micro.copyWith(color: p.grey),
+                            ),
+                          ),
+                          Flexible(
+                            child: AmountText(
+                              data.total,
+                              numberStyle: VisualTokens.receiptTotal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: data.cancelled ? p.errorTint : p.greenTint,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 5,
+                        horizontal: 12,
+                      ),
+                      child: Text(
+                        data.cancelled ? R.cancelled : R.paidInCash,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: data.cancelled ? p.error : p.green,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    R.thankYou,
+                    style: VisualTokens.title15.copyWith(color: p.ink),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const BrandMark(size: 14),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Receipt by Smart Khata',
+                          style: TextStyle(fontSize: 11, color: p.grey),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _ReceiptLineView extends StatelessWidget {
+  const _ReceiptLineView({required this.item});
+  final ReceiptLine item;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        flex: VisualTokens.receiptNameFlex,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              item.name,
+              style: VisualTokens.title15.copyWith(color: context.khata.ink),
+            ),
+            Row(
               children: [
                 Text(
-                  data.shop,
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  '${item.quantity} × ',
+                  style: TextStyle(fontSize: 12, color: context.khata.grey),
                 ),
-                Text(
-                  R.receiptTitle(data.number),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  '${readableDate(data.date)} · ${data.time}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                if (data.cancelled)
-                  const StatusChip(
-                    label: R.cancelled,
-                    icon: Icons.cancel_outlined,
-                    tone: StatusTone.caution,
+                Flexible(
+                  child: AmountText(
+                    item.unitPrice,
+                    size: 12,
+                    color: context.khata.grey,
+                    textAlign: TextAlign.start,
                   ),
-                const Divider(height: AppTokens.gap),
-                for (final item in data.items) ...[
-                  MoneyRow(label: item.name, amount: item.amount),
-                  UnitPriceText(quantity: item.quantity, price: item.unitPrice),
-                  const SizedBox(height: AppTokens.innerGap),
-                ],
-                const Divider(height: AppTokens.compactGap),
-                MoneyRow(label: R.total, amount: data.total),
-                const SizedBox(height: AppTokens.innerGap),
-                const Text(R.paidInCash),
-                const SizedBox(height: AppTokens.gap),
-                const Text(R.thankYou, textAlign: TextAlign.center),
+                ),
               ],
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(width: 12),
+      Flexible(
+        child: AmountText(
+          item.amount,
+          numberStyle: VisualTokens.numRow,
+          rowCurrency: true,
+        ),
+      ),
+    ],
+  );
+}
+
+class _ReceiptPreview extends StatelessWidget {
+  const _ReceiptPreview({
+    required this.receipt,
+    required this.captureKey,
+    required this.capture,
+  });
+  final ReceiptData receipt;
+  final GlobalKey captureKey;
+  final bool capture;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) => Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // The export is painted at a fixed width behind the opaque preview.
+        if (capture)
+          Positioned(
+            top: 0,
+            left: 0,
+            width: AppTokens.receiptWidth + 24 + 24,
+            child: ExcludeSemantics(
+              child: RepaintBoundary(
+                key: captureKey,
+                child: ColoredBox(
+                  color: VisualTokens.receiptExportBackground,
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: ReceiptCard(data: receipt),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Positioned.fill(
+          child: ColoredBox(
+            color: context.khata.canvas,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ReceiptCard(data: receipt),
+              ),
             ),
           ),
         ),
-      ),
+        SizedBox(width: bounds.maxWidth, height: bounds.maxHeight),
+      ],
     ),
   );
 }
@@ -164,22 +336,36 @@ class _ReceiptViewState extends ConsumerState<_ReceiptView> {
       canPop: !sharing,
       child: KhataScaffold(
         title: R.receipt,
+        compactBack: true,
+        titleWidget: const Text(R.receipt, style: VisualTokens.tradeTitle),
+        footerPadding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         footer: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (error != null) InfoBanner(error!, error: true),
-            FilledButton(
-              onPressed: sharing || receipt == null || receipt.cancelled
-                  ? null
-                  : share,
-              child: const Text(R.share),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                onPressed: sharing || receipt == null || receipt.cancelled
+                    ? null
+                    : share,
+                style: FilledButton.styleFrom(
+                  textStyle: VisualTokens.actionText,
+                ),
+                child: const Text(R.shareReceipt),
+              ),
             ),
-            TextButton(
-              onPressed: sharing || receipt == null || receipt.cancelled
-                  ? null
-                  : () => share(asText: true),
-              child: const Text(R.shareAsText),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 44,
+              child: TextButton(
+                onPressed: sharing || receipt == null || receipt.cancelled
+                    ? null
+                    : () => share(asText: true),
+                style: TextButton.styleFrom(textStyle: VisualTokens.title15),
+                child: const Text(R.shareAsText),
+              ),
             ),
           ],
         ),
@@ -191,22 +377,10 @@ class _ReceiptViewState extends ConsumerState<_ReceiptView> {
               child: const Text(R.receiptError),
             ),
           ),
-          data: (value) => SingleChildScrollView(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: MediaQuery.sizeOf(context).width,
-                ),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: RepaintBoundary(
-                    key: boundaryKey,
-                    child: ReceiptCard(data: value),
-                  ),
-                ),
-              ),
-            ),
+          data: (value) => _ReceiptPreview(
+            receipt: value,
+            captureKey: boundaryKey,
+            capture: sharing,
           ),
         ),
       ),

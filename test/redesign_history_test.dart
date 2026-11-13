@@ -238,7 +238,7 @@ void main() {
         await t.tap(find.text('View receipt'));
         await t.pumpAndSettle();
         expect(find.byType(ReceiptCard), findsOneWidget);
-        expect(find.text('Share').hitTestable(), findsOneWidget);
+        expect(find.text('Share receipt').hitTestable(), findsOneWidget);
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox());
       },

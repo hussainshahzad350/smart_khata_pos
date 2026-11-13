@@ -87,6 +87,10 @@ void main() {
           addTearDown(t.view.resetDevicePixelRatio);
           final key = GlobalKey();
           Future<void> mount(ThemeData theme) async {
+            await t.runAsync(() async {
+              final asset = const AssetImage('assets/branding/ledger-mark.png');
+              await rootBundle.load(asset.assetName);
+            });
             await t.pumpWidget(
               MaterialApp(
                 theme: theme,
@@ -107,6 +111,13 @@ void main() {
           }
 
           await mount(khataLightTheme());
+          await t.runAsync(() async {
+            await precacheImage(
+              const AssetImage('assets/branding/ledger-mark.png'),
+              key.currentContext!,
+            );
+          });
+          await t.pumpAndSettle();
           expect(t.getSize(find.byType(ReceiptCard)).width, 360);
           Future<List<int>?> pixels() => t.runAsync(() async {
             final image =
@@ -205,7 +216,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.tap(find.text('Share'));
+      await t.tap(find.text('Share receipt'));
       for (var i = 0; i < 100; i++) {
         await t.pumpAndSettle();
         await t.runAsync(
@@ -220,7 +231,7 @@ void main() {
       expect(fake.exported, isNotNull);
       expect(fake.availableAtShare, isTrue);
       expect(fake.png!.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
-      expect(ByteData.sublistView(fake.png!).getUint32(16), 1080);
+      expect(ByteData.sublistView(fake.png!).getUint32(16), 1224);
       expect(await t.runAsync(() => fake.exported!.exists()), isFalse);
       await t.tap(find.text('Share as text'));
       await t.pumpAndSettle();
@@ -242,7 +253,9 @@ void main() {
       expect(find.text('Cancelled'), findsOneWidget);
       expect(
         t
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Share'))
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Share receipt'),
+            )
             .onPressed,
         isNull,
       );

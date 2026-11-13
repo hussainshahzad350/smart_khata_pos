@@ -17,12 +17,14 @@ class KhataScaffold extends StatelessWidget {
     this.fab,
     this.titleWidget,
     this.compactBack = false,
+    this.footerPadding = const EdgeInsets.all(AppTokens.gap),
   });
   final String title;
   final String? subtitle;
   final Widget body;
   final Widget? titleWidget;
   final bool compactBack;
+  final EdgeInsetsGeometry footerPadding;
   final bool tab;
   final Widget? navigation, headerTabs, footer, fab;
   final List<Widget>? actions;
@@ -73,7 +75,7 @@ class KhataScaffold extends StatelessWidget {
                   top: false,
                   child: Container(
                     color: context.khata.surface,
-                    padding: const EdgeInsets.all(AppTokens.gap),
+                    padding: footerPadding,
                     child: footer,
                   ),
                 )),
