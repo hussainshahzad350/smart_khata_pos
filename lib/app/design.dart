@@ -13,3 +13,4 @@ export 'design/components/activity.dart';
 export 'design/components/brand.dart';
 export 'design/components/trade.dart';
 export 'design/components/receipt.dart';
+export 'design/components/splash.dart';

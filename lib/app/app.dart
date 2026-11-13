@@ -86,6 +86,7 @@ class ShopHome extends ConsumerStatefulWidget {
 class _ShopHomeState extends ConsumerState<ShopHome>
     with WidgetsBindingObserver {
   Timer? rollover;
+  bool _initialLoadFinished = false;
   void scheduleRollover() {
     rollover?.cancel();
     final now = DateTime.now().toUtc();
@@ -328,6 +329,7 @@ class _ShopHomeState extends ConsumerState<ShopHome>
       if (mounted && tab != 0) setState(() => tab = 0);
     });
     final state = ref.watch(snapshotProvider);
+    if (!state.isLoading) _initialLoadFinished = true;
     final nav = NavigationBar(
       selectedIndex: tab,
       onDestinationSelected: selectTab,
@@ -346,8 +348,9 @@ class _ShopHomeState extends ConsumerState<ShopHome>
       ],
     );
     return state.when(
-      loading: () =>
-          const KhataScaffold(title: 'Smart Khata', body: LoadingSkeleton()),
+      loading: () => _initialLoadFinished
+          ? const KhataScaffold(title: 'Smart Khata', body: LoadingSkeleton())
+          : const BrandSplash(),
       error: (e, _) => KhataScaffold(
         title: 'Smart Khata',
         tab: true,

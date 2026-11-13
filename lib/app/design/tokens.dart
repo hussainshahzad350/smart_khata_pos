@@ -1,6 +1,17 @@
 import 'package:flutter/material.dart';
 
 abstract final class VisualTokens {
+  static const splashWordmark = TextStyle(
+    fontSize: 34,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.3,
+    color: onHero,
+  );
+  static const splashTagline = TextStyle(
+    fontSize: 16,
+    height: 1.4,
+    color: Color(0xe0ffffff),
+  );
   static const receiptShadow = 0.1;
   static const receiptExportBackground = Color(0xfff4f5fa);
   static const receiptNameFlex = 3;
