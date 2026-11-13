@@ -4,51 +4,12 @@ import '../core/finance.dart';
 import 'ledger_events.dart';
 import 'design/tokens.dart';
 import 'design/components/cards.dart';
+import 'design/components/buttons.dart';
 export 'glossary.dart';
 export 'design/tokens.dart';
 export 'design/theme.dart';
 export 'design/components/cards.dart';
-
-class PrimaryButton extends StatelessWidget {
-  const PrimaryButton({
-    super.key,
-    required this.onPressed,
-    required this.child,
-    this.style,
-  }) : icon = null;
-  const PrimaryButton.icon({
-    super.key,
-    required this.onPressed,
-    required Widget this.icon,
-    required Widget label,
-    this.style,
-  }) : child = label;
-  const PrimaryButton.tonal({
-    super.key,
-    required this.onPressed,
-    required this.child,
-    this.style,
-  }) : icon = null;
-  final VoidCallback? onPressed;
-  final Widget child;
-  final Widget? icon;
-  final ButtonStyle? style;
-  @override
-  Widget build(BuildContext context) => FilledButton(
-    onPressed: onPressed,
-    style: style,
-    child: icon == null
-        ? child
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              icon!,
-              const SizedBox(width: AppTokens.innerGap),
-              Flexible(child: child),
-            ],
-          ),
-  );
-}
+export 'design/components/buttons.dart';
 
 /// Plain 56 dp chrome at normal text size; grows only when a title needs reflow.
 class KhataScaffold extends StatelessWidget {
