@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import '../data/shop_database.dart';
-import '../core/finance.dart';
 import 'design.dart';
 import 'redesign_models.dart';
 import 'redesign_providers.dart';
@@ -54,10 +53,7 @@ class ReceiptCard extends StatelessWidget {
                 const Divider(height: AppTokens.gap),
                 for (final item in data.items) ...[
                   MoneyRow(label: item.name, amount: item.amount),
-                  Text(
-                    R.quantityPrice(item.quantity, money(item.unitPrice)),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
+                  UnitPriceText(quantity: item.quantity, price: item.unitPrice),
                   const SizedBox(height: AppTokens.innerGap),
                 ],
                 const Divider(height: AppTokens.compactGap),

@@ -144,13 +144,32 @@ class _CashPageState extends State<CashPage> {
               if (!loss) 'Category': category.text,
               'Reason': reason.text,
               if (widget.kind == CashKind.adjustment)
-                'Actual counted cash': money(value),
+                'Actual counted cash': value,
             },
             before: balance,
             after: after,
             confirmLabel: 'Confirm entry',
-            note:
-                '${clockWarning == null ? '' : '$clockWarning\n'}Profit change: ${money(effect)}\nRecorded profit after: ${money(profitAfter)}',
+            noteContent: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (clockWarning != null) Text(clockWarning),
+                for (final entry in {
+                  'Profit change': effect,
+                  'Recorded profit after': profitAfter,
+                }.entries)
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('${entry.key}: '),
+                      AmountText(
+                        entry.value,
+                        size: AppTokens.body,
+                        textAlign: TextAlign.start,
+                      ),
+                    ],
+                  ),
+              ],
+            ),
             onConfirm: () async {
               final id = loss
                   ? await widget.db.postStockLoss(
@@ -170,9 +189,9 @@ class _CashPageState extends State<CashPage> {
                 loss ? 'Stock loss saved' : 'Entry saved',
                 loss ? 'Stock and profit updated' : 'Cash entry recorded',
                 {
-                  'Cash available': money(await widget.db.cash()),
-                  AppStrings.stockValue: money(await widget.db.stock()),
-                  AppStrings.profit: money((await widget.db.totals()).profit),
+                  'Cash available': await widget.db.cash(),
+                  AppStrings.stockValue: await widget.db.stock(),
+                  AppStrings.profit: (await widget.db.totals()).profit,
                 },
                 secondaryLabel: 'View in History',
                 secondary: (_) => TransactionPage(db: widget.db, id: id),

@@ -1478,10 +1478,10 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
             amountLabel: 'Opening capital',
             amount: capital,
             rows: {
-              'Cash': money(cashPaisa),
-              AppStrings.stockValue: money(checked(stock)),
+              'Cash': cashPaisa,
+              AppStrings.stockValue: checked(stock),
               'Shop name': name.text,
-              'Opening capital': money(capital),
+              'Opening capital': capital,
             },
             before: 0,
             after: cashPaisa,
@@ -1493,9 +1493,9 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
                   .read(databaseProvider)
                   .openShop(operationId, name.text, cashPaisa, lines);
               return SavedReceipt('Your shop is ready', name.text, {
-                'Cash available': money(cashPaisa),
-                AppStrings.stockValue: money(checked(stock)),
-                'Opening capital': money(capital),
+                'Cash available': cashPaisa,
+                AppStrings.stockValue: checked(stock),
+                'Opening capital': capital,
               });
             },
           ),

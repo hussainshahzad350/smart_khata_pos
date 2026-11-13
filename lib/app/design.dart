@@ -541,7 +541,7 @@ class KhataHeaderTabs extends StatelessWidget {
   }
 }
 
-/// Integer-paisa formatting, tabular figures, and soft wrapping at large text.
+/// Integer-paisa formatting that stays on one line and scales down to fit.
 class AmountText extends StatelessWidget {
   const AmountText(
     this.amount, {
@@ -568,9 +568,6 @@ class AmountText extends StatelessWidget {
         ? '+'
         : '';
     final number = money(amount).replaceFirst('PKR ', '').replaceFirst('-', '');
-    final displayedNumber = MediaQuery.textScalerOf(context).scale(1) > 1.3
-        ? number.replaceAll(',', ',\u200b')
-        : number;
     final displaySize = size > AppTokens.heroAmount
         ? AppTokens.heroAmount
         : size;
@@ -581,27 +578,81 @@ class AmountText extends StatelessWidget {
       color: color ?? context.khata.ink,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '$currency ',
-            style: const TextStyle(fontSize: AppTokens.caption),
-          ),
-          TextSpan(text: '$sign$displayedNumber'),
-        ],
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: textAlign == TextAlign.center
+          ? Alignment.center
+          : textAlign == TextAlign.start || textAlign == TextAlign.left
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: sign),
+            TextSpan(
+              text: '$currency ',
+              style: const TextStyle(fontSize: AppTokens.caption),
+            ),
+            TextSpan(text: number),
+          ],
+        ),
+        style: style,
+        textAlign: textAlign,
+        softWrap: false,
+        maxLines: 1,
+        semanticsLabel:
+            '${amount < 0
+                ? 'minus '
+                : signed && amount > 0
+                ? 'plus '
+                : ''}$currency $number',
       ),
-      style: style,
-      textAlign: textAlign,
-      softWrap: true,
-      semanticsLabel:
-          '$currency ${amount < 0
-              ? 'minus '
-              : signed && amount > 0
-              ? 'plus '
-              : ''}$number',
     );
   }
+}
+
+/// Display-only quantity and unit price; the currency and price stay together.
+class UnitPriceText extends StatelessWidget {
+  const UnitPriceText({super.key, required this.quantity, required this.price});
+  final int quantity, price;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Text('$quantity × ', style: Theme.of(context).textTheme.bodySmall),
+      Flexible(
+        child: AmountText(
+          price,
+          size: AppTokens.caption,
+          textAlign: TextAlign.start,
+        ),
+      ),
+    ],
+  );
+}
+
+/// Summary values retain integer paisa until their display widget formats them.
+class _SummaryValue extends StatelessWidget {
+  const _SummaryValue(
+    this.value, {
+    this.size = AppTokens.body,
+    this.textAlign = TextAlign.start,
+  });
+  final Object value;
+  final double size;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) => value is int
+      ? AmountText(value as int, size: size, textAlign: textAlign)
+      : Text(
+          value.toString(),
+          textAlign: textAlign,
+          style: TextStyle(
+            fontSize: size,
+            fontWeight: size == 20 ? FontWeight.w700 : FontWeight.w600,
+          ),
+        );
 }
 
 /// A label and amount, aligned to the right edge and stacked for enlarged text.
@@ -943,8 +994,10 @@ class InfoBanner extends StatelessWidget {
     super.key,
     this.warning = false,
     this.error = false,
+    this.content,
   });
   final String message;
+  final Widget? content;
   final bool warning, error;
   @override
   Widget build(BuildContext context) => Container(
@@ -969,7 +1022,7 @@ class InfoBanner extends StatelessWidget {
               : context.khata.violet,
         ),
         const SizedBox(width: 12),
-        Expanded(child: Text(message)),
+        Expanded(child: content ?? Text(message)),
       ],
     ),
   );
@@ -1076,13 +1129,15 @@ class ReviewPage extends StatefulWidget {
     required this.after,
     required this.onConfirm,
     this.note,
+    this.noteContent,
     this.confirmLabel = 'Confirm',
     this.destructive = false,
   });
   final String title, amountLabel, confirmLabel;
   final int amount, before, after;
-  final Map<String, String> rows;
+  final Map<String, Object> rows;
   final String? note;
+  final Widget? noteContent;
   final bool destructive;
   final Future<SavedReceipt> Function() onConfirm;
   @override
@@ -1177,12 +1232,7 @@ class _ReviewPageState extends State<ReviewPage> {
                                   row.key,
                                   style: TextStyle(color: context.khata.grey),
                                 ),
-                                Text(
-                                  row.value,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
+                                _SummaryValue(row.value),
                               ],
                             )
                           : Row(
@@ -1196,12 +1246,9 @@ class _ReviewPageState extends State<ReviewPage> {
                                 ),
                                 const SizedBox(width: 16),
                                 Expanded(
-                                  child: Text(
+                                  child: _SummaryValue(
                                     row.value,
                                     textAlign: TextAlign.end,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
                                   ),
                                 ),
                               ],
@@ -1241,9 +1288,9 @@ class _ReviewPageState extends State<ReviewPage> {
               ],
             ),
           ),
-          if (widget.note != null) ...[
+          if (widget.note != null || widget.noteContent != null) ...[
             const SizedBox(height: 16),
-            InfoBanner(widget.note!),
+            InfoBanner(widget.note ?? '', content: widget.noteContent),
           ],
           if (error != null) ...[
             const SizedBox(height: 16),
@@ -1264,7 +1311,7 @@ class SavedReceipt {
     this.secondary,
   });
   final String title, summary;
-  final Map<String, String> rows;
+  final Map<String, Object> rows;
   final String? secondaryLabel;
   final WidgetBuilder? secondary;
 }
@@ -1333,13 +1380,7 @@ class SavedPage extends StatelessWidget {
                           style: TextStyle(color: context.khata.grey),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          e.value,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        _SummaryValue(e.value, size: 20),
                       ],
                     ),
                   ),

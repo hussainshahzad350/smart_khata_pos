@@ -93,9 +93,9 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
             rows: {
               'Product': p.read<String>('name'),
               'Quantity': '$q pieces',
-              'Cost per piece': money(unitCost),
-              'Stock value after': money(stockAfter),
-              'Owner capital increase': money(value),
+              'Cost per piece': unitCost,
+              'Stock value after': stockAfter,
+              'Owner capital increase': value,
               if (savedNote.isNotEmpty) 'Note': savedNote,
             },
             before: cash,
@@ -115,8 +115,8 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
                 'Existing stock added',
                 'Stock and owner capital updated',
                 {
-                  'Cash available': money(await widget.db.cash()),
-                  'Stock value': money(await widget.db.stock()),
+                  'Cash available': await widget.db.cash(),
+                  'Stock value': await widget.db.stock(),
                 },
                 secondaryLabel: 'View in History',
                 secondary: (_) => TransactionPage(db: widget.db, id: id),

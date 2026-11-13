@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../data/shop_database.dart';
-import '../core/finance.dart';
 import 'design.dart';
 import 'redesign_models.dart';
 import 'redesign_providers.dart';
@@ -100,9 +99,9 @@ class _TransactionDetail extends ConsumerWidget {
                 for (final item in d.items) ...[
                   if (d.type == 'SALE' || d.type == 'PURCHASE') ...[
                     MoneyRow(label: item.name, amount: item.amount),
-                    Text(
-                      R.quantityPrice(item.quantity, money(item.unitPrice)),
-                      style: Theme.of(context).textTheme.bodySmall,
+                    UnitPriceText(
+                      quantity: item.quantity,
+                      price: item.unitPrice,
                     ),
                   ] else
                     Text(R.namedQuantity(item.name, item.quantity)),

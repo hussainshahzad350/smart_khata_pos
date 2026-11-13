@@ -52,11 +52,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('PKR 49,800'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.textContaining('Profit change: PKR -200'),
+      find.text('Profit change: '),
       150,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.textContaining('Profit change: PKR -200'), findsOneWidget);
+    expect(find.text('Profit change: '), findsOneWidget);
+    expect(find.text('−PKR 200'), findsWidgets);
     await tester.tap(find.text('Confirm entry'));
     await tester.pumpAndSettle();
     expect(await db.cash(), 4980000);
