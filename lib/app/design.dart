@@ -14,6 +14,7 @@ export 'design/components/buttons.dart';
 export 'design/components/money.dart';
 export 'design/components/chips_rows.dart';
 export 'design/components/bars_banners.dart';
+export 'design/components/empty_states.dart';
 
 /// Plain 56 dp chrome at normal text size; grows only when a title needs reflow.
 class KhataScaffold extends StatelessWidget {
@@ -205,49 +206,6 @@ class HistoryCashSummary extends StatelessWidget {
       ],
     );
   }
-}
-
-class EmptyMessage extends StatelessWidget {
-  const EmptyMessage({
-    super.key,
-    required this.title,
-    required this.message,
-    this.icon = Icons.search,
-    this.action,
-  });
-  final String title, message;
-  final IconData icon;
-  final Widget? action;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
-    child: Column(
-      children: [
-        CircleAvatar(
-          radius: 55,
-          backgroundColor: context.khata.info,
-          child: CircleAvatar(
-            radius: 38,
-            backgroundColor: context.khata.surface,
-            child: Icon(icon, size: 40),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: context.khata.grey),
-        ),
-        ?action,
-      ],
-    ),
-  );
 }
 
 /// Responsive metric grid, reflowing at narrow widths or large text.
