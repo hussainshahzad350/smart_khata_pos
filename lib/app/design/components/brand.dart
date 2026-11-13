@@ -2,6 +2,35 @@ import 'package:flutter/material.dart';
 
 import '../tokens.dart';
 
+class BrandWordmark extends StatelessWidget {
+  const BrandWordmark({super.key});
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const BrandMark(size: 32),
+      const SizedBox(width: 10),
+      Flexible(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text.rich(
+            TextSpan(
+              text: 'Smart ',
+              children: [
+                TextSpan(
+                  text: 'Khata',
+                  style: TextStyle(color: context.khata.violet),
+                ),
+              ],
+            ),
+            style: VisualTokens.wordmark.copyWith(color: context.khata.ink),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
 /// The Ledger K tile, with a matching vector for the splash lockup.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, required this.size, this.splash = false});

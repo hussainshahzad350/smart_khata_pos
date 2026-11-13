@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import '../core/display_dates.dart' show readableDate;
 import 'design.dart';
 import 'redesign_models.dart';
 import 'redesign_widgets.dart';
@@ -31,6 +32,8 @@ class ProfitVisibilityStore {
 final profitVisibilityStoreProvider = Provider(
   (ref) => ProfitVisibilityStore(),
 );
+final homeClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
 final profitVisibilityProvider =
     NotifierProvider<ProfitVisibilityController, bool>(
       ProfitVisibilityController.new,
@@ -71,182 +74,323 @@ class HomeRedesign extends ConsumerWidget {
     required this.onBuy,
     required this.onHistory,
     required this.onEntry,
+    this.business = 'Smart Khata',
+    this.now,
     this.info,
     this.onInfo,
   });
   final HomeSnapshot snapshot;
   final VoidCallback onReports, onSell, onBuy, onHistory;
   final ValueChanged<String> onEntry;
+  final String business;
+  final DateTime? now;
   final String? info;
   final VoidCallback? onInfo;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final visible = ref.watch(profitVisibilityProvider);
-    final caption = Theme.of(context).textTheme.bodySmall;
+    final instant = now ?? ref.watch(homeClockProvider)();
+    final p = context.khata;
     final large =
         MediaQuery.textScalerOf(context).scale(1) >
         AppTokens.largeTextThreshold;
-    Widget metric(String label, int amount, {bool profit = false}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: caption),
-        if (profit && !visible)
-          Text(R.hiddenProfit, style: Theme.of(context).textTheme.titleMedium)
-        else
-          AmountText(wholeRupees(amount), textAlign: TextAlign.start),
-      ],
+    final micro = VisualTokens.micro.copyWith(
+      color: VisualTokens.onHeroMuted,
+      height: 1.0,
     );
-    final summary = SectionCard(
-      child: InkWell(
-        onTap: onReports,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(R.cashAvailable, style: caption),
-            AmountText(
-              wholeRupees(snapshot.cash),
-              size: AppTokens.heroAmount,
-              textAlign: TextAlign.start,
-            ),
-            const Divider(height: AppTokens.innerGap),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: metric(R.salesToday, snapshot.sales)),
-                Expanded(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minHeight: AppTokens.touch,
-                    ),
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                            end: AppTokens.touch,
-                          ),
-                          child: metric(
-                            R.profitToday,
-                            snapshot.profit,
-                            profit: true,
-                          ),
-                        ),
-                        PositionedDirectional(
-                          top: 0,
-                          end: 0,
-                          child: IconButton(
-                            tooltip: visible ? R.hideProfit : R.showProfit,
-                            onPressed: () async {
-                              try {
-                                await ref
-                                    .read(profitVisibilityProvider.notifier)
-                                    .toggle();
-                              } catch (_) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(R.preferenceError),
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                            icon: Icon(
-                              visible
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (large)
-              metric(R.stockAtCost, snapshot.stock)
-            else
-              Row(
-                children: [
-                  Expanded(child: Text(R.stockAtCost, style: caption)),
-                  AmountText(wholeRupees(snapshot.stock)),
-                ],
-              ),
-          ],
-        ),
+    final today = DateTime.parse(karachiDay(instant));
+    final date =
+        '${_weekdays[today.weekday - 1]}, ${activityDayLabel(readableDate(today.toIso8601String()))}';
+    final eye = IconButton(
+      tooltip: visible ? R.hideProfit : R.showProfit,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      onPressed: () async {
+        try {
+          await ref.read(profitVisibilityProvider.notifier).toggle();
+        } catch (_) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text(R.preferenceError)));
+          }
+        }
+      },
+      icon: Icon(
+        visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+        size: 14,
+        color: VisualTokens.onHero,
       ),
     );
+    Widget stat(String label, int amount, {bool profit = false}) {
+      final caption = Text(label.toUpperCase(), style: micro);
+      final value = profit && !visible
+          ? Text(
+              R.hiddenProfit,
+              style: VisualTokens.numStat.copyWith(color: VisualTokens.onHero),
+            )
+          : AmountText(
+              wholeRupees(amount),
+              numberStyle: VisualTokens.numStat,
+              color: VisualTokens.onHero,
+              textAlign: TextAlign.start,
+            );
+      if (large) {
+        return Row(
+          children: [
+            Expanded(child: caption),
+            if (profit) eye,
+            Flexible(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: value,
+              ),
+            ),
+          ],
+        );
+      }
+      final content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(label.toUpperCase(), maxLines: 1, style: micro),
+          ),
+          const SizedBox(height: 2),
+          value,
+        ],
+      );
+      return content;
+    }
+
+    final stats = [
+      stat(R.salesToday, snapshot.sales),
+      stat(R.profitToday, snapshot.profit, profit: true),
+      stat(R.stockAtCost, snapshot.stock),
+    ];
     final rows = <Widget>[];
-    String? day;
-    for (final item in snapshot.activity) {
-      if (item.day != day) {
-        rows.add(DateGroupHeader(postingDayLabel(item.day)));
-        day = item.day;
+    final activity = snapshot.activity
+        .take(VisualTokens.homeActivityCount)
+        .toList();
+    for (var index = 0; index < activity.length; index++) {
+      final item = activity[index];
+      if (index == 0 || activity[index - 1].day != item.day) {
+        rows.add(
+          DateBand(activityDayLabel(postingDayLabel(item.day, now: now))),
+        );
       }
       rows.add(
         ActivityTile(
           key: ValueKey(item.id),
-          title: item.title,
-          subtitle: item.subtitle,
+          type: item.type,
+          title: item.displayTitle,
+          subtitle: item.displaySubtitle,
           amount: item.amount,
           icon: entryIcon(item.type),
           cancelled: item.cancelled,
+          last: index == activity.length - 1,
           onTap: () => onEntry(item.id),
         ),
       );
     }
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsetsDirectional.all(AppTokens.gap),
-          sliver: SliverList.list(
-            children: [
-              if (info != null && onInfo != null)
-                InfoStrip(info!, onTap: onInfo!),
-              summary,
-              const SizedBox(height: AppTokens.compactGap),
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: large ? null : AppTokens.primaryHeight,
-                      child: FilledButton.icon(
-                        onPressed: onSell,
-                        icon: const Icon(Icons.sell_outlined),
-                        label: const Text(R.sell),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppTokens.compactGap),
-                  Expanded(
-                    child: SizedBox(
-                      height: large ? null : AppTokens.primaryHeight,
-                      child: OutlinedButton.icon(
-                        onPressed: onBuy,
-                        icon: const Icon(Icons.shopping_cart_outlined),
-                        label: const Text(R.buy),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  Expanded(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      children: [
+        if (info != null && onInfo != null)
+          Material(
+            color: p.info,
+            borderRadius: BorderRadius.circular(AppTokens.radius),
+            child: InkWell(
+              onTap: onInfo,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
                     child: Text(
-                      R.recentActivity,
-                      style: Theme.of(context).textTheme.titleSmall,
+                      info!,
+                      style: TextStyle(fontSize: 12, color: p.ink),
                     ),
                   ),
-                  TextButton(onPressed: onHistory, child: const Text(R.seeAll)),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
+        Material(
+          color: p.heroFill,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onReports,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          business,
+                          maxLines: large ? null : 1,
+                          overflow: large ? null : TextOverflow.ellipsis,
+                          style: VisualTokens.title15.copyWith(
+                            color: VisualTokens.onHero,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        date,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: VisualTokens.onHeroMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(R.cashAvailable.toUpperCase(), style: micro),
+                  AmountText(
+                    wholeRupees(snapshot.cash),
+                    numberStyle: VisualTokens.numHero,
+                    color: VisualTokens.onHero,
+                    textAlign: TextAlign.start,
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: VisualTokens.heroPanel,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: large
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Column(children: stats),
+                          )
+                        : LayoutBuilder(
+                            builder: (context, bounds) => Stack(
+                              children: [
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: AppTokens.touch,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        for (final stat in stats)
+                                          Expanded(child: stat),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                PositionedDirectional(
+                                  start: bounds.maxWidth * 2 / 3 - 36,
+                                  top: 0,
+                                  child: eye,
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
                 ],
               ),
-              if (rows.isEmpty) const Text(R.noActivity) else ...rows,
-            ],
+            ),
           ),
         ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: onSell,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTokens.primary,
+                    foregroundColor: VisualTokens.onHero,
+                    textStyle: VisualTokens.actionText,
+                  ),
+                  child: const _HomeAction(R.sell),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SizedBox(
+                height: 48,
+                child: OutlinedButton(
+                  onPressed: onBuy,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: p.surface,
+                    foregroundColor: p.violet,
+                    side: BorderSide(color: p.violet, width: 1.5),
+                    textStyle: VisualTokens.actionText,
+                  ),
+                  child: const _HomeAction(R.buy),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                R.recentActivity,
+                style: VisualTokens.sectionTitle.copyWith(color: p.ink),
+              ),
+            ),
+            InkWell(
+              onTap: onHistory,
+              child: Text(
+                R.seeAll,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: p.violet,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (rows.isEmpty)
+          const Text(R.noActivity)
+        else
+          ActivityCard(children: rows),
       ],
     );
   }
+}
+
+const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+class _HomeAction extends StatelessWidget {
+  const _HomeAction(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const Icon(Icons.add, size: 20),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+    ],
+  );
 }

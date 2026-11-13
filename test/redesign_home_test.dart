@@ -84,7 +84,7 @@ void main() {
     expect(find.text('••••'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
-  testWidgets('five activity rows fit a 360 by 800 phone without info strip', (
+  testWidgets('six activity rows fit a 360 by 800 phone without info strip', (
     t,
   ) async {
     t.view.physicalSize = const Size(360, 800);
@@ -133,8 +133,8 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    final fifth = t.getRect(find.byKey(const ValueKey('4')));
-    expect(fifth.bottom, lessThanOrEqualTo(800 - AppTokens.navigation));
+    final sixth = t.getRect(find.byKey(const ValueKey('5')));
+    expect(sixth.bottom, lessThanOrEqualTo(800 - AppTokens.navigation));
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });

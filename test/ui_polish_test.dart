@@ -88,8 +88,8 @@ void main() {
         lines: [TradeLine(id, 2, 70000)],
       );
       await mount(tester);
-      expect(find.textContaining('USB Mouse x 2'), findsOneWidget);
-      expect(find.text('Sales today'), findsOneWidget);
+      expect(find.text('USB Mouse'), findsOneWidget);
+      expect(find.text('SALES TODAY'), findsOneWidget);
       final amount = tester.widget<AmountText>(find.byType(AmountText).first);
       expect(amount.amount, 5140000);
       await tester.tap(find.widgetWithText(NavigationDestination, 'History'));

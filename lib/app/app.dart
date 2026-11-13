@@ -577,6 +577,7 @@ class _ShopHomeState extends ConsumerState<ShopHome>
           title: tab == 0
               ? (s.business ?? 'Smart Khata')
               : ['Smart Khata', 'Stock', 'Cash', 'History', 'More'][tab],
+          titleWidget: tab == 0 ? const BrandWordmark() : null,
           tab: true,
           navigation: tab == 1 && stockFilter != 2
               ? Column(
@@ -638,6 +639,7 @@ class _ShopHomeState extends ConsumerState<ShopHome>
           body: tab == 0
               ? HomeRedesign(
                   snapshot: s.home,
+                  business: s.business ?? 'Smart Khata',
                   onSell: () => _push(
                     TradePage(db: db, sale: true, products: s.products),
                   ),

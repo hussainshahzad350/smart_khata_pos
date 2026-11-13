@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drift/native.dart';
 import 'package:smart_khata_app/app/app.dart';
+import 'package:smart_khata_app/app/home_redesign.dart';
 import 'package:smart_khata_app/app/appearance.dart';
 import 'package:smart_khata_app/app/reports_page.dart';
 import 'package:smart_khata_app/app/trade_page.dart';
@@ -99,6 +100,9 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              homeClockProvider.overrideWithValue(
+                () => DateTime.utc(2024, 11, 11),
+              ),
               databaseProvider.overrideWithValue(db),
               appearanceStoreProvider.overrideWithValue(
                 VisualMode(dark ? ThemeMode.dark : ThemeMode.light),

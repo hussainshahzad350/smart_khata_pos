@@ -15,10 +15,12 @@ class KhataScaffold extends StatelessWidget {
     this.headerTabs,
     this.footer,
     this.fab,
+    this.titleWidget,
   });
   final String title;
   final String? subtitle;
   final Widget body;
+  final Widget? titleWidget;
   final bool tab;
   final Widget? navigation, headerTabs, footer, fab;
   final List<Widget>? actions;
@@ -48,8 +50,8 @@ class KhataScaffold extends StatelessWidget {
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
         key: const ValueKey('khata-appbar'),
-        title: Text(title, maxLines: 3),
-        toolbarHeight: toolbarHeight,
+        title: titleWidget ?? Text(title, maxLines: 3),
+        toolbarHeight: titleWidget == null ? toolbarHeight : AppTokens.appBar,
         titleSpacing: AppTokens.gap,
         automaticallyImplyLeading: !tab,
         actions: actions,

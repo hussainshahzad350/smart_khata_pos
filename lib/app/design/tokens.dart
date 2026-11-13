@@ -1,6 +1,15 @@
 import 'package:flutter/material.dart';
 
 abstract final class VisualTokens {
+  static const homeActivityCount = 6;
+  static const actionText = TextStyle(
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+  );
+  static const sectionTitle = TextStyle(
+    fontSize: 16,
+    fontWeight: FontWeight.w700,
+  );
   static const splashFill = Color(0xff4b3fc9);
   static const onHero = Colors.white;
   static const onHeroMuted = Color(0xccffffff);

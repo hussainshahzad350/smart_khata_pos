@@ -111,9 +111,11 @@ void main() {
 
         final page = switch (screen) {
           'home' => Scaffold(
-            appBar: AppBar(title: const Text('Corner Shop')),
+            appBar: AppBar(title: const BrandWordmark()),
             body: HomeRedesign(
               snapshot: home,
+              business: 'Corner Shop',
+              now: DateTime.utc(2024, 11, 11, 10, 30),
               onReports: () {},
               onSell: () {},
               onBuy: () {},
