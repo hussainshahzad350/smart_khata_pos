@@ -1,0 +1,151 @@
+import 'package:flutter/material.dart';
+import '../../../core/finance.dart';
+import '../tokens.dart';
+
+/// Integer-paisa formatting that stays on one line and scales down to fit.
+class AmountText extends StatelessWidget {
+  const AmountText(
+    this.amount, {
+    super.key,
+    this.size = AppTokens.listAmount,
+    this.color,
+    this.signed = false,
+    this.textAlign = TextAlign.end,
+    this.currency = 'PKR',
+    this.decoration,
+  });
+  final int amount;
+  final double size;
+  final Color? color;
+  final bool signed;
+  final TextAlign textAlign;
+  final String currency;
+  final TextDecoration? decoration;
+  @override
+  Widget build(BuildContext context) {
+    final sign = amount < 0
+        ? '\u2212'
+        : signed && amount > 0
+        ? '+'
+        : '';
+    final number = money(amount).replaceFirst('PKR ', '').replaceFirst('-', '');
+    final displaySize = size > AppTokens.heroAmount
+        ? AppTokens.heroAmount
+        : size;
+    final style = TextStyle(
+      decoration: decoration,
+      fontSize: displaySize,
+      fontWeight: FontWeight.w600,
+      color: color ?? context.khata.ink,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: textAlign == TextAlign.center
+          ? Alignment.center
+          : textAlign == TextAlign.start || textAlign == TextAlign.left
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: sign),
+            TextSpan(
+              text: '$currency ',
+              style: const TextStyle(fontSize: AppTokens.caption),
+            ),
+            TextSpan(text: number),
+          ],
+        ),
+        style: style,
+        textAlign: textAlign,
+        softWrap: false,
+        maxLines: 1,
+        semanticsLabel:
+            '${amount < 0
+                ? 'minus '
+                : signed && amount > 0
+                ? 'plus '
+                : ''}$currency $number',
+      ),
+    );
+  }
+}
+
+/// Display-only quantity and unit price; the currency and price stay together.
+class UnitPriceText extends StatelessWidget {
+  const UnitPriceText({super.key, required this.quantity, required this.price});
+  final int quantity, price;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Text('$quantity × ', style: Theme.of(context).textTheme.bodySmall),
+      Flexible(
+        child: AmountText(
+          price,
+          size: AppTokens.caption,
+          textAlign: TextAlign.start,
+        ),
+      ),
+    ],
+  );
+}
+
+/// A label and amount, aligned to the right edge and stacked for enlarged text.
+class MoneyRow extends StatelessWidget {
+  const MoneyRow({
+    super.key,
+    required this.label,
+    required this.amount,
+    this.size = AppTokens.listAmount,
+    this.signed = false,
+    this.color,
+  });
+  final String label;
+  final int amount;
+  final double size;
+  final bool signed;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final value = AmountText(
+        amount,
+        size: size,
+        signed: signed,
+        color: color,
+        textAlign: TextAlign.end,
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child:
+            MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
+                bounds.maxWidth < 280
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [Text(label), value],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: Text(label)),
+                  const SizedBox(width: AppTokens.innerGap),
+                  Expanded(flex: 2, child: value),
+                ],
+              ),
+      );
+    },
+  );
+}
+
+/// Receipt amounts share the app's PKR currency and typography.
+class MoneyText extends AmountText {
+  const MoneyText(
+    super.amount, {
+    super.key,
+    super.size = AppTokens.heroAmount,
+    super.color,
+    super.signed,
+  }) : super(currency: 'PKR');
+}
