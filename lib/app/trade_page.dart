@@ -307,9 +307,15 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
       canPop: !saving,
       child: KhataScaffold(
         title: widget.sale ? R.sell : R.buy,
+        titleWidget: Text(
+          widget.sale ? R.sell : R.buy,
+          style: VisualTokens.tradeTitle,
+        ),
+        compactBack: true,
         footer: loading
             ? null
             : StickyTotalBar(
+                compact: true,
                 total: draft.total,
                 onReview: saving || draft.issue != null ? null : review,
                 reviewLabel: widget.sale ? R.reviewSale : R.reviewPurchase,
@@ -318,7 +324,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
         body: loading
             ? const LoadingSkeleton()
             : ListView(
-                padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 16),
                 children: [
                   if (error != null) ...[
                     InfoBanner(error!, error: true),
@@ -328,24 +334,34 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                     ),
                   ],
                   AppSearchField(
+                    compact: true,
                     controller: search,
                     onChanged: (_) => setState(() {}),
                     enabled: !saving,
                   ),
                   if (query.isNotEmpty) ...[
-                    for (final p in results)
-                      ProductResultTile(
-                        name: p.read<String>('name'),
-                        price: p.read<int>('default_sale_price_paisa'),
-                        stock: p.read<int>('quantity'),
-                        disabled: widget.sale && p.read<int>('quantity') <= 0,
-                        low:
-                            p.readNullable<int>('low_stock_threshold') !=
-                                null &&
-                            p.read<int>('quantity') <=
-                                p.read<int>('low_stock_threshold'),
-                        onTap: () => select(p),
+                    if (results.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ActivityCard(
+                        children: [
+                          for (final p in results)
+                            ProductResultTile(
+                              compact: true,
+                              name: p.read<String>('name'),
+                              price: p.read<int>('default_sale_price_paisa'),
+                              stock: p.read<int>('quantity'),
+                              disabled:
+                                  widget.sale && p.read<int>('quantity') <= 0,
+                              low:
+                                  p.readNullable<int>('low_stock_threshold') !=
+                                      null &&
+                                  p.read<int>('quantity') <=
+                                      p.read<int>('low_stock_threshold'),
+                              onTap: () => select(p),
+                            ),
+                        ],
                       ),
+                    ],
                     if (results.isEmpty)
                       widget.sale
                           ? const Text(R.noMatches)
@@ -367,6 +383,13 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                                   end: AppTokens.innerGap,
                                 ),
                                 child: ActionChip(
+                                  backgroundColor: context.khata.surface,
+                                  side: BorderSide(color: context.khata.border),
+                                  shape: const StadiumBorder(),
+                                  labelStyle: const TextStyle(fontSize: 14),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
                                   label: Text(p.read<String>('name')),
                                   onPressed:
                                       saving ||
@@ -380,75 +403,91 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                         ),
                       ),
                     ],
-                    const Padding(
-                      padding: EdgeInsetsDirectional.symmetric(
+                    Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
                         vertical: AppTokens.gap,
                       ),
-                      child: Text(R.searchHint),
+                      child: Text(
+                        R.searchHint,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: context.khata.grey,
+                        ),
+                      ),
                     ),
                   ],
-                  for (final e in entries)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        top: AppTokens.compactGap,
-                      ),
-                      child: LineItemCard(
-                        key: ValueKey(e.input.id),
-                        name: e.input.name,
-                        stock: e.input.stock,
-                        sale: widget.sale,
-                        lastCost: widget.sale ? null : lastCosts[e.input.id],
-                        onRemove: saving ? null : () => remove(e),
-                        total: lineAmount(e),
-                        quantity: QuantityStepper(
-                          controller: e.quantity,
-                          enabled: !saving,
-                          onChanged: (_) => setState(() {}),
-                          atLimit:
-                              widget.sale &&
-                              (int.tryParse(e.quantity.text) ?? 0) >=
-                                  e.input.stock,
-                          error:
-                              widget.sale &&
-                                  (int.tryParse(e.quantity.text) ?? 0) >
-                                      e.input.stock
-                              ? RedesignStrings.stockError(e.input.stock)
-                              : null,
-                          onStep: (delta) {
-                            final next =
-                                (int.tryParse(e.quantity.text) ?? 1) + delta;
-                            if (next > 0 &&
-                                (!widget.sale || next <= e.input.stock)) {
-                              setState(() => e.quantity.text = '$next');
-                            }
-                          },
-                        ),
-                        price: TextField(
-                          controller: e.price,
-                          enabled: !saving,
-                          onChanged: (_) => setState(() {}),
-                          inputFormatters: const [MoneyInputFormatter()],
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: InputDecoration(
-                            floatingLabelBehavior: FloatingLabelBehavior.always,
-                            constraints: const BoxConstraints(
-                              minHeight: AppTokens.primaryHeight,
-                            ),
-                            contentPadding:
-                                const EdgeInsetsDirectional.symmetric(
-                                  horizontal: AppTokens.fieldInset,
-                                  vertical: AppTokens.gap,
-                                ),
-                            labelText: widget.sale ? R.price : R.costPerPiece,
-                          ),
-                        ),
+                  if (entries.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'ITEMS · ${entries.length}',
+                      style: VisualTokens.micro.copyWith(
+                        color: context.khata.grey,
                       ),
                     ),
-                  const SizedBox(height: AppTokens.compactGap),
+                    const SizedBox(height: 8),
+                    ActivityCard(
+                      children: [
+                        for (final e in entries) ...[
+                          if (e != entries.first)
+                            const Divider(height: VisualTokens.hairline),
+                          LineItemCard(
+                            compact: true,
+                            key: ValueKey(e.input.id),
+                            name: e.input.name,
+                            stock: e.input.stock,
+                            sale: widget.sale,
+                            lastCost: widget.sale
+                                ? null
+                                : lastCosts[e.input.id],
+                            onRemove: saving ? null : () => remove(e),
+                            total: lineAmount(e),
+                            quantity: QuantityStepper(
+                              compact: true,
+                              controller: e.quantity,
+                              enabled: !saving,
+                              onChanged: (_) => setState(() {}),
+                              atLimit:
+                                  widget.sale &&
+                                  (int.tryParse(e.quantity.text) ?? 0) >=
+                                      e.input.stock,
+                              error:
+                                  widget.sale &&
+                                      (int.tryParse(e.quantity.text) ?? 0) >
+                                          e.input.stock
+                                  ? RedesignStrings.stockError(e.input.stock)
+                                  : null,
+                              onStep: (delta) {
+                                final next =
+                                    (int.tryParse(e.quantity.text) ?? 1) +
+                                    delta;
+                                if (next > 0 &&
+                                    (!widget.sale || next <= e.input.stock)) {
+                                  setState(() => e.quantity.text = '$next');
+                                }
+                              },
+                            ),
+                            price: TradePriceField(
+                              controller: e.price,
+                              enabled: !saving,
+                              onChanged: (_) => setState(() {}),
+                              label: widget.sale ? R.price : R.costPerPiece,
+                              formatter: const MoneyInputFormatter(),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 8),
                   ExpansionTile(
-                    title: Text(widget.sale ? R.moreDetails : R.extras),
+                    minTileHeight: 48,
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                    iconColor: context.khata.grey,
+                    collapsedIconColor: context.khata.grey,
+                    title: Text(
+                      widget.sale ? R.moreDetails : R.extras,
+                      style: TextStyle(fontSize: 14, color: context.khata.grey),
+                    ),
                     childrenPadding: const EdgeInsets.only(
                       top: AppTokens.innerGap,
                       bottom: AppTokens.gap,
@@ -543,7 +582,12 @@ class TradeSavedPage extends StatelessWidget {
                       ),
                     ),
                     data: (detail) => ListView(
-                      padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        16,
+                        12,
+                        16,
+                        16,
+                      ),
                       children: [
                         for (final item in detail.items)
                           Text(R.namedQuantity(item.name, item.quantity)),

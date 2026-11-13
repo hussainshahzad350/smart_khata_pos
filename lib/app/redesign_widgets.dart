@@ -45,19 +45,37 @@ class AppSearchField extends StatelessWidget {
     required this.controller,
     required this.onChanged,
     this.enabled = true,
+    this.compact = false,
   });
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
-  final bool enabled;
+  final bool enabled, compact;
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
     enabled: enabled,
     onChanged: onChanged,
-    decoration: const InputDecoration(
-      labelText: R.searchProducts,
-      prefixIcon: Icon(Icons.search),
-    ),
+    decoration: compact
+        ? InputDecoration(
+            hintText: R.searchProducts,
+            filled: true,
+            fillColor: context.khata.surface,
+            hintStyle: VisualTokens.title15.copyWith(
+              color: context.khata.grey,
+              fontWeight: FontWeight.normal,
+            ),
+            constraints: const BoxConstraints.tightFor(height: 48),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            prefixIcon: const Icon(Icons.search, size: 20),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: VisualTokens.searchLeading,
+            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          )
+        : const InputDecoration(
+            labelText: R.searchProducts,
+            prefixIcon: Icon(Icons.search),
+          ),
   );
 }
 
@@ -70,13 +88,62 @@ class ProductResultTile extends StatelessWidget {
     required this.onTap,
     this.disabled = false,
     this.low = false,
+    this.compact = false,
   });
   final String name;
   final int price, stock;
-  final bool disabled, low;
+  final bool disabled, low, compact;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      final p = context.khata;
+      return InkWell(
+        onTap: disabled ? null : onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: VisualTokens.title15.copyWith(
+                          color: disabled ? p.grey : p.ink,
+                        ),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: StockTag(
+                          disabled ? R.outOfStock : R.inStock(stock),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 64,
+                  child: AmountText(
+                    price,
+                    numberStyle: VisualTokens.numRow,
+                    rowCurrency: true,
+                    color: disabled ? p.grey : p.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final large =
         MediaQuery.textScalerOf(context).scale(1) >
         AppTokens.largeTextThreshold;
@@ -119,45 +186,91 @@ class QuantityStepper extends StatelessWidget {
     this.enabled = true,
     this.atLimit = false,
     this.error,
+    this.compact = false,
   });
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
   final ValueChanged<int> onStep;
-  final bool enabled, atLimit;
+  final bool enabled, atLimit, compact;
   final String? error;
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      IconButton(
-        tooltip: R.decreaseQuantity,
-        onPressed: enabled ? () => onStep(-1) : null,
-        icon: const Icon(Icons.remove),
-      ),
-      Expanded(
-        child: TextField(
-          controller: controller,
-          enabled: enabled,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          onChanged: onChanged,
-          decoration: InputDecoration(
-            labelText: R.quantityShort,
-            contentPadding: const EdgeInsetsDirectional.symmetric(
-              horizontal: AppTokens.fieldInset,
-              vertical: AppTokens.gap,
+  Widget build(BuildContext context) {
+    if (compact) {
+      final p = context.khata;
+      Widget step(int delta, String tooltip, IconData icon, bool active) =>
+          IconButton(
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
+            iconSize: 18,
+            tooltip: tooltip,
+            color: p.violet,
+            disabledColor: VisualTokens.disabledControl,
+            onPressed: active ? () => onStep(delta) : null,
+            icon: Icon(icon),
+          );
+      return Container(
+        width: 112,
+        height: 40,
+        decoration: BoxDecoration(
+          border: Border.all(color: p.border),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            step(-1, R.decreaseQuantity, Icons.remove, enabled),
+            Expanded(
+              child: Semantics(
+                label: R.quantityShort,
+                child: TextField(
+                  controller: controller,
+                  enabled: enabled,
+                  onChanged: onChanged,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  textAlign: TextAlign.center,
+                  style: VisualTokens.numRow,
+                  decoration: const InputDecoration.collapsed(hintText: ''),
+                ),
+              ),
             ),
-            errorText: error,
-            errorMaxLines: 3,
+            step(1, R.increaseQuantity, Icons.add, enabled && !atLimit),
+          ],
+        ),
+      );
+    }
+    return Row(
+      children: [
+        IconButton(
+          tooltip: R.decreaseQuantity,
+          onPressed: enabled ? () => onStep(-1) : null,
+          icon: const Icon(Icons.remove),
+        ),
+        Expanded(
+          child: TextField(
+            controller: controller,
+            enabled: enabled,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: onChanged,
+            decoration: InputDecoration(
+              labelText: R.quantityShort,
+              contentPadding: const EdgeInsetsDirectional.symmetric(
+                horizontal: AppTokens.fieldInset,
+                vertical: AppTokens.gap,
+              ),
+              errorText: error,
+              errorMaxLines: 3,
+            ),
           ),
         ),
-      ),
-      IconButton(
-        tooltip: R.increaseQuantity,
-        onPressed: enabled && !atLimit ? () => onStep(1) : null,
-        icon: const Icon(Icons.add),
-      ),
-    ],
-  );
+        IconButton(
+          tooltip: R.increaseQuantity,
+          onPressed: enabled && !atLimit ? () => onStep(1) : null,
+          icon: const Icon(Icons.add),
+        ),
+      ],
+    );
+  }
 }
 
 class LineItemCard extends StatelessWidget {
@@ -171,6 +284,7 @@ class LineItemCard extends StatelessWidget {
     required this.total,
     required this.onRemove,
     this.lastCost,
+    this.compact = false,
   });
   final String name;
   final int stock;
@@ -179,73 +293,101 @@ class LineItemCard extends StatelessWidget {
   final Widget quantity, price;
   final VoidCallback? onRemove;
   final String? lastCost;
+  final bool compact;
   @override
-  Widget build(BuildContext context) => SectionCard(
-    child: LayoutBuilder(
-      builder: (context, bounds) {
-        final large =
-            MediaQuery.textScalerOf(context).scale(1) >
-                AppTokens.largeTextThreshold ||
-            bounds.maxWidth < AppTokens.compactLineWidth;
-        final amount = total == null
-            ? null
-            : AmountText(total!, size: AppTokens.body);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: large ? null : AppTokens.productNameLines,
-                        overflow: large ? null : TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      Text(
-                        R.inStock(stock),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: R.remove(name),
-                  onPressed: onRemove,
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
-            ),
-            if (large) ...[
-              quantity,
-              price,
-              if (amount != null)
-                Align(alignment: AlignmentDirectional.centerEnd, child: amount),
-            ] else
+  Widget build(BuildContext context) {
+    if (compact) {
+      return TradeLineLayout(
+        name: name,
+        stock: R.inStock(stock),
+        quantity: quantity,
+        price: price,
+        amount: total,
+        helper: !sale && lastCost != null ? R.lastCost(lastCost!) : null,
+        error: quantity is QuantityStepper
+            ? (quantity as QuantityStepper).error
+            : null,
+        remove: IconButton(
+          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+          padding: EdgeInsets.zero,
+          iconSize: 20,
+          color: context.khata.grey,
+          tooltip: R.remove(name),
+          onPressed: onRemove,
+          icon: const Icon(Icons.delete_outline),
+        ),
+      );
+    }
+    return SectionCard(
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final large =
+              MediaQuery.textScalerOf(context).scale(1) >
+                  AppTokens.largeTextThreshold ||
+              bounds.maxWidth < AppTokens.compactLineWidth;
+          final amount = total == null
+              ? null
+              : AmountText(total!, size: AppTokens.body);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Row(
                 children: [
-                  Expanded(child: quantity),
-                  const SizedBox(width: AppTokens.innerGap),
-                  SizedBox(width: AppTokens.compactFieldWidth, child: price),
-                  if (amount != null) ...[
-                    const SizedBox(width: AppTokens.innerGap),
-                    SizedBox(width: AppTokens.lineAmountWidth, child: amount),
-                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: large ? null : AppTokens.productNameLines,
+                          overflow: large ? null : TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        Text(
+                          R.inStock(stock),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: R.remove(name),
+                    onPressed: onRemove,
+                    icon: const Icon(Icons.delete_outline),
+                  ),
                 ],
               ),
-            if (!sale && lastCost != null)
-              Text(
-                R.lastCost(lastCost!),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-          ],
-        );
-      },
-    ),
-  );
+              if (large) ...[
+                quantity,
+                price,
+                if (amount != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: amount,
+                  ),
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: quantity),
+                    const SizedBox(width: AppTokens.innerGap),
+                    SizedBox(width: AppTokens.compactFieldWidth, child: price),
+                    if (amount != null) ...[
+                      const SizedBox(width: AppTokens.innerGap),
+                      SizedBox(width: AppTokens.lineAmountWidth, child: amount),
+                    ],
+                  ],
+                ),
+              if (!sale && lastCost != null)
+                Text(
+                  R.lastCost(lastCost!),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 class StickyTotalBar extends StickySummaryBar {
@@ -255,6 +397,7 @@ class StickyTotalBar extends StickySummaryBar {
     required super.onReview,
     required super.reviewLabel,
     super.helper,
+    super.compact,
   });
 }
 

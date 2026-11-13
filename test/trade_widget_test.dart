@@ -1,3 +1,5 @@
+import 'package:smart_khata_app/app/redesign_widgets.dart';
+import 'package:smart_khata_app/app/design.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,16 +35,29 @@ void main() {
     );
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Search products'), 'Mouse');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search products'),
+      'Mouse',
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'Mouse'));
+    await tester.tap(find.widgetWithText(ProductResultTile, 'Mouse'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextField, 'Qty'),
+      find
+          .descendant(
+            of: find.byType(QuantityStepper),
+            matching: find.byType(TextField),
+          )
+          .first,
       '20',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Cost (PKR)'),
+      find
+          .descendant(
+            of: find.byType(TradePriceField),
+            matching: find.byType(TextField),
+          )
+          .first,
       '500',
     );
     FocusManager.instance.primaryFocus?.unfocus();
@@ -58,7 +73,9 @@ void main() {
       tester.widget<TradeReviewSheet>(find.byType(TradeReviewSheet)).total,
       1000000,
     );
-    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Confirm purchase'));
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Confirm purchase'),
+    );
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm purchase'));
     await tester.pumpAndSettle();
     expect(await db.cash(), 4000000);

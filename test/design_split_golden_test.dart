@@ -167,7 +167,12 @@ void main() {
           expect(find.byType(LineItemCard), findsNWidgets(2));
         }
         if (screen == 'buy') {
-          final cost = find.widgetWithText(TextField, 'Cost (PKR)');
+          final cost = find
+              .descendant(
+                of: find.byType(TradePriceField),
+                matching: find.byType(TextField),
+              )
+              .first;
           await tester.enterText(cost, '375');
           FocusManager.instance.primaryFocus?.unfocus();
           await tester.pumpAndSettle();

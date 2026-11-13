@@ -78,26 +78,23 @@ void main() {
     });
   }
 
-  testWidgets(
-    'Home and History show sale product names',
-    (tester) async {
-      final id = await fixture();
-      await db.postTrade(
-        operationId: 'sale',
-        sale: true,
-        lines: [TradeLine(id, 2, 70000)],
-      );
-      await mount(tester);
-      expect(find.text('USB Mouse'), findsOneWidget);
-      expect(find.text('SALES TODAY'), findsOneWidget);
-      final amount = tester.widget<AmountText>(find.byType(AmountText).first);
-      expect(amount.amount, 5140000);
-      await tester.tap(find.widgetWithText(NavigationDestination, 'History'));
-      await tester.pumpAndSettle();
-      expect(find.text('USB Mouse'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
+  testWidgets('Home and History show sale product names', (tester) async {
+    final id = await fixture();
+    await db.postTrade(
+      operationId: 'sale',
+      sale: true,
+      lines: [TradeLine(id, 2, 70000)],
+    );
+    await mount(tester);
+    expect(find.text('USB Mouse'), findsOneWidget);
+    expect(find.text('SALES TODAY'), findsOneWidget);
+    final amount = tester.widget<AmountText>(find.byType(AmountText).first);
+    expect(amount.amount, 5140000);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'History'));
+    await tester.pumpAndSettle();
+    expect(find.text('USB Mouse'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'older entry explains the cancellation order and opens the latest',
@@ -153,7 +150,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(TextField, 'Freight (PKR)'), findsNothing);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Cost (PKR)'),
+        find
+            .descendant(
+              of: find.byType(TradePriceField),
+              matching: find.byType(TextField),
+            )
+            .first,
         '500',
       );
       await tap(tester, 'Extras');

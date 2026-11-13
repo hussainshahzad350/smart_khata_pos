@@ -34,7 +34,12 @@ void main() {
       await t.tap(find.widgetWithText(FilledButton, 'Add product'));
       await t.pumpAndSettle();
       expect((await db.products()).single.read<String>('name'), 'New cable');
-      final cost = find.widgetWithText(TextField, 'Cost (PKR)');
+      final cost = find
+          .descendant(
+            of: find.byType(TradePriceField),
+            matching: find.byType(TextField),
+          )
+          .first;
       expect(t.widget<TextField>(cost).controller!.text, isEmpty);
       await t.enterText(cost, '101');
       await t.pumpAndSettle();

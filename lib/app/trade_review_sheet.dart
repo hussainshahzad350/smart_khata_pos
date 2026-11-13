@@ -133,7 +133,11 @@ class TradeReviewItem extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.topEnd,
-            child: AmountText(item.amount),
+            child: AmountText(
+              item.amount,
+              numberStyle: VisualTokens.numRow,
+              rowCurrency: true,
+            ),
           ),
         ),
       ],

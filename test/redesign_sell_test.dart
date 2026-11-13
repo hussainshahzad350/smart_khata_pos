@@ -1,3 +1,4 @@
+import 'package:smart_khata_app/app/redesign_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_khata_app/app/app.dart';
 import 'package:drift/native.dart';
@@ -79,7 +80,15 @@ void main() {
           .onPressed,
       isNull,
     );
-    await t.enterText(find.widgetWithText(TextField, 'Qty'), '2');
+    await t.enterText(
+      find
+          .descendant(
+            of: find.byType(QuantityStepper),
+            matching: find.byType(TextField),
+          )
+          .first,
+      '2',
+    );
     await t.pumpAndSettle();
     expect(find.text('Only 1 piece in stock'), findsWidgets);
     expect(

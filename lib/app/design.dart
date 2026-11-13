@@ -11,3 +11,4 @@ export 'design/components/scaffold_tabs.dart';
 export 'design/components/legacy_review_saved.dart';
 export 'design/components/activity.dart';
 export 'design/components/brand.dart';
+export 'design/components/trade.dart';

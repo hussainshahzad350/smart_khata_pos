@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
 abstract final class VisualTokens {
+  static const searchLeading = 46.0;
+  static const priceDigits = 5.0;
+  static const disabledControl = Color(0xffb6bbcb);
+  static const tradeTitle = TextStyle(
+    fontSize: 20,
+    fontWeight: FontWeight.w700,
+  );
   static const homeActivityCount = 6;
   static const actionText = TextStyle(
     fontSize: 16,

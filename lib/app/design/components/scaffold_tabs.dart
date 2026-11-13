@@ -16,11 +16,13 @@ class KhataScaffold extends StatelessWidget {
     this.footer,
     this.fab,
     this.titleWidget,
+    this.compactBack = false,
   });
   final String title;
   final String? subtitle;
   final Widget body;
   final Widget? titleWidget;
+  final bool compactBack;
   final bool tab;
   final Widget? navigation, headerTabs, footer, fab;
   final List<Widget>? actions;
@@ -54,6 +56,10 @@ class KhataScaffold extends StatelessWidget {
         toolbarHeight: titleWidget == null ? toolbarHeight : AppTokens.appBar,
         titleSpacing: AppTokens.gap,
         automaticallyImplyLeading: !tab,
+        leadingWidth: compactBack ? 40 : null,
+        leading: compactBack && Navigator.canPop(context)
+            ? const BackButton()
+            : null,
         actions: actions,
         shape: Border(bottom: BorderSide(color: context.khata.divider)),
       ),
