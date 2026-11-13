@@ -13,6 +13,9 @@ class AmountText extends StatelessWidget {
     this.textAlign = TextAlign.end,
     this.currency = 'PKR',
     this.decoration,
+    this.numberStyle,
+    this.rowCurrency = false,
+    this.wholeRupees = false,
   });
   final int amount;
   final double size;
@@ -21,24 +24,28 @@ class AmountText extends StatelessWidget {
   final TextAlign textAlign;
   final String currency;
   final TextDecoration? decoration;
+  final TextStyle? numberStyle;
+  final bool rowCurrency, wholeRupees;
   @override
   Widget build(BuildContext context) {
-    final sign = amount < 0
+    final value = wholeRupees ? roundedRupees(amount) : amount;
+    final sign = value < 0
         ? '\u2212'
-        : signed && amount > 0
+        : signed && value > 0
         ? '+'
         : '';
-    final number = money(amount).replaceFirst('PKR ', '').replaceFirst('-', '');
+    final number = money(value).replaceFirst('PKR ', '').replaceFirst('-', '');
     final displaySize = size > AppTokens.heroAmount
         ? AppTokens.heroAmount
         : size;
-    final style = TextStyle(
-      decoration: decoration,
-      fontSize: displaySize,
-      fontWeight: FontWeight.w600,
-      color: color ?? context.khata.ink,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+    final style =
+        (numberStyle ??
+                TextStyle(fontSize: displaySize, fontWeight: FontWeight.w600))
+            .copyWith(
+              decoration: decoration,
+              color: color ?? context.khata.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            );
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: textAlign == TextAlign.center
@@ -49,11 +56,24 @@ class AmountText extends StatelessWidget {
       child: Text.rich(
         TextSpan(
           children: [
-            TextSpan(text: sign),
+            if (numberStyle == null) TextSpan(text: sign),
             TextSpan(
-              text: '$currency ',
-              style: const TextStyle(fontSize: AppTokens.caption),
+              text: numberStyle == null || rowCurrency
+                  ? '$currency '
+                  : currency,
+              style: TextStyle(
+                fontSize: numberStyle == null
+                    ? AppTokens.caption
+                    : rowCurrency
+                    ? VisualTokens.micro.fontSize
+                    : style.fontSize! * VisualTokens.currencyFraction,
+              ),
             ),
+            if (numberStyle != null && !rowCurrency)
+              const WidgetSpan(
+                child: SizedBox(width: VisualTokens.currencyGap),
+              ),
+            if (numberStyle != null) TextSpan(text: sign),
             TextSpan(text: number),
           ],
         ),
@@ -62,14 +82,24 @@ class AmountText extends StatelessWidget {
         softWrap: false,
         maxLines: 1,
         semanticsLabel:
-            '${amount < 0
+            '${value < 0
                 ? 'minus '
-                : signed && amount > 0
+                : signed && value > 0
                 ? 'plus '
                 : ''}$currency $number',
       ),
     );
   }
+}
+
+/// Rounds a presentation value to the nearest whole rupee.
+int roundedRupees(int paisa) {
+  final n = BigInt.from(paisa).abs();
+  return checkedSigned(
+    ((n + BigInt.from(50)) ~/ BigInt.from(100)) *
+        BigInt.from(100) *
+        BigInt.from(paisa < 0 ? -1 : 1),
+  );
 }
 
 /// Display-only quantity and unit price; the currency and price stay together.

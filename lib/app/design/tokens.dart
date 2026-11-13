@@ -1,5 +1,49 @@
 import 'package:flutter/material.dart';
 
+abstract final class VisualTokens {
+  static const splashFill = Color(0xff4b3fc9);
+  static const onHero = Colors.white;
+  static const onHeroMuted = Color(0xccffffff);
+  static const heroPanel = Color(0x24ffffff);
+  static const lightBand = Color(0xfff8f9fc);
+  static const bandBlend = 0.18;
+  static const activityHeight = 56.0, bandHeight = 28.0, activityAvatar = 36.0;
+  static const hairline = 1.0, currencyGap = 3.0, currencyFraction = 0.5;
+  static const micro = TextStyle(
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.8,
+  );
+  static const title15 = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
+  static const wordmark = TextStyle(
+    fontSize: 18,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.2,
+  );
+  static const _figures = [FontFeature.tabularFigures()];
+  static const numHero = TextStyle(
+    fontSize: 34,
+    fontWeight: FontWeight.w700,
+    height: 1.15,
+    fontFeatures: _figures,
+  );
+  static const numLarge = TextStyle(
+    fontSize: 26,
+    fontWeight: FontWeight.w700,
+    fontFeatures: _figures,
+  );
+  static const numRow = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w700,
+    fontFeatures: _figures,
+  );
+  static const numStat = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    fontFeatures: _figures,
+  );
+}
+
 /// Phase A: one source for the revised visual language.
 abstract final class AppTokens {
   static const productPriceWidth = 120.0, activityAmountWidth = 112.0;
@@ -61,6 +105,10 @@ class KhataTokens extends ThemeExtension<KhataTokens> {
 class KhataPalette extends ThemeExtension<KhataPalette> {
   const KhataPalette({required this.dark});
   final bool dark;
+  Color get heroFill => dark ? AppTokens.primaryDeep : VisualTokens.splashFill;
+  Color get bandFill => dark
+      ? Color.lerp(surface, divider, VisualTokens.bandBlend)!
+      : VisualTokens.lightBand;
   Color get canvas => dark ? const Color(0xff141722) : AppTokens.canvas;
   Color get surface => dark ? const Color(0xff202535) : AppTokens.surface;
   Color get ink => dark ? const Color(0xffedf0fa) : AppTokens.ink;

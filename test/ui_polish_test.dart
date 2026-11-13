@@ -79,7 +79,7 @@ void main() {
   }
 
   testWidgets(
-    'Home and History show product quantities without decimal zeros',
+    'Home and History show sale product names',
     (tester) async {
       final id = await fixture();
       await db.postTrade(
@@ -94,7 +94,7 @@ void main() {
       expect(amount.amount, 5140000);
       await tester.tap(find.widgetWithText(NavigationDestination, 'History'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('USB Mouse x 2'), findsOneWidget);
+      expect(find.text('USB Mouse'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

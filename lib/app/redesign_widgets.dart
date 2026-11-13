@@ -333,14 +333,30 @@ class ActivityTile extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.cancelled = false,
+    this.type,
+    this.last = false,
   });
   final String title, subtitle;
   final int? amount;
   final IconData icon;
   final VoidCallback onTap;
   final bool cancelled;
+  final String? type;
+  final bool last;
   @override
   Widget build(BuildContext context) {
+    if (type case final recordType?) {
+      return ActivityRow(
+        type: recordType,
+        title: title,
+        subtitle: subtitle,
+        icon: icon,
+        amount: amount,
+        onTap: onTap,
+        cancelled: cancelled,
+        last: last,
+      );
+    }
     final large =
         MediaQuery.textScalerOf(context).scale(1) >
         AppTokens.largeTextThreshold;

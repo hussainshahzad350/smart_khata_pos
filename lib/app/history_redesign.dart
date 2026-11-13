@@ -217,13 +217,19 @@ class HistoryRedesignState extends ConsumerState<HistoryRedesign> {
                         itemBuilder: (context, index) {
                           final cell = cells[index];
                           if (cell is String) {
-                            return DateGroupHeader(postingDayLabel(cell));
+                            return DateBand(
+                              activityDayLabel(postingDayLabel(cell)),
+                            );
                           }
                           final item = cell as ActivityItem;
                           return ActivityTile(
                             key: ValueKey(item.id),
-                            title: item.title,
-                            subtitle: item.subtitle,
+                            title: item.displayTitle,
+                            subtitle: item.displaySubtitle,
+                            type: item.type,
+                            last:
+                                index == cells.length - 1 ||
+                                cells[index + 1] is String,
                             amount: item.amount,
                             icon: entryIcon(item.type),
                             cancelled: item.cancelled,

@@ -65,11 +65,25 @@ class ActivityItem {
     required this.sequence,
     required this.amount,
     required this.cancelled,
+    this.productTitle,
+    this.postedTime,
   });
   final String id, type, title, subtitle, day;
+  final String? productTitle, postedTime;
   final int sequence;
   final int? amount;
   final bool cancelled;
+  String get displayTitle => productTitle ?? title;
+  String get displaySubtitle =>
+      postedTime == null ||
+          type == 'REVERSAL' ||
+          (type == 'INVESTMENT' && amount == null)
+      ? subtitle
+      : '${switch (type) {
+          'SALE' => 'Sale',
+          'PURCHASE' => 'Purchase',
+          _ => title,
+        }} · $postedTime';
 }
 
 class HomeSnapshot {
@@ -480,6 +494,10 @@ class RedesignQueries {
               ? '$label, ${h.read<String>('cash_category')}'
               : label,
           subtitle: subtitle,
+          productTitle: (type == 'SALE' || type == 'PURCHASE') && ls.isNotEmpty
+              ? '${ls.first.name}${ls.length == 1 ? '' : ' + ${ls.length - 1} more'}'
+              : null,
+          postedTime: time,
           day: h.read<String>('local_day'),
           sequence: h.read<int>('sequence'),
           amount: type == 'OPENING' || type == 'STOCK_LOSS'

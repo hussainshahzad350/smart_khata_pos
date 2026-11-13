@@ -9,3 +9,5 @@ export 'design/components/bars_banners.dart';
 export 'design/components/empty_states.dart';
 export 'design/components/scaffold_tabs.dart';
 export 'design/components/legacy_review_saved.dart';
+export 'design/components/activity.dart';
+export 'design/components/brand.dart';

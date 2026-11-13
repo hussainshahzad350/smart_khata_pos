@@ -1,0 +1,43 @@
+import 'package:flutter/material.dart';
+
+import '../tokens.dart';
+
+/// The Ledger K tile, with a matching vector for the splash lockup.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, required this.size, this.splash = false});
+  final double size;
+  final bool splash;
+
+  @override
+  Widget build(BuildContext context) => splash
+      ? CustomPaint(size: Size.square(size), painter: const _SplashK())
+      : ClipRRect(
+          borderRadius: BorderRadius.circular(size / 4),
+          child: Image.asset(
+            'assets/branding/ledger-mark.png',
+            width: size,
+            height: size,
+            excludeFromSemantics: true,
+          ),
+        );
+}
+
+class _SplashK extends CustomPainter {
+  const _SplashK();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final unit = size.width / 128;
+    canvas.scale(unit);
+    final paint = Paint()
+      ..color = VisualTokens.splashFill
+      ..strokeWidth = 12
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(39, 34), const Offset(39, 94), paint);
+    canvas.drawLine(const Offset(43, 66), const Offset(88, 29), paint);
+    canvas.drawLine(const Offset(43, 66), const Offset(89, 99), paint);
+  }
+
+  @override
+  bool shouldRepaint(_SplashK oldDelegate) => false;
+}
