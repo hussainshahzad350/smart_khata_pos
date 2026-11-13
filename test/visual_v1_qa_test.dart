@@ -1,0 +1,142 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_khata_app/app/design.dart';
+import 'package:smart_khata_app/app/redesign_widgets.dart';
+import 'package:smart_khata_app/app/redesign_models.dart';
+
+void main() {
+  for (final dark in [false, true]) {
+    test('visual role contrast, dark $dark', () {
+      final p = KhataPalette(dark: dark);
+      double ratio(Color ink, Color paper) {
+        final fg = Color.alphaBlend(ink, paper).computeLuminance();
+        final bg = paper.computeLuminance();
+        return fg > bg ? (fg + .05) / (bg + .05) : (bg + .05) / (fg + .05);
+      }
+
+      for (final (ink, paper) in [
+        (p.ink, p.surface),
+        (p.grey, p.surface),
+        (p.grey, p.bandFill),
+        (p.grey, p.canvas),
+        (p.green, p.surface),
+        (p.amber, p.surface),
+        (p.green, p.greenTint),
+        (p.error, p.errorTint),
+        (p.violet, p.surface),
+        (VisualTokens.onHero, p.heroFill),
+        (VisualTokens.onHeroMuted, p.heroFill),
+        (
+          VisualTokens.onHero,
+          Color.alphaBlend(VisualTokens.heroPanel, p.heroFill),
+        ),
+        (VisualTokens.onHeroMuted, VisualTokens.splashFill),
+      ]) {
+        expect(
+          ratio(ink, paper),
+          greaterThanOrEqualTo(4.5),
+          reason: '$ink on $paper',
+        );
+      }
+    });
+  }
+
+  test(
+    'activity mapping keeps legacy metadata and projects the trade copy',
+    () {
+      const row = ActivityItem(
+        id: 'sale',
+        type: 'SALE',
+        title: 'Sale',
+        subtitle: 'Cable x 2, 8:56 PM',
+        day: '2024-11-11',
+        sequence: 1,
+        amount: 140000,
+        cancelled: false,
+        productTitle: 'Cable + 1 more',
+        postedTime: '8:56 PM',
+      );
+      expect(row.title, 'Sale');
+      expect(row.displayTitle, 'Cable + 1 more');
+      expect(row.displaySubtitle, 'Sale · 8:56 PM');
+    },
+  );
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets(
+      'trade controls fit and retain their measurements at scale $scale',
+      (t) async {
+        t.view.physicalSize = Size(scale == 1 ? 360 : 320, 800);
+        t.view.devicePixelRatio = 1;
+        t.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        final qty = TextEditingController(text: '2');
+        final price = TextEditingController(text: '1,400');
+        addTearDown(qty.dispose);
+        addTearDown(price.dispose);
+        await t.pumpWidget(
+          MaterialApp(
+            theme: khataLightTheme(),
+            home: KhataScaffold(
+              title: 'Sell',
+              footer: StickyTotalBar(
+                total: 280000,
+                compact: true,
+                onReview: () {},
+                reviewLabel: 'Review sale',
+              ),
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    LineItemCard(
+                      compact: true,
+                      name: 'Long product name',
+                      stock: 2,
+                      sale: true,
+                      onRemove: () {},
+                      total: 280000,
+                      quantity: QuantityStepper(
+                        compact: true,
+                        controller: qty,
+                        onChanged: (_) {},
+                        onStep: (_) {},
+                        atLimit: true,
+                      ),
+                      price: TradePriceField(
+                        controller: price,
+                        enabled: true,
+                        onChanged: (_) {},
+                        label: 'Price',
+                        formatter: const MoneyInputFormatter(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        final stepper = t.getRect(find.byType(QuantityStepper));
+        final input = t.getRect(find.byType(TradePriceField));
+        expect(stepper.size, const Size(112, 40));
+        expect(input.height, 40);
+        expect(t.getSize(find.byType(StickyTotalBar)).height, 80);
+        expect(
+          t.getSize(find.widgetWithText(FilledButton, 'Review sale')),
+          const Size(168, 48),
+        );
+        if (scale == 1) {
+          expect(input.left - stepper.right, 12);
+        } else {
+          expect(input.top - stepper.bottom, 8);
+          expect(input.left, stepper.left);
+        }
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+}

@@ -41,7 +41,9 @@ class BrandMark extends StatelessWidget {
   Widget build(BuildContext context) => splash
       ? CustomPaint(size: Size.square(size), painter: const _SplashK())
       : ClipRRect(
-          borderRadius: BorderRadius.circular(size / 4),
+          borderRadius: BorderRadius.circular(
+            size * VisualTokens.splashTileRadiusFraction,
+          ),
           child: Image.asset(
             'assets/branding/ledger-mark.png',
             width: size,
@@ -56,15 +58,19 @@ class _SplashK extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final unit = size.width / 128;
+    final unit = size.width / VisualTokens.brandArtboard;
     canvas.scale(unit);
     final paint = Paint()
       ..color = VisualTokens.splashFill
       ..strokeWidth = 12
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(const Offset(39, 34), const Offset(39, 94), paint);
-    canvas.drawLine(const Offset(43, 66), const Offset(88, 29), paint);
-    canvas.drawLine(const Offset(43, 66), const Offset(89, 99), paint);
+    canvas.drawLine(
+      VisualTokens.brandStrokeStart,
+      VisualTokens.brandStrokeEnd,
+      paint,
+    );
+    canvas.drawLine(VisualTokens.brandJoint, VisualTokens.brandUpper, paint);
+    canvas.drawLine(VisualTokens.brandJoint, VisualTokens.brandLower, paint);
   }
 
   @override

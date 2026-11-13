@@ -87,8 +87,8 @@ class TradeLineLayout extends StatelessWidget {
               final scaler = MediaQuery.textScalerOf(context);
               final available = bounds.maxWidth - 112 - 64 - 12 - 12;
               final reflow =
-                  scaler.scale(1) > AppTokens.largeTextThreshold &&
-                  (available < 88 ||
+                  available < 88 ||
+                  (scaler.scale(1) > AppTokens.largeTextThreshold &&
                       available < scaler.scale(15) * VisualTokens.priceDigits);
               return reflow
                   ? Column(
@@ -171,8 +171,10 @@ class TradePriceField extends StatelessWidget {
                   decimal: true,
                 ),
                 textAlign: TextAlign.end,
+                textAlignVertical: TextAlignVertical.center,
                 style: VisualTokens.numStat,
-                decoration: const InputDecoration.collapsed(hintText: ''),
+              decoration: null,
+              scrollPadding: EdgeInsets.zero,
               ),
             ),
           ),

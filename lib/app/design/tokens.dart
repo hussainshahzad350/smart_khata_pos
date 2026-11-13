@@ -25,6 +25,7 @@ abstract final class VisualTokens {
   );
   static const receiptDash = 4.0, receiptDashGap = 3.0, receiptRule = 1.5;
   static const searchLeading = 46.0;
+  static const stepperValueWidth = 28.0;
   static const priceDigits = 5.0;
   static const disabledControl = Color(0xffb6bbcb);
   static const tradeTitle = TextStyle(
@@ -33,6 +34,7 @@ abstract final class VisualTokens {
   );
   static const homeActivityCount = 6;
   static const actionText = TextStyle(
+    fontFamily: AppTokens.fontFamily,
     fontSize: 16,
     fontWeight: FontWeight.w600,
   );
@@ -53,7 +55,20 @@ abstract final class VisualTokens {
     fontWeight: FontWeight.w600,
     letterSpacing: 0.8,
   );
-  static const title15 = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
+  static const title15 = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    fontFamily: AppTokens.fontFamily,
+  );
+  static const statColumns = 3, eyeLeading = 36.0;
+  static const compactBackShift = -8.0;
+  static const brandArtboard = 128.0;
+  static const brandStrokeStart = Offset(39, 34),
+      brandStrokeEnd = Offset(39, 94);
+  static const brandJoint = Offset(43, 66),
+      brandUpper = Offset(88, 29),
+      brandLower = Offset(89, 99);
+  static const splashTileRadiusFraction = 0.25;
   static const wordmark = TextStyle(
     fontSize: 18,
     fontWeight: FontWeight.w700,

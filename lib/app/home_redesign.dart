@@ -296,7 +296,11 @@ class HomeRedesign extends ConsumerWidget {
                                   ),
                                 ),
                                 PositionedDirectional(
-                                  start: bounds.maxWidth * 2 / 3 - 36,
+                                  start:
+                                      bounds.maxWidth *
+                                          2 /
+                                          VisualTokens.statColumns -
+                                      VisualTokens.eyeLeading,
                                   top: 0,
                                   child: eye,
                                 ),

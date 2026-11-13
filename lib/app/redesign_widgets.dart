@@ -65,7 +65,10 @@ class AppSearchField extends StatelessWidget {
               fontWeight: FontWeight.normal,
             ),
             constraints: const BoxConstraints.tightFor(height: 48),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 12,
+            ),
             prefixIcon: const Icon(Icons.search, size: 20),
             prefixIconConstraints: const BoxConstraints(
               minWidth: VisualTokens.searchLeading,
@@ -217,7 +220,10 @@ class QuantityStepper extends StatelessWidget {
         ),
         child: Row(
           children: [
-            step(-1, R.decreaseQuantity, Icons.remove, enabled),
+            SizedBox(
+              width: 36,
+              child: step(-1, R.decreaseQuantity, Icons.remove, enabled),
+            ),
             Expanded(
               child: Semantics(
                 label: R.quantityShort,
@@ -228,12 +234,25 @@ class QuantityStepper extends StatelessWidget {
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   textAlign: TextAlign.center,
-                  style: VisualTokens.numRow,
-                  decoration: const InputDecoration.collapsed(hintText: ''),
+                  textAlignVertical: TextAlignVertical.center,
+                  style: VisualTokens.numRow.copyWith(
+                    fontSize: compactQuantityFontSize(context, controller.text),
+                    height: 1,
+                  ),
+                  decoration: null,
+                  scrollPadding: EdgeInsets.zero,
                 ),
               ),
             ),
-            step(1, R.increaseQuantity, Icons.add, enabled && !atLimit),
+            SizedBox(
+              width: 36,
+              child: step(
+                1,
+                R.increaseQuantity,
+                Icons.add,
+                enabled && !atLimit,
+              ),
+            ),
           ],
         ),
       );
@@ -271,6 +290,21 @@ class QuantityStepper extends StatelessWidget {
       ],
     );
   }
+}
+
+double compactQuantityFontSize(BuildContext context, String text) {
+  const size = 15.0;
+  final scaler = MediaQuery.textScalerOf(context);
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: VisualTokens.numRow),
+    textScaler: scaler,
+    textDirection: Directionality.of(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  const available = VisualTokens.stepperValueWidth;
+  return width <= available ? size : size * available / width;
 }
 
 class LineItemCard extends StatelessWidget {

@@ -60,7 +60,10 @@ class KhataScaffold extends StatelessWidget {
         automaticallyImplyLeading: !tab,
         leadingWidth: compactBack ? 40 : null,
         leading: compactBack && Navigator.canPop(context)
-            ? const BackButton()
+            ? Transform.translate(
+                offset: Offset(VisualTokens.compactBackShift, 0),
+                child: BackButton(),
+              )
             : null,
         actions: actions,
         shape: Border(bottom: BorderSide(color: context.khata.divider)),
