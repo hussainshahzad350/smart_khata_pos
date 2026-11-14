@@ -217,9 +217,7 @@ class HistoryRedesignState extends ConsumerState<HistoryRedesign> {
                         itemBuilder: (context, index) {
                           final cell = cells[index];
                           if (cell is String) {
-                            return DateBand(
-                              activityDayLabel(postingDayLabel(cell)),
-                            );
+                            return DateBand(postingDayLabel(cell));
                           }
                           final item = cell as ActivityItem;
                           return ActivityTile(

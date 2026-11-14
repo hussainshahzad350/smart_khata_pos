@@ -9,6 +9,10 @@ import 'package:smart_khata_app/app/redesign_models.dart';
 void main() {
   test('readable calendar days and fixed Karachi midnight boundaries', () {
     expect(readableDate('2026-11-11'), '11 Nov 2026');
+    expect(
+      readableDate('2026-11-13', includeWeekday: true),
+      'Fri, 13 Nov 2026',
+    );
     expect(readableDate('2024-02-29'), '29 Feb 2024');
     expect(
       readableTimestamp(DateTime.parse('2026-11-11T18:59:00Z')),

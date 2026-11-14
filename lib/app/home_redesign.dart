@@ -98,9 +98,7 @@ class HomeRedesign extends ConsumerWidget {
       color: VisualTokens.onHeroMuted,
       height: 1.0,
     );
-    final today = DateTime.parse(karachiDay(instant));
-    final date =
-        '${_weekdays[today.weekday - 1]}, ${activityDayLabel(readableDate(today.toIso8601String()))}';
+    final date = readableDate(karachiDay(instant), includeWeekday: true);
     final eye = IconButton(
       tooltip: visible ? R.hideProfit : R.showProfit,
       padding: EdgeInsets.zero,
@@ -214,9 +212,7 @@ class HomeRedesign extends ConsumerWidget {
     for (var index = 0; index < activity.length; index++) {
       final item = activity[index];
       if (index == 0 || activity[index - 1].day != item.day) {
-        rows.add(
-          DateBand(activityDayLabel(postingDayLabel(item.day, now: now))),
-        );
+        rows.add(DateBand(postingDayLabel(item.day, now: instant)));
       }
       rows.add(
         ActivityTile(
@@ -283,11 +279,14 @@ class HomeRedesign extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Text(
-                        date,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: VisualTokens.onHeroMuted,
+                      Flexible(
+                        child: Text(
+                          date,
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: VisualTokens.onHeroMuted,
+                          ),
                         ),
                       ),
                     ],
@@ -424,8 +423,6 @@ class HomeRedesign extends ConsumerWidget {
     );
   }
 }
-
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 class _HomeAction extends StatelessWidget {
   const _HomeAction(this.label);

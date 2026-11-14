@@ -1,5 +1,5 @@
 /// Display formatting for stored ISO calendar days and Karachi instants.
-String readableDate(String isoDay) {
+String readableDate(String isoDay, {bool includeWeekday = false}) {
   final date = DateTime.parse(isoDay);
   const months = [
     'Jan',
@@ -15,7 +15,9 @@ String readableDate(String isoDay) {
     'Nov',
     'Dec',
   ];
-  return '${date.day} ${months[date.month - 1]} ${date.year}';
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  final prefix = includeWeekday ? '${weekdays[date.weekday - 1]}, ' : '';
+  return '$prefix${date.day} ${months[date.month - 1]} ${date.year}';
 }
 
 /// ISO calendar day at the app's fixed UTC+05:00 offset.

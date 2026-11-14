@@ -3,9 +3,6 @@ import 'package:flutter/material.dart';
 import '../tokens.dart';
 import 'money.dart';
 
-String activityDayLabel(String readableDay) =>
-    readableDay.replaceFirst(RegExp(r' \d{4}$'), '');
-
 class DateBand extends StatelessWidget {
   const DateBand(this.label, {super.key});
   final String label;
