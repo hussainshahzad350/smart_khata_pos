@@ -84,7 +84,10 @@ void main() {
               footer: StickyTotalBar(
                 total: 280000,
                 compact: true,
-                onReview: () {},
+                onReview: scale == 1 ? () {} : null,
+                helper: scale == 1
+                    ? null
+                    : 'Enter cost for a long product name',
                 reviewLabel: 'Review sale',
               ),
               body: Padding(
@@ -129,7 +132,17 @@ void main() {
         final name = t.widget<Text>(find.text('Long product name'));
         expect(name.maxLines, 1);
         expect(name.overflow, TextOverflow.ellipsis);
-        expect(t.getSize(find.byType(StickyTotalBar)).height, 80);
+        final bar = t.getRect(find.byType(StickyTotalBar));
+        if (scale == 1) {
+          expect(bar.height, 80);
+        } else {
+          final reason = t.getRect(
+            find.text('Enter cost for a long product name'),
+          );
+          expect(reason.top - bar.top, 8);
+          expect(reason.left - bar.left, 16);
+          expect(reason.bottom, lessThan(t.getRect(find.text('TOTAL')).top));
+        }
         expect(
           t.getSize(find.widgetWithText(FilledButton, 'Review sale')),
           const Size(168, 48),

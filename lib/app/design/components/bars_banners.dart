@@ -86,26 +86,18 @@ class StickySummaryBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: helper == null ? 80 : 100,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 80),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (helper case final reason?)
-                  SizedBox(
-                    height: 20,
-                    width: double.infinity,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Text(
-                        reason,
-                        style: TextStyle(fontSize: 12, color: p.grey),
-                      ),
-                    ),
-                  ),
+                if (helper case final reason?) ...[
+                  const SizedBox(height: AppTokens.innerGap),
+                  Text(reason, style: TextStyle(fontSize: 12, color: p.grey)),
+                ],
                 Row(
                   children: [
                     Expanded(
