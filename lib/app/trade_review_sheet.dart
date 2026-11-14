@@ -109,22 +109,11 @@ class TradeReviewItem extends StatelessWidget {
       children: [
         Expanded(
           flex: 3,
-          child: Semantics(
-            label: '${item.name} × ${item.quantity}',
-            excludeSemantics: true,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Flexible(
-                  child: Text(
-                    item.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Text(' × ${item.quantity}', softWrap: false),
-              ],
-            ),
+          child: Text(
+            '${item.name}\u00a0×\u00a0${item.quantity}',
+            semanticsLabel: '${item.name} × ${item.quantity}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
         const SizedBox(width: AppTokens.innerGap),

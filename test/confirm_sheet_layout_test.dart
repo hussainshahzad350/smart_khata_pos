@@ -49,14 +49,12 @@ void main() {
               .text(sale ? 'Confirm sale' : 'Confirm purchase')
               .first;
           expect(t.getRect(title).top - sheet.top, closeTo(20, .1));
-          final nameFinder = find.text(name);
+          final nameFinder = find.text('$name\u00a0×\u00a02');
           final nameWidget = t.widget<Text>(nameFinder);
           expect(nameWidget.maxLines, 2);
           expect(nameWidget.overflow, TextOverflow.ellipsis);
           final nameRect = t.getRect(nameFinder);
-          final quantityRect = t.getRect(find.text(' × 2'));
-          expect(quantityRect.top, closeTo(nameRect.top, .1));
-          expect(quantityRect.left, greaterThanOrEqualTo(nameRect.right));
+          expect(find.text(' × 2'), findsNothing);
           final item = find.byType(TradeReviewItem);
           final amount = find.descendant(
             of: item,
@@ -64,7 +62,7 @@ void main() {
           );
           final amountRect = t.getRect(amount);
           expect(amountRect.top, closeTo(nameRect.top, .1));
-          expect(amountRect.left, greaterThan(quantityRect.right));
+          expect(amountRect.left, greaterThan(nameRect.right));
           final total = find.byType(MoneyRow).last;
           final action = find.byType(FilledButton);
           expect(
