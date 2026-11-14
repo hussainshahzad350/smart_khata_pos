@@ -43,6 +43,14 @@ void main() {
           matching: find.byType(TextField),
         );
         expect(fields, findsNWidgets(sale ? 2 : 3));
+        for (final field in t.widgetList<TextField>(fields)) {
+          final decoration = field.decoration!;
+          expect(decoration.floatingLabelBehavior, isNull);
+          expect(
+            decoration.copyWith(labelText: 'Label'),
+            const InputDecoration(labelText: 'Label'),
+          );
+        }
         for (var i = 0; i < fields.evaluate().length; i++) {
           await t.ensureVisible(fields.at(i));
           await t.enterText(fields.at(i), '1');

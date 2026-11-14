@@ -513,7 +513,6 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                         enabled: !saving,
                         decoration: const InputDecoration(
                           labelText: R.invoiceOptional,
-                          floatingLabelBehavior: FloatingLabelBehavior.always,
                         ),
                       ),
                       const SizedBox(height: AppTokens.compactGap),
