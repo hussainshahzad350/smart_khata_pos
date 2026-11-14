@@ -38,6 +38,10 @@ void main() {
       final expected = stock ? 'Existing stock added' : 'Investment added';
       final activity = (await queries.activity()).first;
       expect(activity.title, expected);
+      expect(
+        activity.displaySubtitle,
+        '${stock ? '1 item' : expected} · ${activity.postedTime}',
+      );
       expect(activity.amount, stock ? isNull : 20000);
       expect(
         activity.subtitle,

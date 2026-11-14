@@ -74,16 +74,18 @@ class ActivityItem {
   final int? amount;
   final bool cancelled;
   String get displayTitle => productTitle ?? title;
-  String get displaySubtitle =>
-      postedTime == null ||
-          type == 'REVERSAL' ||
-          (type == 'INVESTMENT' && amount == null)
-      ? subtitle
-      : '${switch (type) {
-          'SALE' => 'Sale',
-          'PURCHASE' => 'Purchase',
-          _ => title,
-        }} · $postedTime';
+  String get displaySubtitle {
+    final time = postedTime;
+    if (time == null) return subtitle;
+    final label = switch (type) {
+      'SALE' => 'Sale',
+      'PURCHASE' => 'Purchase',
+      'INVESTMENT' when amount == null => subtitle.split(', $time').first,
+      'REVERSAL' => subtitle,
+      _ => title,
+    };
+    return '$label · $time';
+  }
 }
 
 class HomeSnapshot {

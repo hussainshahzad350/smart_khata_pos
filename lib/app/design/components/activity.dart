@@ -103,7 +103,7 @@ class ActivityRow extends StatelessWidget {
                       style: VisualTokens.title15.copyWith(color: p.ink),
                     ),
                     Text(
-                      cancelled ? 'Cancelled · $subtitle' : subtitle,
+                      cancelled ? 'Cancelled $subtitle' : subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
