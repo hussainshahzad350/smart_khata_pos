@@ -122,6 +122,22 @@ class HomeRedesign extends ConsumerWidget {
         color: VisualTokens.onHero,
       ),
     );
+    double profitLabelWidth() {
+      final painter = TextPainter(
+        text: TextSpan(text: R.profitToday.toUpperCase(), style: micro),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    Widget profitEye(double labelWidth) => PositionedDirectional(
+      start: labelWidth + 4 + (14 - AppTokens.touch) / 2,
+      top: 10 + (22 - AppTokens.touch) / 2,
+      child: eye,
+    );
     Widget stat(String label, int amount, {bool profit = false}) {
       final caption = Text(label.toUpperCase(), style: micro);
       final value = profit && !visible
@@ -135,11 +151,10 @@ class HomeRedesign extends ConsumerWidget {
               color: VisualTokens.onHero,
               textAlign: TextAlign.start,
             );
-      if (large) {
+      if (large && !profit) {
         return Row(
           children: [
             Expanded(child: caption),
-            if (profit) eye,
             Flexible(
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
@@ -152,15 +167,38 @@ class HomeRedesign extends ConsumerWidget {
       final content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(label.toUpperCase(), maxLines: 1, style: micro),
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: profit && !large ? 18 : 0),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(label.toUpperCase(), maxLines: 1, style: micro),
+            ),
           ),
           const SizedBox(height: 2),
           value,
         ],
       );
+      if (large && profit) {
+        return LayoutBuilder(
+          builder: (context, bounds) {
+            final width = profitLabelWidth().clamp(0.0, bounds.maxWidth - 48);
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 8),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SizedBox(width: width, child: content),
+                  ),
+                ),
+                profitEye(width),
+              ],
+            );
+          },
+        );
+      }
       return content;
     }
 
@@ -276,6 +314,7 @@ class HomeRedesign extends ConsumerWidget {
                           )
                         : LayoutBuilder(
                             builder: (context, bounds) => Stack(
+                              clipBehavior: Clip.none,
                               children: [
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(
@@ -297,11 +336,17 @@ class HomeRedesign extends ConsumerWidget {
                                 ),
                                 PositionedDirectional(
                                   start:
-                                      bounds.maxWidth *
-                                          2 /
-                                          VisualTokens.statColumns -
-                                      VisualTokens.eyeLeading,
-                                  top: 0,
+                                      bounds.maxWidth /
+                                          VisualTokens.statColumns +
+                                      profitLabelWidth().clamp(
+                                        0.0,
+                                        bounds.maxWidth /
+                                                VisualTokens.statColumns -
+                                            18,
+                                      ) +
+                                      4 +
+                                      (14 - AppTokens.touch) / 2,
+                                  top: 10 + (11 - AppTokens.touch) / 2,
                                   child: eye,
                                 ),
                               ],
