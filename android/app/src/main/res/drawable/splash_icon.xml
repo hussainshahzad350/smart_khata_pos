@@ -1,1 +1,15 @@
-<?xml version="1.0" encoding="utf-8"?><vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="128" android:viewportHeight="128"><group android:scaleX="0.6" android:scaleY="0.6" android:translateX="25.6" android:translateY="25.6"><path android:pathData="M39 34V94M43 66L88 29M43 66L89 99" android:fillColor="@android:color/transparent" android:strokeColor="#FFFFFFFF" android:strokeWidth="12" android:strokeLineCap="round" android:strokeLineJoin="round"/></group></vector>
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="288" android:viewportHeight="288">
+    <!-- Android 12 masks the icon. The visible 96 dp tile fits inside that mask. -->
+    <path android:fillColor="@android:color/white"
+        android:pathData="M120,96 H168 Q192,96 192,120 V168 Q192,192 168,192 H120 Q96,192 96,168 V120 Q96,96 120,96 Z" />
+    <group android:scaleX="0.5" android:scaleY="0.5"
+        android:translateX="112" android:translateY="112">
+        <path android:pathData="M39,34 V94 M43,66 L88,29 M43,66 L89,99"
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="@color/splash_fill"
+            android:strokeWidth="12" android:strokeLineCap="round" />
+    </group>
+</vector>
