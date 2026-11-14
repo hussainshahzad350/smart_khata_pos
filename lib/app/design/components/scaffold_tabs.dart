@@ -56,13 +56,23 @@ class KhataScaffold extends StatelessWidget {
         key: const ValueKey('khata-appbar'),
         title: titleWidget ?? Text(title, maxLines: 3),
         toolbarHeight: titleWidget == null ? toolbarHeight : AppTokens.appBar,
-        titleSpacing: AppTokens.gap,
+        titleSpacing: compactBack && Navigator.canPop(context)
+            ? AppTokens.innerGap
+            : AppTokens.gap,
         automaticallyImplyLeading: !tab,
-        leadingWidth: compactBack ? 40 : null,
+        leadingWidth: compactBack ? AppTokens.touch : null,
         leading: compactBack && Navigator.canPop(context)
-            ? Transform.translate(
-                offset: Offset(VisualTokens.compactBackShift, 0),
-                child: BackButton(),
+            ? const Align(
+                child: SizedBox.square(
+                  dimension: AppTokens.touch,
+                  child: BackButton(
+                    style: ButtonStyle(
+                      padding: WidgetStatePropertyAll(
+                        EdgeInsetsDirectional.only(start: AppTokens.innerGap),
+                      ),
+                    ),
+                  ),
+                ),
               )
             : null,
         actions: actions,

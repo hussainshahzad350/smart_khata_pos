@@ -5,6 +5,37 @@ import 'package:smart_khata_app/app/redesign_widgets.dart';
 import 'package:smart_khata_app/app/redesign_models.dart';
 
 void main() {
+  testWidgets('compact back keeps a 48 dp target and original title offset', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: khataLightTheme(),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const KhataScaffold(
+                  compactBack: true,
+                  title: 'Sell',
+                  body: SizedBox(),
+                ),
+              ),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('Open'));
+    await t.pumpAndSettle();
+    expect(t.getSize(find.byType(BackButton)), const Size(48, 48));
+    expect(t.getRect(find.byType(BackButtonIcon)).left, closeTo(16, .1));
+    expect(t.getRect(find.text('Sell')).left, closeTo(56, .1));
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    expect(find.text('Open'), findsOneWidget);
+  });
   for (final dark in [false, true]) {
     test('visual role contrast, dark $dark', () {
       final p = KhataPalette(dark: dark);
