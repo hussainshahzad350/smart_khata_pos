@@ -123,6 +123,12 @@ void main() {
         final input = t.getRect(find.byType(TradePriceField));
         expect(stepper.size, const Size(112, 40));
         expect(input.height, 40);
+        final remove = t.getRect(find.byIcon(Icons.delete_outline));
+        final line = t.getRect(find.byType(TradeLineLayout));
+        expect(remove.right, closeTo(line.right - 16, .1));
+        final name = t.widget<Text>(find.text('Long product name'));
+        expect(name.maxLines, 1);
+        expect(name.overflow, TextOverflow.ellipsis);
         expect(t.getSize(find.byType(StickyTotalBar)).height, 80);
         expect(
           t.getSize(find.widgetWithText(FilledButton, 'Review sale')),

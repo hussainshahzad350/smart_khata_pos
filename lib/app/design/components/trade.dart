@@ -70,14 +70,17 @@ class TradeLineLayout extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Flexible(
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width / 3,
+                  ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerEnd,
                     child: StockTag(stock),
                   ),
                 ),
-                Transform.translate(offset: const Offset(8, 0), child: remove),
+                Transform.translate(offset: const Offset(14, 0), child: remove),
               ],
             ),
           ),
@@ -173,8 +176,8 @@ class TradePriceField extends StatelessWidget {
                 textAlign: TextAlign.end,
                 textAlignVertical: TextAlignVertical.center,
                 style: VisualTokens.numStat,
-              decoration: null,
-              scrollPadding: EdgeInsets.zero,
+                decoration: null,
+                scrollPadding: EdgeInsets.zero,
               ),
             ),
           ),
