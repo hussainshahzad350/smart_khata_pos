@@ -1,4 +1,5 @@
 import '../core/display_dates.dart';
+import '../core/finance.dart' show money;
 import '../l10n/redesign_strings.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -41,7 +42,12 @@ class ReceiptCard extends StatelessWidget {
               ],
             ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+              padding: const EdgeInsets.fromLTRB(
+                VisualTokens.receiptBandInset,
+                24,
+                VisualTokens.receiptBandInset,
+                16,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -58,11 +64,17 @@ class ReceiptCard extends StatelessWidget {
                   ),
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
-                    child: ReceiptRule(),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 14),
+                      child: ReceiptRule(),
+                    ),
                   ),
                   for (var index = 0; index < data.items.length; index++) ...[
                     if (index > 0) const SizedBox(height: 12),
-                    _ReceiptLineView(item: data.items[index]),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _ReceiptLineView(item: data.items[index]),
+                    ),
                   ],
                   const SizedBox(height: 16),
                   DecoratedBox(
@@ -83,7 +95,7 @@ class ReceiptCard extends StatelessWidget {
                               style: VisualTokens.micro.copyWith(color: p.grey),
                             ),
                           ),
-                          Flexible(
+                          Expanded(
                             child: AmountText(
                               data.total,
                               numberStyle: VisualTokens.receiptTotal,
@@ -149,7 +161,8 @@ class _ReceiptLineView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.baseline,
+    textBaseline: TextBaseline.alphabetic,
     children: [
       Expanded(
         flex: VisualTokens.receiptNameFlex,
@@ -160,27 +173,20 @@ class _ReceiptLineView extends StatelessWidget {
               item.name,
               style: VisualTokens.title15.copyWith(color: context.khata.ink),
             ),
-            Row(
-              children: [
-                Text(
-                  '${item.quantity} × ',
-                  style: TextStyle(fontSize: 12, color: context.khata.grey),
-                ),
-                Flexible(
-                  child: AmountText(
-                    item.unitPrice,
-                    size: 12,
-                    color: context.khata.grey,
-                    textAlign: TextAlign.start,
-                  ),
-                ),
-              ],
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                '${item.quantity} × ${money(item.unitPrice)}',
+                softWrap: false,
+                style: TextStyle(fontSize: 12, color: context.khata.grey),
+              ),
             ),
           ],
         ),
       ),
       const SizedBox(width: 12),
-      Flexible(
+      Expanded(
         child: AmountText(
           item.amount,
           numberStyle: VisualTokens.numRow,

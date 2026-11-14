@@ -42,6 +42,7 @@ abstract final class VisualTokens {
     fontSize: 16,
     fontWeight: FontWeight.w700,
   );
+  static const receiptBandInset = 6.0;
   static const splashFill = Color(0xff4b3fc9);
   static const onHero = Colors.white;
   static const onHeroMuted = Color(0xccffffff);

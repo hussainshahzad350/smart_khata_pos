@@ -154,6 +154,15 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        if (screen == 'receipt') {
+          await tester.runAsync(() async {
+            await precacheImage(
+              const AssetImage('assets/branding/ledger-mark.png'),
+              capture.currentContext!,
+            );
+          });
+          await tester.pumpAndSettle();
+        }
 
         if (screen == 'sell' || screen == 'confirm_sale') {
           await tester.enterText(

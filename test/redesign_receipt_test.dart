@@ -128,7 +128,19 @@ void main() {
             image.dispose();
             return bytes!.buffer.asUint8List();
           });
+
+          final items = find.byType(AmountText);
+          final total = t.getRect(items.last);
+          final title = t.getRect(find.text('TOTAL'));
+          for (var i = 0; i < count; i++) {
+            expect(t.getRect(items.at(i)).right, closeTo(total.right, .01));
+            expect(
+              t.getRect(find.text('Cable model ${i + 1}')).left,
+              closeTo(title.left, .01),
+            );
+          }
           final lightBytes = await pixels();
+
           await expectLater(
             find.byKey(key),
             matchesGoldenFile(
