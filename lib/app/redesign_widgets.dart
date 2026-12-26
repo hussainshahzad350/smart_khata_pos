@@ -87,7 +87,7 @@ class AppSearchField extends StatelessWidget {
                     constraints: const BoxConstraints(
                       minHeight: AppTokens.touch,
                     ),
-                    contentPadding: const EdgeInsets.symmetric(
+                    contentPadding: const EdgeInsetsDirectional.symmetric(
                       horizontal: 16,
                       vertical: 12,
                     ),
@@ -136,7 +136,7 @@ class ProductResultTile extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: EdgeInsets.symmetric(
+            padding: EdgeInsetsDirectional.symmetric(
               horizontal: 16,
               vertical: added ? 8 : 0,
             ),
@@ -157,7 +157,7 @@ class ProductResultTile extends StatelessWidget {
                       ),
                       if (added)
                         Padding(
-                          padding: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsetsDirectional.only(top: 4),
                           child: Wrap(
                             spacing: 6,
                             runSpacing: 4,
@@ -214,7 +214,7 @@ class ProductResultTile extends StatelessWidget {
     );
     final statusBadge = added
         ? const Padding(
-            padding: EdgeInsets.only(top: 4),
+            padding: EdgeInsetsDirectional.only(top: 4),
             child: StatusChip(
               label: 'In cart',
               icon: Icons.check_circle_outline,
@@ -296,7 +296,7 @@ class QuantityStepper extends StatelessWidget {
                 border: Border.all(color: p.border),
                 borderRadius: BorderRadius.circular(10),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 36),
+              padding: const EdgeInsetsDirectional.symmetric(horizontal: 36),
               alignment: Alignment.center,
               child: Semantics(
                 label: R.quantityShort,
@@ -560,33 +560,6 @@ class ConfirmSheet extends StatelessWidget {
             ...actions,
           ],
         ),
-      ),
-    ),
-  );
-}
-
-class DateGroupHeader extends StatelessWidget {
-  const DateGroupHeader(this.label, {super.key});
-  final String label;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsetsDirectional.zero,
-    child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-  );
-}
-
-class InfoStrip extends StatelessWidget {
-  const InfoStrip(this.message, {super.key, required this.onTap});
-  final String message;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: AppTokens.touch),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.all(AppTokens.innerGap),
-        child: Text(message, style: Theme.of(context).textTheme.bodySmall),
       ),
     ),
   );

@@ -31,7 +31,7 @@ class StatusChip extends StatelessWidget {
       StatusTone.error => p.errorTint,
     };
     return Container(
-      padding: const EdgeInsets.symmetric(
+      padding: const EdgeInsetsDirectional.symmetric(
         horizontal: AppTokens.innerGap,
         vertical: 4,
       ),
@@ -80,7 +80,7 @@ class EntryTile extends StatelessWidget {
     final tile = InkWell(
       onTap: onTap,
       child: Padding(
-        padding: EdgeInsets.symmetric(
+        padding: EdgeInsetsDirectional.symmetric(
           horizontal: AppTokens.gap,
           vertical: grouped ? 12 : AppTokens.gap,
         ),

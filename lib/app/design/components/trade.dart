@@ -9,7 +9,7 @@ class StockTag extends StatelessWidget {
   final String label;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+    padding: const EdgeInsetsDirectional.symmetric(vertical: 4, horizontal: 8),
     decoration: BoxDecoration(
       color: context.khata.canvas,
       borderRadius: BorderRadius.circular(6),
@@ -137,9 +137,21 @@ class TradeLineLayout extends StatelessWidget {
               if (helper != null || error != null) ...[
                 const SizedBox(height: 6),
                 if (helper != null)
-                  Text(helper!, style: TextStyle(fontSize: 12, color: p.grey)),
+                  Text(
+                    helper!,
+                    style: TextStyle(
+                      fontSize: AppTokens.caption,
+                      color: p.grey,
+                    ),
+                  ),
                 if (error != null)
-                  Text(error!, style: TextStyle(fontSize: 12, color: p.error)),
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      fontSize: AppTokens.caption,
+                      color: p.error,
+                    ),
+                  ),
               ],
             ],
           ),
@@ -169,7 +181,7 @@ class TradePriceField extends StatelessWidget {
     final p = context.khata;
     return Container(
       constraints: const BoxConstraints(minHeight: 40),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: p.canvas,
         border: Border.all(color: p.border),
@@ -179,7 +191,10 @@ class TradePriceField extends StatelessWidget {
         children: [
           Text(
             'PKR',
-            style: VisualTokens.micro.copyWith(fontSize: 10, color: p.grey),
+            style: VisualTokens.micro.copyWith(
+              fontSize: VisualTokens.pricePrefixSize,
+              color: p.grey,
+            ),
           ),
           const SizedBox(width: VisualTokens.currencyGap),
           Expanded(

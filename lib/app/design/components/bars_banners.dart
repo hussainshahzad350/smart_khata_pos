@@ -127,7 +127,10 @@ class StickySummaryBar extends StatelessWidget {
                       const SizedBox(height: AppTokens.innerGap),
                       Text(
                         reason,
-                        style: TextStyle(fontSize: 12, color: p.grey),
+                        style: TextStyle(
+                          fontSize: AppTokens.caption,
+                          color: p.grey,
+                        ),
                       ),
                     ],
                     const SizedBox(height: AppTokens.innerGap),
@@ -163,7 +166,10 @@ class StickySummaryBar extends StatelessWidget {
                       const SizedBox(height: AppTokens.innerGap),
                       Text(
                         reason,
-                        style: TextStyle(fontSize: 12, color: p.grey),
+                        style: TextStyle(
+                          fontSize: AppTokens.caption,
+                          color: p.grey,
+                        ),
                       ),
                     ],
                     Row(
@@ -217,7 +223,7 @@ class InfoBanner extends StatelessWidget {
           : warning
           ? context.khata.amberTint
           : context.khata.info,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppTokens.radius),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,

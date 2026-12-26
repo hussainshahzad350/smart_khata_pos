@@ -42,7 +42,7 @@ class ReceiptCard extends StatelessWidget {
               ],
             ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const EdgeInsetsDirectional.fromSTEB(
                 VisualTokens.receiptBandInset,
                 24,
                 VisualTokens.receiptBandInset,
@@ -61,22 +61,24 @@ class ReceiptCard extends StatelessWidget {
                     '${R.receiptTitle(data.number)} · ${readableDate(data.date)}, ${data.time}',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: AppTokens.caption,
                       color: p.grey,
                       fontWeight: AppTokens.weightRegular,
                     ),
                   ),
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
+                    padding: EdgeInsetsDirectional.symmetric(vertical: 16),
                     child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 14),
+                      padding: EdgeInsetsDirectional.symmetric(horizontal: 14),
                       child: ReceiptRule(),
                     ),
                   ),
                   for (var index = 0; index < data.items.length; index++) ...[
                     if (index > 0) const SizedBox(height: 12),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 14,
+                      ),
                       child: _ReceiptLineView(item: data.items[index]),
                     ),
                   ],
@@ -87,7 +89,7 @@ class ReceiptCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
+                      padding: const EdgeInsetsDirectional.symmetric(
                         vertical: 12,
                         horizontal: 14,
                       ),
@@ -116,14 +118,14 @@ class ReceiptCard extends StatelessWidget {
                       shape: const StadiumBorder(),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
+                      padding: const EdgeInsetsDirectional.symmetric(
                         vertical: 5,
                         horizontal: 12,
                       ),
                       child: Text(
                         data.cancelled ? R.cancelled : R.paidInCash,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppTokens.caption,
                           fontWeight: AppTokens.weightMedium,
                           color: data.cancelled ? p.error : p.green,
                         ),
@@ -144,7 +146,10 @@ class ReceiptCard extends StatelessWidget {
                       Flexible(
                         child: Text(
                           'Receipt by Smart Khata',
-                          style: TextStyle(fontSize: 11, color: p.grey),
+                          style: TextStyle(
+                            fontSize: VisualTokens.micro.fontSize,
+                            color: p.grey,
+                          ),
                         ),
                       ),
                     ],
@@ -184,7 +189,7 @@ class _ReceiptLineView extends StatelessWidget {
                 '${item.quantity} × ${money(item.unitPrice)}',
                 softWrap: false,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppTokens.caption,
                   color: context.khata.grey,
                   fontWeight: AppTokens.weightRegular,
                 ),
@@ -222,9 +227,9 @@ class _ReceiptPreview extends StatelessWidget {
       children: [
         // The export is painted at a fixed width behind the opaque preview.
         if (capture)
-          Positioned(
+          PositionedDirectional(
             top: 0,
-            left: 0,
+            start: 0,
             width: AppTokens.receiptWidth + 24 + 24,
             child: ExcludeSemantics(
               child: RepaintBoundary(
@@ -356,7 +361,7 @@ class _ReceiptViewState extends ConsumerState<_ReceiptView> {
         title: R.receipt,
         compactBack: true,
         titleWidget: const Text(R.receipt, style: VisualTokens.tradeTitle),
-        footerPadding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        footerPadding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 24),
         footer: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

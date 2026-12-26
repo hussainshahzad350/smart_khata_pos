@@ -157,7 +157,7 @@ class _ReportsPageState extends State<ReportsPage> {
     final nonzero = values.entries.where((e) => e.value != 0).toList();
     if (nonzero.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppTokens.sectionGap),
+      padding: const EdgeInsetsDirectional.only(bottom: AppTokens.sectionGap),
       child: SectionCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -166,7 +166,7 @@ class _ReportsPageState extends State<ReportsPage> {
             const SizedBox(height: AppTokens.innerGap),
             for (final e in nonzero)
               Padding(
-                padding: const EdgeInsets.symmetric(
+                padding: const EdgeInsetsDirectional.symmetric(
                   vertical: AppTokens.innerGap,
                 ),
                 child: MoneyRow(label: e.key, amount: e.value),
@@ -275,7 +275,9 @@ class _ReportsPageState extends State<ReportsPage> {
                   const Divider(height: AppTokens.sectionGap),
                   for (final item in calculation.entries)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        vertical: 4,
+                      ),
                       child: MoneyRow(
                         label: item.key,
                         amount: item.value,
@@ -284,7 +286,9 @@ class _ReportsPageState extends State<ReportsPage> {
                     ),
                   if (calculation.length > 3)
                     Padding(
-                      padding: const EdgeInsets.only(top: AppTokens.innerGap),
+                      padding: const EdgeInsetsDirectional.only(
+                        top: AppTokens.innerGap,
+                      ),
                       child: Text(
                         'Also includes the other income, stock losses or cash differences shown above.',
                         style: Theme.of(context).textTheme.bodySmall,
@@ -306,12 +310,14 @@ class _ReportsPageState extends State<ReportsPage> {
             }),
             if (d.ownerStock != 0)
               const Padding(
-                padding: EdgeInsets.only(bottom: AppTokens.gap),
+                padding: EdgeInsetsDirectional.only(bottom: AppTokens.gap),
                 child: Text('Stock added = existing stock at cost.'),
               ),
             if (d.report.amounts.values.every((v) => v == 0))
               const Padding(
-                padding: EdgeInsets.only(bottom: AppTokens.sectionGap),
+                padding: EdgeInsetsDirectional.only(
+                  bottom: AppTokens.sectionGap,
+                ),
                 child: Text('No activity in this date range.'),
               ),
             SectionCard(
@@ -411,7 +417,7 @@ class _ReportsPageState extends State<ReportsPage> {
             if (lastDay != event.day) {
               children.add(
                 Padding(
-                  padding: const EdgeInsets.symmetric(
+                  padding: const EdgeInsetsDirectional.symmetric(
                     vertical: AppTokens.innerGap,
                   ),
                   child: Text(

@@ -11,7 +11,7 @@ class DateBand extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     height: VisualTokens.bandHeight,
-    padding: const EdgeInsets.symmetric(horizontal: AppTokens.gap),
+    padding: const EdgeInsetsDirectional.symmetric(horizontal: AppTokens.gap),
     alignment: AlignmentDirectional.centerStart,
     decoration: BoxDecoration(
       color: context.khata.bandFill,
@@ -81,7 +81,9 @@ class ActivityRow extends StatelessWidget {
             constraints: const BoxConstraints(
               minHeight: VisualTokens.activityHeight,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: AppTokens.gap),
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: AppTokens.gap,
+            ),
             decoration: BoxDecoration(
               border: last
                   ? null

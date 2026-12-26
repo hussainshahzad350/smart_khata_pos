@@ -197,7 +197,9 @@ class _ReviewPageState extends State<ReviewPage> {
                 const Divider(height: 32),
                 for (final row in widget.rows.entries)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      vertical: 10,
+                    ),
                     child: LayoutBuilder(
                       builder: (c, b) =>
                           b.maxWidth < 300 ||
@@ -346,7 +348,9 @@ class SavedPage extends StatelessWidget {
                 const SizedBox(height: 16),
                 for (final e in receipt.rows.entries)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      vertical: 12,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [

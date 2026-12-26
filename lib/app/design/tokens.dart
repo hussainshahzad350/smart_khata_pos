@@ -27,6 +27,7 @@ abstract final class VisualTokens {
   static const searchLeading = 46.0;
   static const stepperValueWidth = 28.0;
   static const priceDigits = 5.0;
+  static const pricePrefixSize = 10.0;
   static const disabledControl = Color(0xffb6bbcb);
   static const tradeTitle = TextStyle(
     fontSize: 20,

@@ -156,7 +156,7 @@ class MoneyRow extends StatelessWidget {
         textAlign: TextAlign.end,
       );
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
         child:
             MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
                 bounds.maxWidth < 280

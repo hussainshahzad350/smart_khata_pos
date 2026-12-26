@@ -396,10 +396,13 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                                   backgroundColor: context.khata.surface,
                                   side: BorderSide(color: context.khata.border),
                                   shape: const StadiumBorder(),
-                                  labelStyle: const TextStyle(fontSize: 14),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
+                                  labelStyle: const TextStyle(
+                                    fontSize: AppTokens.body,
                                   ),
+                                  padding:
+                                      const EdgeInsetsDirectional.symmetric(
+                                        vertical: 8,
+                                      ),
                                   label: Text(p.read<String>('name')),
                                   onPressed:
                                       saving ||
@@ -420,7 +423,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                       child: Text(
                         R.searchHint,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: AppTokens.body,
                           color: context.khata.grey,
                         ),
                       ),
@@ -491,7 +494,9 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                   const SizedBox(height: 8),
                   ExpansionTile(
                     minTileHeight: 48,
-                    tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                    tilePadding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 4,
+                    ),
                     iconColor: context.khata.grey,
                     collapsedIconColor: context.khata.grey,
                     title: Wrap(
@@ -502,7 +507,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                         Text(
                           extrasTitle,
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: AppTokens.body,
                             color: context.khata.grey,
                           ),
                         ),
@@ -543,7 +548,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                           ),
                       ],
                     ),
-                    childrenPadding: const EdgeInsets.only(
+                    childrenPadding: const EdgeInsetsDirectional.only(
                       top: AppTokens.innerGap,
                       bottom: AppTokens.gap,
                     ),

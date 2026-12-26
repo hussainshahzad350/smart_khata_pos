@@ -306,7 +306,7 @@ class _CashPageState extends State<CashPage> {
           const Divider(height: AppTokens.gap),
           LayoutBuilder(
             builder: (context, bounds) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+              padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
               child:
                   MediaQuery.textScalerOf(context).scale(1) >
                           AppTokens.largeTextThreshold ||

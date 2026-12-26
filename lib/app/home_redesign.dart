@@ -186,7 +186,7 @@ class HomeRedesign extends ConsumerWidget {
               clipBehavior: Clip.none,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 8),
+                  padding: const EdgeInsetsDirectional.only(top: 10, bottom: 8),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: SizedBox(width: width, child: content),
@@ -230,7 +230,7 @@ class HomeRedesign extends ConsumerWidget {
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
       children: [
         if (info != null && onInfo != null)
           Material(
@@ -241,7 +241,7 @@ class HomeRedesign extends ConsumerWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: AppTokens.touch),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
+                  padding: const EdgeInsetsDirectional.symmetric(
                     horizontal: 12,
                     vertical: 8,
                   ),
@@ -249,7 +249,10 @@ class HomeRedesign extends ConsumerWidget {
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(
                       info!,
-                      style: TextStyle(fontSize: 12, color: p.ink),
+                      style: TextStyle(
+                        fontSize: AppTokens.caption,
+                        color: p.ink,
+                      ),
                     ),
                   ),
                 ),
@@ -289,7 +292,7 @@ class HomeRedesign extends ConsumerWidget {
                             date,
                             textAlign: TextAlign.end,
                             style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: AppTokens.caption,
                               color: VisualTokens.onHeroMuted,
                             ),
                           ),
@@ -312,14 +315,18 @@ class HomeRedesign extends ConsumerWidget {
                     ),
                     const SizedBox(height: 14),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: VisualTokens.heroPanel,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: large
                           ? Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              padding: const EdgeInsetsDirectional.symmetric(
+                                vertical: 10,
+                              ),
                               child: Column(children: stats),
                             )
                           : LayoutBuilder(
@@ -331,9 +338,10 @@ class HomeRedesign extends ConsumerWidget {
                                       minHeight: AppTokens.touch,
                                     ),
                                     child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 10,
-                                      ),
+                                      padding:
+                                          const EdgeInsetsDirectional.symmetric(
+                                            vertical: 10,
+                                          ),
                                       child: Row(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
@@ -421,7 +429,7 @@ class HomeRedesign extends ConsumerWidget {
                 padding: const EdgeInsetsDirectional.only(start: 12),
                 foregroundColor: p.violet,
                 textStyle: const TextStyle(
-                  fontSize: 14,
+                  fontSize: AppTokens.body,
                   fontWeight: AppTokens.weightMedium,
                 ),
               ),

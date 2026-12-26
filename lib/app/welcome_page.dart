@@ -49,7 +49,7 @@ class BrandLoadingPage extends StatelessWidget {
                       AppStrings.appName,
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleLarge!.copyWith(
-                        color: Colors.white,
+                        color: VisualTokens.onHero,
                         fontSize: AppTokens.splashTitle,
                       ),
                     ),
@@ -57,16 +57,16 @@ class BrandLoadingPage extends StatelessWidget {
                 ),
               ),
             ),
-            Positioned(
+            PositionedDirectional(
               bottom: AppTokens.sectionGap,
-              left: AppTokens.gap,
-              right: AppTokens.gap,
+              start: AppTokens.gap,
+              end: AppTokens.gap,
               child: Text(
                 'Offline. Private. Yours.',
                 textAlign: TextAlign.center,
                 style: Theme.of(
                   context,
-                ).textTheme.bodySmall!.copyWith(color: Colors.white),
+                ).textTheme.bodySmall!.copyWith(color: VisualTokens.onHero),
               ),
             ),
           ],
@@ -113,7 +113,7 @@ class _WelcomePageState extends State<WelcomePage> {
                 minHeight: bounds.maxHeight,
               ),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: const EdgeInsetsDirectional.fromSTEB(
                   AppTokens.gap,
                   AppTokens.sectionGap,
                   AppTokens.gap,
@@ -128,7 +128,7 @@ class _WelcomePageState extends State<WelcomePage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const Align(
-                          alignment: Alignment.centerLeft,
+                          alignment: AlignmentDirectional.centerStart,
                           child: LedgerMark(),
                         ),
                         const SizedBox(height: AppTokens.sectionGap),
