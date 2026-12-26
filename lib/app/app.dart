@@ -333,21 +333,37 @@ class _ShopHomeState extends ConsumerState<ShopHome>
     });
     final state = ref.watch(snapshotProvider);
     if (!state.isLoading) _initialLoadFinished = true;
+    final loaded = state.asData?.value;
+    final backupDue =
+        loaded != null && loaded.open && isBackupDue(loaded.lastBackup);
     final nav = NavigationBar(
       selectedIndex: tab,
       onDestinationSelected: selectTab,
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-        NavigationDestination(
+      destinations: [
+        const NavigationDestination(
+          icon: Icon(Icons.home_outlined),
+          label: 'Home',
+        ),
+        const NavigationDestination(
           icon: Icon(Icons.inventory_2_outlined),
           label: 'Stock',
         ),
-        NavigationDestination(
+        const NavigationDestination(
           icon: Icon(Icons.account_balance_wallet_outlined),
           label: 'Cash',
         ),
-        NavigationDestination(icon: Icon(Icons.history), label: 'History'),
-        NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
+        const NavigationDestination(
+          icon: Icon(Icons.history),
+          label: 'History',
+        ),
+        NavigationDestination(
+          icon: Badge(
+            isLabelVisible: backupDue,
+            backgroundColor: context.khata.amber,
+            child: const Icon(Icons.more_horiz),
+          ),
+          label: 'More',
+        ),
       ],
     );
     return state.when(
@@ -398,6 +414,16 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                           p.read<int>('low_stock_threshold')),
             )
             .toList();
+        if (stockFilter != 2) {
+          filteredProducts.sort((a, b) {
+            final aInStock = a.read<int>('quantity') > 0 ? 0 : 1;
+            final bInStock = b.read<int>('quantity') > 0 ? 0 : 1;
+            if (aInStock != bInStock) return aInStock.compareTo(bInStock);
+            return a
+                .read<String>('normalized_name')
+                .compareTo(b.read<String>('normalized_name'));
+          });
+        }
         final children = <Widget>[];
         if (s.clockWarning != null) {
           children.add(InfoBanner(s.clockWarning!, warning: true));
@@ -514,20 +540,39 @@ class _ShopHomeState extends ConsumerState<ShopHome>
           );
         }
         if (tab == 4) {
-          final due =
-              s.lastBackup == null ||
-              DateTime.now().toUtc().difference(s.lastBackup!).inDays >= 7;
+          final due = isBackupDue(s.lastBackup);
           children.addAll([
             SurfaceCard(
               padding: EdgeInsets.zero,
               child: Column(
                 children: [
-                  ActionRow(
-                    icon: Icons.save_alt,
-                    title: 'Backup${s.lastBackup == null ? ' · Not yet' : ''}',
-                    subtitle: s.lastBackup == null
-                        ? 'Backup due · No saved backup'
-                        : '${due ? 'Backup due · ' : ''}Last saved ${readableTimestamp(s.lastBackup!)}',
+                  ListTile(
+                    leading: const Icon(Icons.save_alt),
+                    title: Wrap(
+                      spacing: AppTokens.innerGap,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Backup${s.lastBackup == null ? ' · Not yet' : ''}',
+                          style: const TextStyle(
+                            fontWeight: AppTokens.weightMedium,
+                          ),
+                        ),
+                        if (due)
+                          const StatusChip(
+                            label: 'Backup due',
+                            icon: Icons.warning_amber_rounded,
+                            tone: StatusTone.caution,
+                          ),
+                      ],
+                    ),
+                    subtitle: Text(
+                      s.lastBackup == null
+                          ? 'No saved backup'
+                          : 'Last saved ${readableTimestamp(s.lastBackup!)}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: _backup,
                   ),
                 ],
@@ -599,19 +644,30 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         color: context.khata.surface,
                         border: Border(
                           top: BorderSide(color: context.khata.border),
                         ),
                       ),
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: PrimaryButton.icon(
-                        onPressed: () =>
-                            _push(ProductPage(existing: s.products)),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add product'),
+                      child: SafeArea(
+                        top: false,
+                        bottom: false,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            16,
+                            12,
+                            16,
+                            12,
+                          ),
+                          child: PrimaryButton.icon(
+                            onPressed: () =>
+                                _push(ProductPage(existing: s.products)),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Add product'),
+                          ),
+                        ),
                       ),
                     ),
                     nav,
@@ -665,13 +721,7 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                   onHistory: () => selectTab(3),
                   onEntry: (id) =>
                       _push(TransactionDetailScreen(db: db, id: id)),
-                  info:
-                      s.lastBackup == null ||
-                          DateTime.now()
-                                  .toUtc()
-                                  .difference(s.lastBackup!)
-                                  .inDays >=
-                              7
+                  info: isBackupDue(s.lastBackup)
                       ? s.lastBackup == null
                             ? R.noBackup
                             : R.backupOverdue(
@@ -704,12 +754,7 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                         )
                       : null,
                   onInfo: () {
-                    if (s.lastBackup == null ||
-                        DateTime.now()
-                                .toUtc()
-                                .difference(s.lastBackup!)
-                                .inDays >=
-                            7) {
+                    if (isBackupDue(s.lastBackup)) {
                       _backup();
                     } else {
                       setState(() {
@@ -775,7 +820,10 @@ class ProductCard extends StatelessWidget {
     final price = Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Text('Unit price', style: Theme.of(context).textTheme.bodySmall),
+        Text(
+          AppStrings.sellingPrice,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         AmountText(
           product.read<int>('default_sale_price_paisa'),
           textAlign: TextAlign.end,
@@ -1025,7 +1073,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 Text(
                   'Average cost · ${q == 0 ? money(0) : money(stockCost(v, q, 1))}',
                 ),
-                Text('Stock value · ${money(v)}'),
+                Text('${AppStrings.stockValue} · ${money(v)}'),
                 if (product.readNullable<String>('code') != null)
                   Text('Code · ${product.read<String>('code')}'),
                 if (product.readNullable<String>('category') != null)

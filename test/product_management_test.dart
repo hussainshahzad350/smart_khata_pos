@@ -375,4 +375,51 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'Stock tab sorts in-stock items before zero-stock items and uses Stock at cost and Selling price labels',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await db.addProduct('Alpha Adapter', 'AA', 'Accessories', 50000, 2);
+      await db.addProduct('Beta Cable', 'BC', 'Accessories', 25000, null);
+      await db.addProduct('Zeta Hub', 'ZH', 'Accessories', 150000, 3);
+      final zetaId = (await db.products())
+          .firstWhere((p) => p.read<String>('name') == 'Zeta Hub')
+          .read<String>('id');
+      await db.postExistingStock(
+        operationId: 'stock-zeta',
+        productId: zetaId,
+        quantity: 2,
+        unitCost: 100000,
+      );
+
+      await mount(tester);
+      expect(find.text('Stock at cost'), findsOneWidget);
+      expect(find.text('Stock value'), findsNothing);
+      expect(find.text('Selling price'), findsWidgets);
+      expect(find.text('Unit price'), findsNothing);
+
+      final cards = tester
+          .widgetList<ProductCard>(find.byType(ProductCard))
+          .map((c) => c.product.read<String>('name'))
+          .toList();
+      expect(cards, ['USB Mouse', 'Zeta Hub', 'Alpha Adapter', 'Beta Cable']);
+
+      await tap(tester, 'Low stock');
+      final lowCards = tester
+          .widgetList<ProductCard>(find.byType(ProductCard))
+          .map((c) => c.product.read<String>('name'))
+          .toList();
+      expect(lowCards, ['Zeta Hub', 'Alpha Adapter']);
+
+      await tap(tester, 'All items');
+      await tap(tester, 'USB Mouse');
+      expect(find.text('Stock at cost · PKR 2,000'), findsOneWidget);
+      expect(find.textContaining('Stock value'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
