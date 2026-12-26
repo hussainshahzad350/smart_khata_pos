@@ -84,22 +84,21 @@ docs/
 - **Half-Built / Split Architecture:**
   - **UI Split:** Home, Sell/Buy, Receipt, History, Detail use the new v1 visual system + Riverpod query/command adapters; Stock, Product CRUD, Opening, Cash, Existing Stock, Reports, Backup, and Settings still use legacy styling (`SurfaceCard`, `ReviewPage`, `SavedPage`, `EntryCard`) and call `ShopDatabase` directly.
   - **Monolithic Files:** `lib/app/app.dart` (1,523 LOC) bundles shell, Stock, Product detail/CRUD, Opening, and Info; unused/legacy code remains (`BrandLoadingPage`, `headerProfit`, `historyChips`, `KhataTokens.gradient`, `lib/app/receipt.dart` shim).
-  - **Repo Hygiene & CI:** 56 stale golden-diff PNGs are committed under `test/failures/`; no `.github/workflows/` CI exists; all device test scripts under `scripts/` are Windows PowerShell (`.ps1`).
+  - **Repo Hygiene & CI:** No `.github/workflows/` CI exists yet; all device test scripts under `scripts/` are Windows PowerShell (`.ps1`). (`test/failures/` stale diffs removed and gitignored in `chore/cloud-ci-fixes`.)
 - **Missing / Release Blockers:**
   - Production Android release signing keystore (`android/app/build.gradle.kts` currently signs `release` with `debug` keys, lines 21 & 36 TODOs).
   - Manual TalkBack accessibility check, 20-second timed sale check, and 7-trading-day shop pilot (`docs/PILOT_CHECKLIST.md`).
   - Optional Settings fields from spec (`Shop phone`, `Receipt footer text`) not yet added.
-- **Known Environment / Verification Failures (on Linux / Flutter 3.50.0 / Dart 3.14.0):**
-  1. `flutter pub get --enforce-lockfile` fails (exit 65) — 6 SDK-pinned packages differ from the Flutter 3.44.4 lockfile (`clock`, `matcher`, `meta`, `stack_trace`, `test_api`, `vector_math`).
-  2. `flutter analyze` fails (exit 1, 76 issues): 3 null-safety errors in `tool/acceptance_probe.dart:282,286,290` (`unchecked_use_of_nullable_value` on `performance`) + 73 `deprecated_member_use` infos (`package:flutter/material.dart` deprecated in Flutter 3.47+ in favor of `package:material_ui/material_ui.dart`).
-  3. `flutter test` fails (141 passed, 6 failed in `setUpAll`): 6 test files load lowercase `roboto-{regular,medium,bold}.ttf` / `materialicons-regular.otf` from Flutter SDK cache, which fails with `PathNotFoundException` on case-sensitive Linux filesystems (actual filenames are `Roboto-*.ttf` and `MaterialIcons-Regular.otf`).
+- **Known Environment / Verification Notes (on Linux / Flutter 3.50.0 / Dart 3.14.0):**
+  1. `flutter pub get --enforce-lockfile` exits 65 because 6 SDK-pinned packages differ from the Flutter 3.44.4 lockfile (`clock`, `matcher`, `meta`, `stack_trace`, `test_api`, `vector_math`). On fresh Linux VMs, run `flutter pub get` to populate `.dart_tool/package_config.json`, then restore `pubspec.lock` and `analysis_options.yaml` (`git checkout -- pubspec.lock analysis_options.yaml`) before running `--no-pub` checks.
+  2. `flutter analyze --no-pub`: **0 errors, 0 warnings**, 73 `info` (`deprecated_member_use` on `package:flutter/material.dart` from Flutter 3.47+; intentional — do not migrate yet).
+  3. `flutter test --no-pub`: **185 passed, 92 failed** — all 92 failures are Windows-vs-Linux FreeType pixel diffs in `matchesGoldenFile` across the 5 golden test files (`design_split_golden_test.dart`, `phase_a_test.dart`, `redesign_receipt_test.dart`, `remaining_visuals_test.dart`, `visual_v1_golden_test.dart`). Do NOT overwrite golden PNGs on Linux.
 
 ## 5. Setup & Verification Commands
 
 ```bash
-# 1. Install dependencies (strict check vs. lockfile; omit --enforce-lockfile if intentionally updating SDK lockfile)
-flutter pub get --enforce-lockfile
-flutter pub get
+# 1. Populate .dart_tool/ without modifying committed lockfile/config on Flutter 3.50.0
+flutter pub get && git checkout -- pubspec.lock analysis_options.yaml
 
 # 2. Code generation (Drift DB & English redesign strings)
 dart run build_runner build --delete-conflicting-outputs
@@ -111,8 +110,8 @@ dart format --output=none --set-exit-if-changed lib test integration_test tool
 
 # 4. Run tests (unit + widget + golden)
 flutter test --no-pub
-# Update goldens ONLY after visual confirmation on target platform:
-flutter test --update-goldens
+# Update goldens ONLY on Windows after explicit owner approval:
+# flutter test --update-goldens
 
 # 5. Build Android APK
 flutter build apk --release --target-platform android-arm64
@@ -122,3 +121,16 @@ flutter build apk --release --target-platform android-arm64 -PverificationBuild=
 # 6. Run device integration tests (requires connected Android device/emulator)
 flutter test integration_test/foundation_test.dart -d <device-id>
 ```
+
+## 6. PROTECTED_PATHS & Multi-Agent Team
+
+See `.agents/PROJECT_GUARDRAILS.md` for full repo-specific rules and `.agents/README.md` for mobile usage instructions.
+
+- **Protected Paths (require explicit user approval before any edit):**
+  - `lib/core/finance.dart`
+  - `lib/data/`
+  - `android/app/build.gradle.kts`
+  - `pubspec.lock`
+  - `test/goldens/**`
+- **Reusable Agent Definitions:** `.agents/agents/{project-manager,ui-ux-worker,developer-worker,tooling-ci-worker,independent-verifier}.md`
+
