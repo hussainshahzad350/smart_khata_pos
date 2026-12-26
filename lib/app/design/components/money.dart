@@ -40,7 +40,12 @@ class AmountText extends StatelessWidget {
         : size;
     final style =
         (numberStyle ??
-                TextStyle(fontSize: displaySize, fontWeight: FontWeight.w600))
+                TextStyle(
+                  fontSize: displaySize,
+                  fontWeight: displaySize >= AppTokens.heroAmount
+                      ? AppTokens.weightBold
+                      : AppTokens.weightMedium,
+                ))
             .copyWith(
               decoration: decoration,
               color: color ?? context.khata.ink,

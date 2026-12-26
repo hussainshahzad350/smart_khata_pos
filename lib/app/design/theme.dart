@@ -40,30 +40,38 @@ ThemeData khataTheme(Brightness brightness) {
     textTheme: TextTheme(
       headlineLarge: TextStyle(
         fontSize: AppTokens.heroAmount,
-        fontWeight: FontWeight.w600,
+        fontWeight: AppTokens.weightMedium,
       ),
       headlineMedium: TextStyle(
         fontSize: AppTokens.heroAmount,
-        fontWeight: FontWeight.w600,
+        fontWeight: AppTokens.weightMedium,
       ),
       headlineSmall: TextStyle(
         fontSize: AppTokens.title,
-        fontWeight: FontWeight.w600,
+        fontWeight: AppTokens.weightMedium,
       ),
       titleLarge: TextStyle(
         fontSize: AppTokens.title,
-        fontWeight: FontWeight.w600,
+        fontWeight: AppTokens.weightMedium,
       ),
       titleMedium: TextStyle(
         fontSize: AppTokens.listAmount,
-        fontWeight: FontWeight.w600,
+        fontWeight: AppTokens.weightMedium,
       ),
       titleSmall: TextStyle(
         fontSize: AppTokens.body,
-        fontWeight: FontWeight.w600,
+        fontWeight: AppTokens.weightMedium,
       ),
-      bodyLarge: TextStyle(fontSize: AppTokens.body, height: 1.45),
-      bodyMedium: TextStyle(fontSize: AppTokens.body, height: 1.45),
+      bodyLarge: TextStyle(
+        fontSize: AppTokens.body,
+        height: 1.45,
+        fontWeight: AppTokens.weightRegular,
+      ),
+      bodyMedium: TextStyle(
+        fontSize: AppTokens.body,
+        height: 1.45,
+        fontWeight: AppTokens.weightRegular,
+      ),
       bodySmall: TextStyle(
         fontSize: AppTokens.caption,
         height: 1.4,
@@ -82,7 +90,7 @@ ThemeData khataTheme(Brightness brightness) {
         color: p.ink,
         fontFamily: AppTokens.fontFamily,
         fontSize: AppTokens.title,
-        fontWeight: FontWeight.w600,
+        fontWeight: AppTokens.weightMedium,
       ),
       systemOverlayStyle: overlay,
     ),
@@ -138,7 +146,7 @@ ThemeData khataTheme(Brightness brightness) {
         textStyle: const TextStyle(
           fontFamily: AppTokens.fontFamily,
           fontSize: AppTokens.body,
-          fontWeight: FontWeight.w600,
+          fontWeight: AppTokens.weightMedium,
         ),
         elevation: 0,
         shape: shape,
@@ -162,7 +170,7 @@ ThemeData khataTheme(Brightness brightness) {
         textStyle: const TextStyle(
           fontFamily: AppTokens.fontFamily,
           fontSize: AppTokens.body,
-          fontWeight: FontWeight.w600,
+          fontWeight: AppTokens.weightMedium,
         ),
       ),
     ),
@@ -207,8 +215,8 @@ ThemeData khataTheme(Brightness brightness) {
         (s) => TextStyle(
           fontSize: AppTokens.caption,
           fontWeight: s.contains(WidgetState.selected)
-              ? FontWeight.w600
-              : FontWeight.w400,
+              ? AppTokens.weightMedium
+              : AppTokens.weightRegular,
           color: s.contains(WidgetState.selected) ? p.violet : p.grey,
         ),
       ),

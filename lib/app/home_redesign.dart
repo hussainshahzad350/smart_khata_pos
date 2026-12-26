@@ -407,7 +407,7 @@ class HomeRedesign extends ConsumerWidget {
                 R.seeAll,
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: AppTokens.weightMedium,
                   color: p.violet,
                 ),
               ),

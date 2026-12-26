@@ -60,7 +60,11 @@ class ReceiptCard extends StatelessWidget {
                   Text(
                     '${R.receiptTitle(data.number)} · ${readableDate(data.date)}, ${data.time}',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: p.grey),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: p.grey,
+                      fontWeight: AppTokens.weightRegular,
+                    ),
                   ),
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
@@ -120,7 +124,7 @@ class ReceiptCard extends StatelessWidget {
                         data.cancelled ? R.cancelled : R.paidInCash,
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: AppTokens.weightMedium,
                           color: data.cancelled ? p.error : p.green,
                         ),
                       ),
@@ -179,7 +183,11 @@ class _ReceiptLineView extends StatelessWidget {
               child: Text(
                 '${item.quantity} × ${money(item.unitPrice)}',
                 softWrap: false,
-                style: TextStyle(fontSize: 12, color: context.khata.grey),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: context.khata.grey,
+                  fontWeight: AppTokens.weightRegular,
+                ),
               ),
             ),
           ],

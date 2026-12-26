@@ -108,6 +108,7 @@ class ActivityRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: AppTokens.caption,
+                        fontWeight: AppTokens.weightRegular,
                         color: p.grey,
                       ),
                     ),

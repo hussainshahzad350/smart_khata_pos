@@ -96,7 +96,7 @@ class EntryTile extends StatelessWidget {
                       Text(
                         title,
                         style: TextStyle(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: AppTokens.weightMedium,
                           decoration: cancelled
                               ? TextDecoration.lineThrough
                               : null,
@@ -191,7 +191,10 @@ class ActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
     leading: Icon(icon),
-    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+    title: Text(
+      title,
+      style: const TextStyle(fontWeight: AppTokens.weightMedium),
+    ),
     subtitle: subtitle == null ? null : Text(subtitle!),
     trailing: const Icon(Icons.chevron_right),
     onTap: onTap,

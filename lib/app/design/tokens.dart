@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 abstract final class VisualTokens {
   static const splashWordmark = TextStyle(
     fontSize: 34,
-    fontWeight: FontWeight.w700,
+    fontWeight: AppTokens.weightBold,
     letterSpacing: -0.3,
     color: onHero,
   );
@@ -17,11 +17,11 @@ abstract final class VisualTokens {
   static const receiptNameFlex = 3;
   static const receiptBusiness = TextStyle(
     fontSize: 22,
-    fontWeight: FontWeight.w700,
+    fontWeight: AppTokens.weightBold,
   );
   static const receiptTotal = TextStyle(
     fontSize: 24,
-    fontWeight: FontWeight.w700,
+    fontWeight: AppTokens.weightBold,
   );
   static const receiptDash = 4.0, receiptDashGap = 3.0, receiptRule = 1.5;
   static const searchLeading = 46.0;
@@ -30,17 +30,17 @@ abstract final class VisualTokens {
   static const disabledControl = Color(0xffb6bbcb);
   static const tradeTitle = TextStyle(
     fontSize: 20,
-    fontWeight: FontWeight.w700,
+    fontWeight: AppTokens.weightBold,
   );
   static const homeActivityCount = 6;
   static const actionText = TextStyle(
     fontFamily: AppTokens.fontFamily,
     fontSize: 16,
-    fontWeight: FontWeight.w600,
+    fontWeight: AppTokens.weightMedium,
   );
   static const sectionTitle = TextStyle(
     fontSize: 16,
-    fontWeight: FontWeight.w700,
+    fontWeight: AppTokens.weightBold,
   );
   static const receiptBandInset = 6.0;
   static const splashFill = Color(0xff4b3fc9);
@@ -53,12 +53,12 @@ abstract final class VisualTokens {
   static const hairline = 1.0, currencyGap = 3.0, currencyFraction = 0.5;
   static const micro = TextStyle(
     fontSize: 11,
-    fontWeight: FontWeight.w600,
+    fontWeight: AppTokens.weightMedium,
     letterSpacing: 0.8,
   );
   static const title15 = TextStyle(
     fontSize: 15,
-    fontWeight: FontWeight.w600,
+    fontWeight: AppTokens.weightMedium,
     fontFamily: AppTokens.fontFamily,
   );
   static const statColumns = 3, eyeLeading = 36.0;
@@ -72,35 +72,38 @@ abstract final class VisualTokens {
   static const splashTileRadiusFraction = 0.25;
   static const wordmark = TextStyle(
     fontSize: 18,
-    fontWeight: FontWeight.w700,
+    fontWeight: AppTokens.weightBold,
     letterSpacing: -0.2,
   );
   static const _figures = [FontFeature.tabularFigures()];
   static const numHero = TextStyle(
     fontSize: 34,
-    fontWeight: FontWeight.w700,
+    fontWeight: AppTokens.weightBold,
     height: 1.15,
     fontFeatures: _figures,
   );
   static const numLarge = TextStyle(
     fontSize: 26,
-    fontWeight: FontWeight.w700,
+    fontWeight: AppTokens.weightBold,
     fontFeatures: _figures,
   );
   static const numRow = TextStyle(
     fontSize: 15,
-    fontWeight: FontWeight.w700,
+    fontWeight: AppTokens.weightMedium,
     fontFeatures: _figures,
   );
   static const numStat = TextStyle(
     fontSize: 15,
-    fontWeight: FontWeight.w600,
+    fontWeight: AppTokens.weightMedium,
     fontFeatures: _figures,
   );
 }
 
 /// Phase A: one source for the revised visual language.
 abstract final class AppTokens {
+  static const weightRegular = FontWeight.w400;
+  static const weightMedium = FontWeight.w500;
+  static const weightBold = FontWeight.w700;
   static const productPriceWidth = 120.0, activityAmountWidth = 112.0;
   static const compactLineWidth = 296.0, lineAmountWidth = 56.0;
   static const fieldInset = 4.0, productNameLines = 2;

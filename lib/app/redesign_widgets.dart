@@ -62,7 +62,7 @@ class AppSearchField extends StatelessWidget {
             fillColor: context.khata.surface,
             hintStyle: VisualTokens.title15.copyWith(
               color: context.khata.grey,
-              fontWeight: FontWeight.normal,
+              fontWeight: AppTokens.weightRegular,
             ),
             constraints: const BoxConstraints.tightFor(height: 48),
             contentPadding: const EdgeInsets.symmetric(

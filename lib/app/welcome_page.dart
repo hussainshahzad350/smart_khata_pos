@@ -145,7 +145,7 @@ class _WelcomePageState extends State<WelcomePage> {
                           style: Theme.of(context).textTheme.headlineLarge!
                               .copyWith(
                                 fontSize: AppTokens.welcomeTitle,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: AppTokens.weightBold,
                               ),
                         ),
                         const SizedBox(height: AppTokens.gap),

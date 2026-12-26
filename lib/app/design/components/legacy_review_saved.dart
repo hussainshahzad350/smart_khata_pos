@@ -27,7 +27,9 @@ class _SummaryValue extends StatelessWidget {
           textAlign: textAlign,
           style: TextStyle(
             fontSize: size,
-            fontWeight: size == 20 ? FontWeight.w700 : FontWeight.w600,
+            fontWeight: size == 20
+                ? AppTokens.weightBold
+                : AppTokens.weightMedium,
           ),
         );
 }

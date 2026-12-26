@@ -112,6 +112,7 @@ class TradeReviewItem extends StatelessWidget {
           child: Text(
             '${item.name}\u00a0×\u00a0${item.quantity}',
             semanticsLabel: '${item.name} × ${item.quantity}',
+            style: const TextStyle(fontWeight: AppTokens.weightMedium),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
