@@ -224,7 +224,8 @@ Future<void> main() async {
     // Representative one-line cash sales and purchases, with all source links
     // and projections populated. Only seeding bypasses commands; timed posts do not.
     final quantities = List.filled(2000, 100);
-    await performance.transaction(() async {
+    final perfDb = performance;
+    await perfDb.transaction(() async {
       for (var offset = 0; offset < 19999; offset += 100) {
         final count = (19999 - offset).clamp(0, 100);
         final headers = <Object>[],
@@ -275,19 +276,19 @@ Future<void> main() async {
           ]);
           quantities[index] += direction;
         }
-        await performance!.customStatement(
+        await perfDb.customStatement(
           'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,sales_paisa,cogs_paisa) VALUES ${List.filled(count, '(?,?,?,?,?,?,?,?,?)').join(',')}',
           headers,
         );
-        await performance.customStatement(
+        await perfDb.customStatement(
           'INSERT INTO cash_movements VALUES ${List.filled(count, '(?,?,?,?,?)').join(',')}',
           cash,
         );
-        await performance.customStatement(
+        await perfDb.customStatement(
           'INSERT INTO transaction_lines VALUES ${List.filled(count, '(?,?,?,?,?,?,?,?)').join(',')}',
           lines,
         );
-        await performance.customStatement(
+        await perfDb.customStatement(
           'INSERT INTO stock_movements VALUES ${List.filled(count, '(?,?,?,?,?,?)').join(',')}',
           stock,
         );
@@ -297,7 +298,7 @@ Future<void> main() async {
         for (var i = offset; i < offset + 100; i++) {
           args.addAll([ids[i], quantities[i], quantities[i] * 10000]);
         }
-        await performance!.customStatement(
+        await perfDb.customStatement(
           'INSERT INTO product_balances VALUES ${List.filled(100, '(?,?,?)').join(',')} ON CONFLICT(product_id) DO UPDATE SET quantity=excluded.quantity,value_paisa=excluded.value_paisa',
           args,
         );
