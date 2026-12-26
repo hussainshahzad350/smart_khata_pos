@@ -281,17 +281,15 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
       cash: cash,
     );
     final query = search.text.trim().toLowerCase();
-    final available = products
-        .where(
-          (p) =>
-              p.read<int>('active') == 1 &&
-              !entries.any((e) => e.input.id == p.read<String>('id')),
-        )
+    final addedIds = {for (final e in entries) e.input.id};
+    final active = products.where((p) => p.read<int>('active') == 1).toList();
+    final available = active
+        .where((p) => !addedIds.contains(p.read<String>('id')))
         .toList();
-    final results = available
+    final results = active
         .where(
           (p) =>
-              '${p.read<String>('name')} ${p.readNullable<String>('code') ?? ''}'
+              '${p.read<String>('name')} ${p.readNullable<String>('code') ?? ''} ${p.readNullable<String>('category') ?? ''}'
                   .toLowerCase()
                   .contains(query),
         )
@@ -303,6 +301,17 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
         )
         .whereType<QueryRow>()
         .toList();
+    var filledExtras = 0;
+    if (!widget.sale && freight.text.trim().isNotEmpty) {
+      try {
+        if (editableMoney(freight.text.trim()) > 0) filledExtras++;
+      } catch (_) {
+        filledExtras++;
+      }
+    }
+    if (reference.text.trim().isNotEmpty) filledExtras++;
+    if (note.text.trim().isNotEmpty) filledExtras++;
+    final extrasTitle = widget.sale ? R.moreDetails : R.extras;
     return PopScope(
       canPop: !saving,
       child: KhataScaffold(
@@ -350,6 +359,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                               name: p.read<String>('name'),
                               price: p.read<int>('default_sale_price_paisa'),
                               stock: p.read<int>('quantity'),
+                              added: addedIds.contains(p.read<String>('id')),
                               disabled:
                                   widget.sale && p.read<int>('quantity') <= 0,
                               low:
@@ -484,9 +494,54 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                     tilePadding: const EdgeInsets.symmetric(horizontal: 4),
                     iconColor: context.khata.grey,
                     collapsedIconColor: context.khata.grey,
-                    title: Text(
-                      widget.sale ? R.moreDetails : R.extras,
-                      style: TextStyle(fontSize: 14, color: context.khata.grey),
+                    title: Wrap(
+                      spacing: AppTokens.innerGap,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          extrasTitle,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: context.khata.grey,
+                          ),
+                        ),
+                        if (filledExtras > 0)
+                          Container(
+                            padding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: AppTokens.innerGap,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.khata.info,
+                              borderRadius: BorderRadius.circular(
+                                AppTokens.radius,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: context.khata.violet,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '$filledExtras filled',
+                                  style: TextStyle(
+                                    fontSize: AppTokens.caption,
+                                    fontWeight: AppTokens.weightMedium,
+                                    color: context.khata.violet,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                     childrenPadding: const EdgeInsets.only(
                       top: AppTokens.innerGap,
@@ -511,6 +566,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                       TextField(
                         controller: reference,
                         enabled: !saving,
+                        onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(
                           labelText: R.invoiceOptional,
                         ),
@@ -519,6 +575,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                       TextField(
                         controller: note,
                         enabled: !saving,
+                        onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(
                           labelText: R.noteOptional,
                         ),

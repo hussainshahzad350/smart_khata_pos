@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../tokens.dart';
 import 'buttons.dart';
@@ -79,6 +81,9 @@ class StickySummaryBar extends StatelessWidget {
         );
   Widget _compactBar(BuildContext context) {
     final p = context.khata;
+    final large =
+        MediaQuery.textScalerOf(context).scale(1) >
+        AppTokens.largeTextThreshold;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: p.surface,
@@ -86,66 +91,106 @@ class StickySummaryBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 80),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final maxWidth = constraints.maxWidth;
+            final innerWidth = (maxWidth - 32).clamp(0.0, double.infinity);
+            final stacked = maxWidth < 280 || (maxWidth < 340 && large);
+            final summary = Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (helper case final reason?) ...[
-                  const SizedBox(height: AppTokens.innerGap),
-                  Text(reason, style: TextStyle(fontSize: 12, color: p.grey)),
-                ],
-                Row(
+                Text(
+                  label.toUpperCase(),
+                  style: VisualTokens.micro.copyWith(color: p.grey, height: 1),
+                ),
+                AmountText(
+                  total,
+                  numberStyle: VisualTokens.numLarge,
+                  textAlign: TextAlign.start,
+                ),
+              ],
+            );
+            final action = FilledButton(
+              onPressed: onReview,
+              style: FilledButton.styleFrom(textStyle: VisualTokens.actionText),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(reviewLabel)),
+            );
+            if (stacked) {
+              return Padding(
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 80,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                label.toUpperCase(),
-                                style: VisualTokens.micro.copyWith(
-                                  color: p.grey,
-                                  height: 1,
-                                ),
-                              ),
-                              AmountText(
-                                total,
-                                numberStyle: VisualTokens.numLarge,
-                                textAlign: TextAlign.start,
-                              ),
-                            ],
+                    if (helper case final reason?) ...[
+                      const SizedBox(height: AppTokens.innerGap),
+                      Text(
+                        reason,
+                        style: TextStyle(fontSize: 12, color: p.grey),
+                      ),
+                    ],
+                    const SizedBox(height: AppTokens.innerGap),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: summary,
+                    ),
+                    const SizedBox(height: AppTokens.innerGap),
+                    SizedBox(
+                      width: double.infinity,
+                      height: AppTokens.touch,
+                      child: action,
+                    ),
+                    const SizedBox(height: AppTokens.compactGap),
+                  ],
+                ),
+              );
+            }
+            final narrow = maxWidth < 340;
+            final buttonWidth = narrow || large
+                ? math.min(168.0, innerWidth * 0.52)
+                : 168.0;
+            return ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 80),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (helper case final reason?) ...[
+                      const SizedBox(height: AppTokens.innerGap),
+                      Text(
+                        reason,
+                        style: TextStyle(fontSize: 12, color: p.grey),
+                      ),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 80,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: summary,
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: 168,
-                      height: 48,
-                      child: FilledButton(
-                        onPressed: onReview,
-                        style: FilledButton.styleFrom(
-                          textStyle: VisualTokens.actionText,
+                        const SizedBox(width: 12),
+                        SizedBox(
+                          width: buttonWidth,
+                          height: AppTokens.touch,
+                          child: action,
                         ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(reviewLabel),
-                        ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       ),
     );

@@ -260,103 +260,111 @@ class HomeRedesign extends ConsumerWidget {
         Material(
           color: p.heroFill,
           borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onReports,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          business,
-                          maxLines: large ? null : 1,
-                          overflow: large ? null : TextOverflow.ellipsis,
-                          style: VisualTokens.title15.copyWith(
-                            color: VisualTokens.onHero,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        child: Text(
-                          date,
-                          textAlign: TextAlign.end,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: VisualTokens.onHeroMuted,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(R.cashAvailable.toUpperCase(), style: micro),
-                  AmountText(
-                    wholeRupees(snapshot.cash),
-                    numberStyle: VisualTokens.numHero,
-                    color: VisualTokens.onHero,
-                    textAlign: TextAlign.start,
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: VisualTokens.heroPanel,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: large
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Column(children: stats),
-                          )
-                        : LayoutBuilder(
-                            builder: (context, bounds) => Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minHeight: AppTokens.touch,
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 10,
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        for (final stat in stats)
-                                          Expanded(child: stat),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                PositionedDirectional(
-                                  start:
-                                      bounds.maxWidth /
-                                          VisualTokens.statColumns +
-                                      profitLabelWidth().clamp(
-                                        0.0,
-                                        bounds.maxWidth /
-                                                VisualTokens.statColumns -
-                                            18,
-                                      ) +
-                                      4 +
-                                      (14 - AppTokens.touch) / 2,
-                                  top: 10 + (11 - AppTokens.touch) / 2,
-                                  child: eye,
-                                ),
-                              ],
+          child: Semantics(
+            hint: 'Open reports',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onReports,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            business,
+                            maxLines: large ? null : 1,
+                            overflow: large ? null : TextOverflow.ellipsis,
+                            style: VisualTokens.title15.copyWith(
+                              color: VisualTokens.onHero,
                             ),
                           ),
-                  ),
-                ],
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            date,
+                            textAlign: TextAlign.end,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: VisualTokens.onHeroMuted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.chevron_right,
+                          size: 18,
+                          color: VisualTokens.onHeroMuted,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(R.cashAvailable.toUpperCase(), style: micro),
+                    AmountText(
+                      wholeRupees(snapshot.cash),
+                      numberStyle: VisualTokens.numHero,
+                      color: VisualTokens.onHero,
+                      textAlign: TextAlign.start,
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: VisualTokens.heroPanel,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: large
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Column(children: stats),
+                            )
+                          : LayoutBuilder(
+                              builder: (context, bounds) => Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: AppTokens.touch,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 10,
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          for (final stat in stats)
+                                            Expanded(child: stat),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  PositionedDirectional(
+                                    start:
+                                        bounds.maxWidth /
+                                            VisualTokens.statColumns +
+                                        profitLabelWidth().clamp(
+                                          0.0,
+                                          bounds.maxWidth /
+                                                  VisualTokens.statColumns -
+                                              18,
+                                        ) +
+                                        4 +
+                                        (14 - AppTokens.touch) / 2,
+                                    top: 10 + (11 - AppTokens.touch) / 2,
+                                    child: eye,
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

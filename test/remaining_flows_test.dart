@@ -6,6 +6,7 @@ import 'package:smart_khata_app/app/ledger_view.dart';
 import 'package:smart_khata_app/app/trade_page.dart';
 import 'package:smart_khata_app/app/trade_review_sheet.dart';
 import 'package:smart_khata_app/app/reports_page.dart';
+import 'package:smart_khata_app/app/redesign_widgets.dart';
 import 'package:smart_khata_app/data/shop_database.dart';
 
 void main() {
@@ -139,11 +140,17 @@ void main() {
     expect(find.text('Sale saved'), findsOneWidget);
   }
 
-  testWidgets('saved sale has New sale and Done without unguarded Undo', (tester) async {
-    await mountSale(tester); await postSale(tester);
-    expect(await db.cash(),120000); expect(await db.stock(),20000);
-    expect(find.text('New sale'),findsOneWidget); expect(find.text('Done'),findsOneWidget);
-    expect(find.text('Undo'),findsNothing); await db.verifyLedger();
+  testWidgets('saved sale has New sale and Done without unguarded Undo', (
+    tester,
+  ) async {
+    await mountSale(tester);
+    await postSale(tester);
+    expect(await db.cash(), 120000);
+    expect(await db.stock(), 20000);
+    expect(find.text('New sale'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
+    await db.verifyLedger();
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('zero-price sale requires explicit warning confirmation', (
@@ -191,7 +198,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets(
-    'Reports has one profit figure, hides zero rows and supports yesterday',
+    'Reports shows LoadingSkeleton, quick period chips, start-aligned cards, and yesterday filter',
     (tester) async {
       await db.openShop('opening', 'Shop', 100000, []);
       await db.postCash(
@@ -207,15 +214,55 @@ void main() {
           home: ReportsPage(db: db),
         ),
       );
+      // Initial frame shows LoadingSkeleton instead of a spinner.
+      expect(find.byType(LoadingSkeleton), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpAndSettle();
+
       expect(find.text('Profit'), findsOneWidget);
       expect(find.text('Gross profit'), findsNothing);
       expect(find.text('Other income'), findsNothing);
-      await tester.tap(find.byTooltip('Date range'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Yesterday'));
+
+      // Quick period chips are directly visible and tappable.
+      for (final label in [
+        'Today',
+        'Yesterday',
+        '7 days',
+        '30 days',
+        'Custom',
+      ]) {
+        expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
+      }
+
+      // Hero Profit and Current shop value AmountTexts are start-aligned.
+      final profitCard = find.ancestor(
+        of: find.text('Profit'),
+        matching: find.byType(SectionCard),
+      );
+      final profitHeroAmount = tester
+          .widgetList<AmountText>(
+            find.descendant(of: profitCard, matching: find.byType(AmountText)),
+          )
+          .first;
+      expect(profitHeroAmount.textAlign, TextAlign.start);
+
+      final shopValueCard = find.ancestor(
+        of: find.text('Current shop value'),
+        matching: find.byType(SectionCard),
+      );
+      final shopValueAmount = tester.widget<AmountText>(
+        find.descendant(of: shopValueCard, matching: find.byType(AmountText)),
+      );
+      expect(shopValueAmount.textAlign, TextAlign.start);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Yesterday'));
       await tester.pumpAndSettle();
       expect(find.text('No activity in this date range.'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '30 days'));
+      await tester.pumpAndSettle();
+      expect(find.text('No activity in this date range.'), findsNothing);
+
       await tester.pumpWidget(const SizedBox());
     },
   );

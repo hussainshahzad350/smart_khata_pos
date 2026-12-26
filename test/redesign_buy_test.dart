@@ -71,4 +71,35 @@ void main() {
       await t.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'Buy search marks already-added product In cart without offering new product',
+    (t) async {
+      final db = ShopDatabase.testing(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.addProduct('HDMI Cable', 'HD1', 'Cables', 35000, null);
+      await db.openShop('open', 'Shop', 100000, []);
+      final products = await db.products();
+      await t.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: TradePage(
+            db: db,
+            sale: false,
+            products: products,
+            initialProduct: products.single,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.widgetWithText(TextField, 'Search products'),
+        'HDMI Cable',
+      );
+      await t.pumpAndSettle();
+      expect(find.text('In cart'), findsOneWidget);
+      expect(find.text("Add 'HDMI Cable' as new product"), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 }

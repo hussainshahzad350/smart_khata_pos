@@ -93,4 +93,73 @@ void main() {
       },
     );
   }
+
+  for (final sale in [true, false]) {
+    testWidgets(
+      '${sale ? 'More details' : 'Extras'} shows filled indicator when collapsed',
+      (t) async {
+        final db = ShopDatabase.testing(NativeDatabase.memory());
+        addTearDown(db.close);
+        await db.addProduct('Cable', '', '', 20000, null);
+        final id = (await db.products()).single.read<String>('id');
+        await db.openShop('open', 'Shop', 100000, [OpeningLine(id, 5, 10000)]);
+        final products = await db.products();
+        await t.pumpWidget(
+          MaterialApp(
+            theme: khataLightTheme(),
+            home: TradePage(
+              db: db,
+              sale: sale,
+              products: products,
+              initialProduct: products.single,
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+
+        final title = sale ? 'More details' : 'Extras';
+        expect(find.text(title), findsOneWidget);
+        expect(find.textContaining('filled'), findsNothing);
+
+        // Expand, fill fields, and collapse again.
+        await t.ensureVisible(find.text(title));
+        await t.tap(find.text(title));
+        await t.pumpAndSettle();
+
+        if (!sale) {
+          // Zero freight should not count as filled.
+          await t.enterText(
+            find.widgetWithText(TextField, 'Freight (PKR)'),
+            '0',
+          );
+          await t.pumpAndSettle();
+          expect(find.textContaining('filled'), findsNothing);
+
+          await t.enterText(
+            find.widgetWithText(TextField, 'Freight (PKR)'),
+            '250',
+          );
+          await t.pumpAndSettle();
+          expect(find.text('1 filled'), findsOneWidget);
+        }
+
+        await t.enterText(
+          find.widgetWithText(TextField, 'Invoice reference (optional)'),
+          'INV-42',
+        );
+        await t.pumpAndSettle();
+        final expectedCount = sale ? '1 filled' : '2 filled';
+        expect(find.text(expectedCount), findsOneWidget);
+
+        // Collapse and confirm both title and indicator remain visible.
+        await t.ensureVisible(find.text(title));
+        await t.tap(find.text(title));
+        await t.pumpAndSettle();
+        expect(find.text(title), findsOneWidget);
+        expect(find.text(expectedCount), findsOneWidget);
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
 }

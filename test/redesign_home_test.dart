@@ -166,4 +166,60 @@ void main() {
     expect(t.getSize(infoStrip).height, greaterThanOrEqualTo(AppTokens.touch));
     await t.pumpWidget(const SizedBox());
   });
+
+  testWidgets('home hero card shows subtle Reports tap cue and hint', (
+    t,
+  ) async {
+    var tappedReports = false;
+    final semantics = t.ensureSemantics();
+    try {
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profitVisibilityStoreProvider.overrideWithValue(MemoryVisibility()),
+          ],
+          child: MaterialApp(
+            theme: khataLightTheme(),
+            home: Scaffold(
+              body: HomeRedesign(
+                snapshot: HomeSnapshot(
+                  cash: 10000,
+                  stock: 20000,
+                  sales: 30000,
+                  profit: 40000,
+                  activity: [],
+                ),
+                onReports: () => tappedReports = true,
+                onSell: () {},
+                onBuy: () {},
+                onHistory: () {},
+                onEntry: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      final chevron = find.byIcon(Icons.chevron_right);
+      expect(chevron, findsOneWidget);
+      final icon = t.widget<Icon>(chevron);
+      expect(icon.size, 18);
+      expect(icon.color, VisualTokens.onHeroMuted);
+
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.hint == 'Open reports',
+        ),
+        findsOneWidget,
+      );
+
+      await t.tap(chevron);
+      await t.pumpAndSettle();
+      expect(tappedReports, isTrue);
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      semantics.dispose();
+    }
+  });
 }
