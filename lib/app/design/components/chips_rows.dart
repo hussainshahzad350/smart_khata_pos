@@ -3,7 +3,7 @@ import '../tokens.dart';
 import 'cards.dart';
 import 'money.dart';
 
-enum StatusTone { neutral, positive, caution }
+enum StatusTone { neutral, positive, caution, error }
 
 class StatusChip extends StatelessWidget {
   const StatusChip({
@@ -22,11 +22,13 @@ class StatusChip extends StatelessWidget {
       StatusTone.neutral => p.grey,
       StatusTone.positive => p.green,
       StatusTone.caution => p.amber,
+      StatusTone.error => p.error,
     };
     final background = switch (tone) {
       StatusTone.neutral => p.avatar,
       StatusTone.positive => p.greenTint,
       StatusTone.caution => p.amberTint,
+      StatusTone.error => p.errorTint,
     };
     return Container(
       padding: const EdgeInsets.symmetric(

@@ -325,4 +325,49 @@ void main() {
       );
     }
   }
+  testWidgets(
+    'receipt screen fits 320dp without clipping, has 48dp text share button, and separates error copy from Retry',
+    (t) async {
+      t.view.physicalSize = const Size(320, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final db = ShopDatabase.testing(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.addProduct('Cable', 'C', '', 20000, null);
+      final id = (await db.products()).single.read<String>('id');
+      await db.openShop('open', 'Shop', 100000, [OpeningLine(id, 2, 10000)]);
+      final sale = await db.postTrade(
+        operationId: 'sale',
+        sale: true,
+        lines: [TradeLine(id, 1, 20000)],
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: ReceiptScreen(db: db, transactionId: sale),
+        ),
+      );
+      await t.pumpAndSettle();
+      final preview = t.getRect(find.byType(ReceiptCard));
+      expect(preview.left, greaterThanOrEqualTo(0));
+      expect(preview.right, lessThanOrEqualTo(320));
+      expect(
+        t.getSize(find.widgetWithText(TextButton, 'Share as text')).height,
+        greaterThanOrEqualTo(AppTokens.touch),
+      );
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: ReceiptScreen(db: db, transactionId: 'missing-id'),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Could not load receipt.'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Retry'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 }

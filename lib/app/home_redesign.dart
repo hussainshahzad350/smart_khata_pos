@@ -98,6 +98,7 @@ class HomeRedesign extends ConsumerWidget {
       color: VisualTokens.onHeroMuted,
       height: 1.0,
     );
+    final statMicro = micro.copyWith(color: VisualTokens.onHeroStatLabel);
     final date = readableDate(karachiDay(instant), includeWeekday: true);
     final eye = IconButton(
       tooltip: visible ? R.hideProfit : R.showProfit,
@@ -122,7 +123,7 @@ class HomeRedesign extends ConsumerWidget {
     );
     double profitLabelWidth() {
       final painter = TextPainter(
-        text: TextSpan(text: R.profitToday.toUpperCase(), style: micro),
+        text: TextSpan(text: R.profitToday.toUpperCase(), style: statMicro),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
       )..layout();
@@ -137,7 +138,7 @@ class HomeRedesign extends ConsumerWidget {
       child: eye,
     );
     Widget stat(String label, int amount, {bool profit = false}) {
-      final caption = Text(label.toUpperCase(), style: micro);
+      final caption = Text(label.toUpperCase(), style: statMicro);
       final value = profit && !visible
           ? Text(
               R.hiddenProfit,
@@ -170,7 +171,7 @@ class HomeRedesign extends ConsumerWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerStart,
-              child: Text(label.toUpperCase(), maxLines: 1, style: micro),
+              child: Text(label.toUpperCase(), maxLines: 1, style: statMicro),
             ),
           ),
           const SizedBox(height: 2),
@@ -238,9 +239,12 @@ class HomeRedesign extends ConsumerWidget {
             child: InkWell(
               onTap: onInfo,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
+                constraints: const BoxConstraints(minHeight: AppTokens.touch),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(
@@ -392,7 +396,7 @@ class HomeRedesign extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -401,20 +405,22 @@ class HomeRedesign extends ConsumerWidget {
                 style: VisualTokens.sectionTitle.copyWith(color: p.ink),
               ),
             ),
-            InkWell(
-              onTap: onHistory,
-              child: Text(
-                R.seeAll,
-                style: TextStyle(
+            TextButton(
+              onPressed: onHistory,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(AppTokens.touch, AppTokens.touch),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsetsDirectional.only(start: 12),
+                foregroundColor: p.violet,
+                textStyle: const TextStyle(
                   fontSize: 14,
                   fontWeight: AppTokens.weightMedium,
-                  color: p.violet,
                 ),
               ),
+              child: const Text(R.seeAll),
             ),
           ],
         ),
-        const SizedBox(height: 8),
         if (rows.isEmpty)
           const Text(R.noActivity)
         else

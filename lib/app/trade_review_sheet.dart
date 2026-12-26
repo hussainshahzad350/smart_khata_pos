@@ -85,9 +85,21 @@ class _TradeReviewSheetState extends State<TradeReviewSheet> {
       children: [
         for (final item in widget.items) TradeReviewItem(item: item),
         if (!widget.sale && widget.freight > 0)
-          MoneyRow(label: R.freightLabel, amount: widget.freight),
+          MoneyRow(
+            label: R.freightLabel,
+            amount: widget.freight,
+            numberStyle: VisualTokens.numRow,
+            rowCurrency: true,
+          ),
         const Divider(height: AppTokens.compactGap),
-        MoneyRow(label: widget.sale ? R.collect : R.pay, amount: widget.total),
+        MoneyRow(
+          label: widget.sale ? R.collect : R.pay,
+          amount: widget.total,
+          numberStyle: VisualTokens.numRow.copyWith(
+            fontWeight: AppTokens.weightBold,
+          ),
+          rowCurrency: true,
+        ),
         if (warning) InfoBanner(R.belowCost, warning: true),
         if (error != null) InfoBanner(error!, error: true),
         if (guard != null) InfoBanner(guard!, error: true),

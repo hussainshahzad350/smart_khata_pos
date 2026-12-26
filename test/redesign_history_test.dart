@@ -113,6 +113,10 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(ReceiptCard), findsNothing);
       expect(find.text('Sale S001'), findsOneWidget);
+      expect(
+        t.widget<StatusChip>(find.byType(StatusChip)).tone,
+        StatusTone.positive,
+      );
       expect(find.textContaining('Profit'), findsNothing);
       expect(find.textContaining('cost'), findsNothing);
       await t.tap(find.text('Cancel entry'));
@@ -134,6 +138,10 @@ void main() {
             .where((h) => h.read<String>('type') == 'REVERSAL')
             .length,
         1,
+      );
+      expect(
+        t.widget<StatusChip>(find.byType(StatusChip)).tone,
+        StatusTone.error,
       );
       expect(find.text('View cancellation'), findsOneWidget);
       expect(find.text('Cancel entry'), findsNothing);

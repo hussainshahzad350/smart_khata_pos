@@ -61,6 +61,10 @@ void main() {
           VisualTokens.onHero,
           Color.alphaBlend(VisualTokens.heroPanel, p.heroFill),
         ),
+        (
+          VisualTokens.onHeroStatLabel,
+          Color.alphaBlend(VisualTokens.heroPanel, p.heroFill),
+        ),
         (VisualTokens.onHeroMuted, VisualTokens.splashFill),
       ]) {
         expect(
@@ -105,8 +109,10 @@ void main() {
         addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
         final qty = TextEditingController(text: '2');
         final price = TextEditingController(text: '1,400');
+        final search = TextEditingController();
         addTearDown(qty.dispose);
         addTearDown(price.dispose);
+        addTearDown(search.dispose);
         await t.pumpWidget(
           MaterialApp(
             theme: khataLightTheme(),
@@ -125,6 +131,11 @@ void main() {
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   children: [
+                    AppSearchField(
+                      controller: search,
+                      onChanged: (_) {},
+                      compact: true,
+                    ),
                     LineItemCard(
                       compact: true,
                       name: 'Long product name',
@@ -153,10 +164,28 @@ void main() {
             ),
           ),
         );
+        final searchRect = t.getRect(find.byType(AppSearchField));
+        expect(searchRect.height, greaterThanOrEqualTo(AppTokens.touch));
         final stepper = t.getRect(find.byType(QuantityStepper));
         final input = t.getRect(find.byType(TradePriceField));
         expect(stepper.size, const Size(112, 40));
-        expect(input.height, 40);
+        if (scale == 1) {
+          expect(input.height, 40);
+        } else {
+          expect(input.height, greaterThanOrEqualTo(40));
+        }
+        expect(
+          t.getSize(find.widgetWithIcon(IconButton, Icons.remove)),
+          const Size(AppTokens.touch, AppTokens.touch),
+        );
+        expect(
+          t.getSize(find.widgetWithIcon(IconButton, Icons.add)),
+          const Size(AppTokens.touch, AppTokens.touch),
+        );
+        expect(
+          t.getSize(find.widgetWithIcon(IconButton, Icons.delete_outline)),
+          const Size(AppTokens.touch, AppTokens.touch),
+        );
         final remove = t.getRect(find.byIcon(Icons.delete_outline));
         final line = t.getRect(find.byType(TradeLineLayout));
         expect(remove.right, closeTo(line.right - 16, .1));
@@ -189,4 +218,34 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'compact QuantityStepper uses dark disabledControl in dark mode',
+    (t) async {
+      final qty = TextEditingController(text: '2');
+      addTearDown(qty.dispose);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: khataDarkTheme(),
+          home: Scaffold(
+            body: QuantityStepper(
+              compact: true,
+              controller: qty,
+              onChanged: (_) {},
+              onStep: (_) {},
+              atLimit: true,
+            ),
+          ),
+        ),
+      );
+      final plus = t.widget<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.add),
+      );
+      expect(
+        plus.disabledColor,
+        const KhataPalette(dark: true).disabledControl,
+      );
+      expect(plus.disabledColor, isNot(VisualTokens.disabledControl));
+    },
+  );
 }

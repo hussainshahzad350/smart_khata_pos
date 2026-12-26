@@ -246,7 +246,11 @@ class _ReceiptPreview extends StatelessWidget {
               padding: const EdgeInsets.all(24),
               child: Align(
                 alignment: Alignment.topCenter,
-                child: ReceiptCard(data: receipt),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topCenter,
+                  child: ReceiptCard(data: receipt),
+                ),
               ),
             ),
           ),
@@ -358,8 +362,8 @@ class _ReceiptViewState extends ConsumerState<_ReceiptView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (error != null) InfoBanner(error!, error: true),
-            SizedBox(
-              height: 48,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: AppTokens.touch),
               child: FilledButton(
                 onPressed: sharing || receipt == null || receipt.cancelled
                     ? null
@@ -371,13 +375,16 @@ class _ReceiptViewState extends ConsumerState<_ReceiptView> {
               ),
             ),
             const SizedBox(height: 8),
-            SizedBox(
-              height: 44,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: AppTokens.touch),
               child: TextButton(
                 onPressed: sharing || receipt == null || receipt.cancelled
                     ? null
                     : () => share(asText: true),
-                style: TextButton.styleFrom(textStyle: VisualTokens.title15),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(AppTokens.touch, AppTokens.touch),
+                  textStyle: VisualTokens.title15,
+                ),
                 child: const Text(R.shareAsText),
               ),
             ),
@@ -386,9 +393,15 @@ class _ReceiptViewState extends ConsumerState<_ReceiptView> {
         body: data.when(
           loading: () => const LoadingSkeleton(),
           error: (_, _) => Center(
-            child: TextButton(
-              onPressed: () => ref.invalidate(receiptDataProvider(record)),
-              child: const Text(R.receiptError),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(R.receiptLoadError),
+                TextButton(
+                  onPressed: () => ref.invalidate(receiptDataProvider(record)),
+                  child: const Text(R.retry),
+                ),
+              ],
             ),
           ),
           data: (value) => _ReceiptPreview(

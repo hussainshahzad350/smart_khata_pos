@@ -64,7 +64,7 @@ class AppSearchField extends StatelessWidget {
               color: context.khata.grey,
               fontWeight: AppTokens.weightRegular,
             ),
-            constraints: const BoxConstraints.tightFor(height: 48),
+            constraints: const BoxConstraints(minHeight: AppTokens.touch),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 12,
@@ -132,8 +132,11 @@ class ProductResultTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                SizedBox(
-                  width: 64,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 64,
+                    maxWidth: AppTokens.activityAmountWidth,
+                  ),
                   child: AmountText(
                     price,
                     numberStyle: VisualTokens.numRow,
@@ -202,29 +205,33 @@ class QuantityStepper extends StatelessWidget {
       final p = context.khata;
       Widget step(int delta, String tooltip, IconData icon, bool active) =>
           IconButton(
-            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            constraints: const BoxConstraints.tightFor(
+              width: AppTokens.touch,
+              height: AppTokens.touch,
+            ),
             padding: EdgeInsets.zero,
             iconSize: 18,
             tooltip: tooltip,
             color: p.violet,
-            disabledColor: VisualTokens.disabledControl,
+            disabledColor: p.disabledControl,
             onPressed: active ? () => onStep(delta) : null,
             icon: Icon(icon),
           );
-      return Container(
+      return SizedBox(
         width: 112,
         height: 40,
-        decoration: BoxDecoration(
-          border: Border.all(color: p.border),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            SizedBox(
-              width: 36,
-              child: step(-1, R.decreaseQuantity, Icons.remove, enabled),
-            ),
-            Expanded(
+            Container(
+              width: 112,
+              height: 40,
+              decoration: BoxDecoration(
+                border: Border.all(color: p.border),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 36),
+              alignment: Alignment.center,
               child: Semantics(
                 label: R.quantityShort,
                 child: TextField(
@@ -240,12 +247,21 @@ class QuantityStepper extends StatelessWidget {
                     height: 1,
                   ),
                   decoration: null,
-                  scrollPadding: EdgeInsets.zero,
                 ),
               ),
             ),
-            SizedBox(
-              width: 36,
+            PositionedDirectional(
+              start: (36 - AppTokens.touch) / 2,
+              top: (40 - AppTokens.touch) / 2,
+              width: AppTokens.touch,
+              height: AppTokens.touch,
+              child: step(-1, R.decreaseQuantity, Icons.remove, enabled),
+            ),
+            PositionedDirectional(
+              end: (36 - AppTokens.touch) / 2,
+              top: (40 - AppTokens.touch) / 2,
+              width: AppTokens.touch,
+              height: AppTokens.touch,
               child: step(
                 1,
                 R.increaseQuantity,
@@ -342,7 +358,10 @@ class LineItemCard extends StatelessWidget {
             ? (quantity as QuantityStepper).error
             : null,
         remove: IconButton(
-          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+          constraints: const BoxConstraints.tightFor(
+            width: AppTokens.touch,
+            height: AppTokens.touch,
+          ),
           padding: EdgeInsets.zero,
           iconSize: 20,
           color: context.khata.grey,
@@ -407,7 +426,13 @@ class LineItemCard extends StatelessWidget {
                     SizedBox(width: AppTokens.compactFieldWidth, child: price),
                     if (amount != null) ...[
                       const SizedBox(width: AppTokens.innerGap),
-                      SizedBox(width: AppTokens.lineAmountWidth, child: amount),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: AppTokens.lineAmountWidth,
+                          maxWidth: AppTokens.activityAmountWidth,
+                        ),
+                        child: amount,
+                      ),
                     ],
                   ],
                 ),

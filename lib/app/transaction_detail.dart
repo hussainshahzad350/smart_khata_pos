@@ -93,6 +93,7 @@ class _TransactionDetail extends ConsumerWidget {
                     icon: d.cancelled
                         ? Icons.cancel_outlined
                         : Icons.check_circle_outline,
+                    tone: d.cancelled ? StatusTone.error : StatusTone.positive,
                   ),
                 ),
                 const SizedBox(height: AppTokens.compactGap),

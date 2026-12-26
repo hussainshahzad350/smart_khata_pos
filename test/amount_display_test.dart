@@ -14,50 +14,54 @@ Rect paintedRect(WidgetTester t, Finder finder) {
 
 void main() {
   for (final scale in [1.0, 2.0]) {
-    testWidgets('amount signs precede PKR and large amounts fit at $scale', (
-      t,
-    ) async {
-      t.platformDispatcher.textScaleFactorTestValue = scale;
-      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-      const amounts = [140000, -180000, 99999999999999];
-      await t.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Column(
-              children: [
-                for (final amount in amounts)
-                  SizedBox(width: 56, child: AmountText(amount, signed: true)),
-              ],
+    testWidgets(
+      'currency precedes amount signs and large amounts fit at $scale',
+      (t) async {
+        t.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        const amounts = [140000, -180000, 99999999999999];
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  for (final amount in amounts)
+                    SizedBox(
+                      width: 56,
+                      child: AmountText(amount, signed: true),
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
-      );
-      expect(find.text('+PKR 1,400'), findsOneWidget);
-      expect(find.text('−PKR 1,800'), findsOneWidget);
-      final values = find.byType(AmountText);
-      for (var i = 0; i < values.evaluate().length; i++) {
-        final textFinder = find.descendant(
-          of: values.at(i),
-          matching: find.byType(Text),
         );
-        final text = t.widget<Text>(textFinder);
-        expect(text.softWrap, isFalse);
-        expect(text.maxLines, 1);
-        expect(text.textSpan!.toPlainText(), isNot(contains('\u200b')));
-        final paragraph = t.renderObject<RenderParagraph>(
-          find.descendant(of: values.at(i), matching: find.byType(RichText)),
-        );
-        final painter = TextPainter(
-          text: paragraph.text,
-          textDirection: TextDirection.ltr,
-          textScaler: paragraph.textScaler,
-        )..layout();
-        expect(painter.computeLineMetrics(), hasLength(1));
-        painter.dispose();
-        expect(paintedRect(t, textFinder).width, lessThanOrEqualTo(56.01));
-      }
-      expect(t.takeException(), isNull);
-    });
+        expect(find.text('PKR +1,400'), findsOneWidget);
+        expect(find.text('PKR −1,800'), findsOneWidget);
+        final values = find.byType(AmountText);
+        for (var i = 0; i < values.evaluate().length; i++) {
+          final textFinder = find.descendant(
+            of: values.at(i),
+            matching: find.byType(Text),
+          );
+          final text = t.widget<Text>(textFinder);
+          expect(text.softWrap, isFalse);
+          expect(text.maxLines, 1);
+          expect(text.textSpan!.toPlainText(), isNot(contains('\u200b')));
+          final paragraph = t.renderObject<RenderParagraph>(
+            find.descendant(of: values.at(i), matching: find.byType(RichText)),
+          );
+          final painter = TextPainter(
+            text: paragraph.text,
+            textDirection: TextDirection.ltr,
+            textScaler: paragraph.textScaler,
+          )..layout();
+          expect(painter.computeLineMetrics(), hasLength(1));
+          painter.dispose();
+          expect(paintedRect(t, textFinder).width, lessThanOrEqualTo(56.01));
+        }
+        expect(t.takeException(), isNull);
+      },
+    );
     testWidgets('compact line total and unit price fit at $scale', (t) async {
       t.view.physicalSize = const Size(360, 800);
       t.view.devicePixelRatio = 1;
@@ -96,9 +100,47 @@ void main() {
         expect(t.widget<Text>(text).maxLines, 1);
         expect(paintedRect(t, text).right, lessThanOrEqualTo(360));
       }
+      final unitAmount = t.widget<AmountText>(
+        find.descendant(
+          of: find.byType(UnitPriceText),
+          matching: find.byType(AmountText),
+        ),
+      );
+      expect(unitAmount.color, AppTokens.muted);
       expect(t.takeException(), isNull);
     });
   }
+  testWidgets('AmountText respects explicit size > 28 and unifies sign order', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: khataLightTheme(),
+        home: const Scaffold(
+          body: Column(
+            children: [
+              AmountText(140000, size: 36, signed: true),
+              AmountText(
+                -180000,
+                signed: true,
+                numberStyle: VisualTokens.numRow,
+                rowCurrency: true,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('PKR +1,400'), findsOneWidget);
+    expect(find.text('PKR −1,800'), findsOneWidget);
+    final largeText = t.widget<Text>(
+      find.descendant(
+        of: find.byType(AmountText).first,
+        matching: find.byType(Text),
+      ),
+    );
+    expect(largeText.style!.fontSize, 36);
+  });
   testWidgets('review and saved summaries retain integer amounts for display', (
     t,
   ) async {
@@ -139,7 +181,7 @@ void main() {
         home: const SavedPage(receipt: SavedReceipt('Saved', 'Done', rows)),
       ),
     );
-    expect(find.text('−PKR 1,800'), findsOneWidget);
+    expect(find.text('PKR −1,800'), findsOneWidget);
     expect(find.text('Keep this note'), findsOneWidget);
     expect(t.takeException(), isNull);
   });

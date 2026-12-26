@@ -118,9 +118,52 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    final seeAll = t.getSize(find.widgetWithText(TextButton, 'See all'));
+    expect(seeAll.width, greaterThanOrEqualTo(AppTokens.touch));
+    expect(seeAll.height, greaterThanOrEqualTo(AppTokens.touch));
     final sixth = t.getRect(find.byKey(const ValueKey('5')));
     expect(sixth.bottom, lessThanOrEqualTo(800 - AppTokens.navigation));
     expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('home info strip meets 48dp minimum touch target height', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          profitVisibilityStoreProvider.overrideWithValue(MemoryVisibility()),
+        ],
+        child: MaterialApp(
+          theme: khataLightTheme(),
+          home: Scaffold(
+            body: HomeRedesign(
+              snapshot: HomeSnapshot(
+                cash: 10000,
+                stock: 20000,
+                sales: 30000,
+                profit: 40000,
+                activity: [],
+              ),
+              info: '1 item low on stock',
+              onInfo: () {},
+              onReports: () {},
+              onSell: () {},
+              onBuy: () {},
+              onHistory: () {},
+              onEntry: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final infoStrip = find.ancestor(
+      of: find.text('1 item low on stock'),
+      matching: find.byType(InkWell),
+    );
+    expect(t.getSize(infoStrip).height, greaterThanOrEqualTo(AppTokens.touch));
     await t.pumpWidget(const SizedBox());
   });
 }
