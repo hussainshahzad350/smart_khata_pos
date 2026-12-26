@@ -1,9 +1,5 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_khata_app/app/customer_receipt.dart';
@@ -17,6 +13,8 @@ import 'package:smart_khata_app/app/trade_review_sheet.dart';
 import 'package:smart_khata_app/data/shop_database.dart';
 import 'package:smart_khata_app/data/trade.dart';
 
+import 'test_fonts.dart';
+
 class _FixedProfitVisibility extends ProfitVisibilityStore {
   @override
   Future<bool> read() async => true;
@@ -24,30 +22,7 @@ class _FixedProfitVisibility extends ProfitVisibilityStore {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() async {
-    final config =
-        jsonDecode(await File('.dart_tool/package_config.json').readAsString())
-            as Map<String, dynamic>;
-    final root = Uri.parse('${config['flutterRoot']}/');
-    final roboto = FontLoader('Roboto');
-    for (final weight in ['regular', 'medium', 'bold']) {
-      roboto.addFont(
-        File.fromUri(
-          root.resolve('bin/cache/artifacts/material_fonts/roboto-$weight.ttf'),
-        ).readAsBytes().then(ByteData.sublistView),
-      );
-    }
-    await roboto.load();
-    final icons = FontLoader('MaterialIcons')
-      ..addFont(
-        File.fromUri(
-          root.resolve(
-            'bin/cache/artifacts/material_fonts/materialicons-regular.otf',
-          ),
-        ).readAsBytes().then(ByteData.sublistView),
-      );
-    await icons.load();
-  });
+  setUpAll(loadTestFonts);
 
   for (final dark in [false, true]) {
     final themeName = dark ? 'dark' : 'light';

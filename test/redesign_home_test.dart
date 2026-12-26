@@ -1,12 +1,11 @@
-import 'dart:io';
-import 'dart:convert';
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_khata_app/app/home_redesign.dart';
 import 'package:smart_khata_app/app/design.dart';
 import 'package:smart_khata_app/app/redesign_models.dart';
+
+import 'test_fonts.dart';
 
 class MemoryVisibility extends ProfitVisibilityStore {
   bool visible = true;
@@ -19,21 +18,7 @@ class MemoryVisibility extends ProfitVisibilityStore {
 }
 
 void main() {
-  setUpAll(() async {
-    final config =
-        jsonDecode(await File('.dart_tool/package_config.json').readAsString())
-            as Map<String, dynamic>;
-    final root = Uri.parse('${config['flutterRoot']}/');
-    final loader = FontLoader('Roboto');
-    for (final weight in ['regular', 'medium', 'bold']) {
-      loader.addFont(
-        File.fromUri(
-          root.resolve('bin/cache/artifacts/material_fonts/roboto-$weight.ttf'),
-        ).readAsBytes().then(ByteData.sublistView),
-      );
-    }
-    await loader.load();
-  });
+  setUpAll(() => loadTestFonts(includeIcons: false));
   testWidgets('profit preference persists and hides only profit', (t) async {
     final store = MemoryVisibility();
     Future<void> mount() async {

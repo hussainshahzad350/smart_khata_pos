@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -13,6 +12,8 @@ import 'package:smart_khata_app/app/redesign_models.dart';
 import 'package:smart_khata_app/app/redesign_widgets.dart';
 import 'package:smart_khata_app/data/shop_database.dart';
 import 'package:smart_khata_app/data/trade.dart';
+
+import 'test_fonts.dart';
 
 ReceiptData fixture(int count) => ReceiptData(
   shop: 'Smart shop',
@@ -61,21 +62,7 @@ class FakeShare extends ReceiptShare {
 }
 
 void main() {
-  setUpAll(() async {
-    final config =
-        jsonDecode(await File('.dart_tool/package_config.json').readAsString())
-            as Map<String, dynamic>;
-    final root = Uri.parse('${config['flutterRoot']}/');
-    final loader = FontLoader('Roboto');
-    for (final weight in ['regular', 'medium', 'bold']) {
-      loader.addFont(
-        File.fromUri(
-          root.resolve('bin/cache/artifacts/material_fonts/roboto-$weight.ttf'),
-        ).readAsBytes().then(ByteData.sublistView),
-      );
-    }
-    await loader.load();
-  });
+  setUpAll(() => loadTestFonts(includeIcons: false));
   for (final count in [1, 6]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets(

@@ -1,7 +1,4 @@
-import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drift/native.dart';
@@ -10,32 +7,12 @@ import 'package:smart_khata_app/app/design.dart';
 import 'package:smart_khata_app/app/welcome_page.dart';
 import 'package:smart_khata_app/data/shop_database.dart';
 
+import 'test_fonts.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() async {
-    // Flutter's bundled Roboto makes readable, portable golden baselines.
-    final config =
-        jsonDecode(await File('.dart_tool/package_config.json').readAsString())
-            as Map<String, dynamic>;
-    final root = Uri.parse('${config['flutterRoot']}/');
-    final loader = FontLoader('Roboto');
-    for (final weight in ['regular', 'medium', 'bold']) {
-      final file = File.fromUri(
-        root.resolve('bin/cache/artifacts/material_fonts/roboto-$weight.ttf'),
-      );
-      loader.addFont(file.readAsBytes().then(ByteData.sublistView));
-    }
-    await loader.load();
-    final icons = FontLoader('MaterialIcons');
-    icons.addFont(
-      File.fromUri(
-        root.resolve(
-          'bin/cache/artifacts/material_fonts/materialicons-regular.otf',
-        ),
-      ).readAsBytes().then(ByteData.sublistView),
-    );
-    await icons.load();
-  });
+  // Flutter's bundled Roboto makes readable, portable golden baselines.
+  setUpAll(loadTestFonts);
 
   void viewport(WidgetTester tester, double scale, {double height = 800}) {
     tester.view.physicalSize = Size(360, height);
