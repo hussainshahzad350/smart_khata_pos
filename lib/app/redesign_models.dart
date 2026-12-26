@@ -242,6 +242,7 @@ class TransactionDetail {
     required this.total,
     required List<ReceiptLine> items,
     required this.cancelled,
+    this.freight = 0,
     this.stockOnly = false,
     this.note,
     this.reference,
@@ -251,7 +252,7 @@ class TransactionDetail {
     this.originalId,
   }) : items = List.unmodifiable(items);
   final String id, type, number, day, time;
-  final int total;
+  final int total, freight;
   final List<ReceiptLine> items;
   final bool cancelled, stockOnly;
   final String? note, reference, latestId, latestNumber, reversalId, originalId;
@@ -382,6 +383,7 @@ class RedesignQueries {
 
   Future<TransactionDetail> detail(String id) async {
     final h = await db.transactionHeader(id);
+    final type = h.read<String>('type');
     final history = await db.history();
     final latest = await db.cancellableId();
     final latestHeader = history
@@ -390,19 +392,41 @@ class RedesignQueries {
     final reversal = history
         .where((h) => h.readNullable<String>('reverses_id') == id)
         .firstOrNull;
-    final detailItems = await lines(id);
+    final rawLines = await db.transactionLines(id);
+    final detailItems = [
+      for (final l in rawLines)
+        ReceiptLine(
+          name: l.read<String>('name'),
+          quantity: l.read<int>('quantity'),
+          unitPrice: l.read<int>('unit_price_paisa'),
+          amount: checked(
+            BigInt.from(l.read<int>('quantity')) *
+                BigInt.from(l.read<int>('unit_price_paisa')),
+          ),
+        ),
+    ];
+    final freight = type == 'PURCHASE'
+        ? checked(
+            rawLines.fold(
+              BigInt.zero,
+              (sum, l) =>
+                  sum + BigInt.from(l.read<int>('allocated_freight_paisa')),
+            ),
+          )
+        : 0;
     final stockOnly =
-        h.read<String>('type') != 'SALE' &&
-        h.read<String>('type') != 'PURCHASE' &&
+        type != 'SALE' &&
+        type != 'PURCHASE' &&
         detailItems.isNotEmpty &&
         (await db.cashDetails(id)).isEmpty;
     return TransactionDetail(
       id: id,
-      type: h.read<String>('type'),
+      type: type,
       number: await number(h),
       day: h.read<String>('local_day'),
       time: postingTime(h.read<String>('posted_at_utc')),
       total: h.read<int>('total_paisa'),
+      freight: freight,
       items: detailItems,
       stockOnly: stockOnly,
       cancelled: reversal != null,

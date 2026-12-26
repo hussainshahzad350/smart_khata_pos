@@ -54,6 +54,14 @@ void main() {
       await history.fetch(reset: true);
       await t.pumpAndSettle();
       expect(find.text('11 Nov 2026 – 12 Nov 2026'), findsOneWidget);
+      history.range = DateTimeRange(
+        start: DateTime(2026, 11, 11),
+        end: DateTime(2026, 11, 11),
+      );
+      await history.fetch(reset: true);
+      await t.pumpAndSettle();
+      expect(find.text('11 Nov 2026'), findsOneWidget);
+      expect(find.text('11 Nov 2026 – 11 Nov 2026'), findsNothing);
       await t.pumpWidget(const SizedBox());
       await t.pumpWidget(
         MaterialApp(

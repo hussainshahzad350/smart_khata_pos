@@ -12,9 +12,15 @@ import 'ledger_view.dart';
 import 'entry_card.dart';
 
 class HistoryRedesign extends ConsumerStatefulWidget {
-  const HistoryRedesign({super.key, required this.db, required this.onEntry});
+  const HistoryRedesign({
+    super.key,
+    required this.db,
+    required this.onEntry,
+    this.initialRange,
+  });
   final ShopDatabase db;
   final ValueChanged<String> onEntry;
+  final DateTimeRange? initialRange;
   @override
   ConsumerState<HistoryRedesign> createState() => HistoryRedesignState();
 }
@@ -29,6 +35,7 @@ class HistoryRedesignState extends ConsumerState<HistoryRedesign> {
   @override
   void initState() {
     super.initState();
+    range = widget.initialRange;
     scroll.addListener(paginate);
     ledgerRevision.addListener(changed);
     fetch(reset: true);
@@ -119,16 +126,23 @@ class HistoryRedesignState extends ConsumerState<HistoryRedesign> {
     }
   }
 
+  String _rangeLabel(DateTimeRange r) {
+    final startDay = r.start.toIso8601String().substring(0, 10);
+    final endDay = r.end.toIso8601String().substring(0, 10);
+    final startText = readableDate(startDay);
+    if (startDay == endDay) return startText;
+    return '$startText – ${readableDate(endDay)}';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cells = <Object>[];
-    String? day;
+    final groups = <({String day, List<ActivityItem> items})>[];
     for (final item in items) {
-      if (item.day != day) {
-        day = item.day;
-        cells.add(day);
+      if (groups.isEmpty || groups.last.day != item.day) {
+        groups.add((day: item.day, items: [item]));
+      } else {
+        groups.last.items.add(item);
       }
-      cells.add(item);
     }
     final filtered = filter != null || range != null;
     return Column(
@@ -138,6 +152,7 @@ class HistoryRedesignState extends ConsumerState<HistoryRedesign> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: AppTokens.gap,
+            vertical: AppTokens.innerGap,
           ),
           child: Row(
             children: [
@@ -171,11 +186,7 @@ class HistoryRedesignState extends ConsumerState<HistoryRedesign> {
             ),
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    '${readableDate(range!.start.toIso8601String())} – ${readableDate(range!.end.toIso8601String())}',
-                  ),
-                ),
+                Expanded(child: Text(_rangeLabel(range!))),
                 TextButton(onPressed: clear, child: const Text(R.clearFilters)),
               ],
             ),
@@ -211,27 +222,40 @@ class HistoryRedesignState extends ConsumerState<HistoryRedesign> {
                   controller: scroll,
                   slivers: [
                     SliverPadding(
-                      padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        AppTokens.gap,
+                        AppTokens.innerGap,
+                        AppTokens.gap,
+                        AppTokens.gap,
+                      ),
                       sliver: SliverList.builder(
-                        itemCount: cells.length,
+                        itemCount: groups.length,
                         itemBuilder: (context, index) {
-                          final cell = cells[index];
-                          if (cell is String) {
-                            return DateBand(postingDayLabel(cell));
-                          }
-                          final item = cell as ActivityItem;
-                          return ActivityTile(
-                            key: ValueKey(item.id),
-                            title: item.displayTitle,
-                            subtitle: item.displaySubtitle,
-                            type: item.type,
-                            last:
-                                index == cells.length - 1 ||
-                                cells[index + 1] is String,
-                            amount: item.amount,
-                            icon: entryIcon(item.type),
-                            cancelled: item.cancelled,
-                            onTap: () => widget.onEntry(item.id),
+                          final group = groups[index];
+                          return Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              bottom: index == groups.length - 1
+                                  ? 0
+                                  : AppTokens.compactGap,
+                            ),
+                            child: ActivityCard(
+                              children: [
+                                DateBand(postingDayLabel(group.day)),
+                                for (var i = 0; i < group.items.length; i++)
+                                  ActivityTile(
+                                    key: ValueKey(group.items[i].id),
+                                    title: group.items[i].displayTitle,
+                                    subtitle: group.items[i].displaySubtitle,
+                                    type: group.items[i].type,
+                                    last: i == group.items.length - 1,
+                                    amount: group.items[i].amount,
+                                    icon: entryIcon(group.items[i].type),
+                                    cancelled: group.items[i].cancelled,
+                                    onTap: () =>
+                                        widget.onEntry(group.items[i].id),
+                                  ),
+                              ],
+                            ),
                           );
                         },
                       ),

@@ -462,20 +462,6 @@ class _ReportHistoryPageState extends State<_ReportHistoryPage> {
   final _historyKey = GlobalKey<HistoryRedesignState>();
 
   @override
-  void initState() {
-    super.initState();
-    final initialRange = widget.initialRange;
-    if (initialRange != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final history = _historyKey.currentState;
-        if (!mounted || history == null) return;
-        history.range = initialRange;
-        history.fetch(reset: true);
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) => ProviderScope(
     child: KhataScaffold(
       title: R.history,
@@ -492,6 +478,7 @@ class _ReportHistoryPageState extends State<_ReportHistoryPage> {
       body: HistoryRedesign(
         key: _historyKey,
         db: widget.db,
+        initialRange: widget.initialRange,
         onEntry: (id) => Navigator.push<void>(
           context,
           MaterialPageRoute(

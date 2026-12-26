@@ -7,6 +7,7 @@ import 'package:smart_khata_app/app/history_redesign.dart';
 import 'package:smart_khata_app/app/transaction_detail.dart';
 import 'package:smart_khata_app/app/customer_receipt.dart';
 import 'package:smart_khata_app/app/redesign_models.dart';
+import 'package:smart_khata_app/app/redesign_providers.dart';
 import 'package:smart_khata_app/data/shop_database.dart';
 import 'package:smart_khata_app/data/trade.dart';
 
@@ -121,8 +122,8 @@ void main() {
       expect(find.textContaining('cost'), findsNothing);
       await t.tap(find.text('Cancel entry'));
       await t.pumpAndSettle();
-      final button = find.widgetWithText(TextButton, 'Cancel entry').last;
-      expect(t.widget<TextButton>(button).onPressed, isNull);
+      final button = find.widgetWithText(FilledButton, 'Cancel entry');
+      expect(t.widget<FilledButton>(button).onPressed, isNull);
       await t.enterText(
         find.widgetWithText(TextField, 'Cancellation reason'),
         'Wrong entry',
@@ -278,4 +279,183 @@ void main() {
     expect(find.textContaining('cost'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
+  testWidgets(
+    'HistoryRedesign initialRange fetches filtered once, collapses single-day range, and wraps day groups in ActivityCard',
+    (t) async {
+      final db = ShopDatabase.testing(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.openShop('open', 'Shop', 100000, []);
+      final exp1 = await db.postCash(
+        operationId: 'e1',
+        kind: CashKind.expense,
+        amount: 500,
+        category: 'Tea',
+        reason: 'Morning',
+      );
+      final exp2 = await db.postCash(
+        operationId: 'e2',
+        kind: CashKind.expense,
+        amount: 700,
+        category: 'Transport',
+        reason: 'Delivery',
+      );
+      await db.customStatement(
+        "UPDATE transactions SET local_day='2026-12-17' WHERE type='OPENING'",
+      );
+      await db.customStatement(
+        "UPDATE transactions SET local_day='2026-12-18' WHERE id=?",
+        [exp1],
+      );
+      await db.customStatement(
+        "UPDATE transactions SET local_day='2026-12-19' WHERE id=?",
+        [exp2],
+      );
+      final queries = _CountingQueries(db);
+      final singleDay = DateTimeRange(
+        start: DateTime(2026, 12, 19),
+        end: DateTime(2026, 12, 19),
+      );
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [redesignQueriesProvider(db).overrideWithValue(queries)],
+          child: MaterialApp(
+            theme: khataLightTheme(),
+            home: Scaffold(
+              body: HistoryRedesign(
+                db: db,
+                initialRange: singleDay,
+                onEntry: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(queries.calls, 1);
+      expect(queries.lastFrom, '2026-12-19');
+      expect(queries.lastTo, '2026-12-19');
+      expect(find.text('19 Dec 2026'), findsOneWidget);
+      expect(find.text('19 Dec 2026 – 19 Dec 2026'), findsNothing);
+      expect(find.byType(ActivityCard), findsOneWidget);
+      expect(find.text('Expense, Transport'), findsOneWidget);
+      expect(find.text('Expense, Tea'), findsNothing);
+
+      final chipScroll = t.widget<SingleChildScrollView>(
+        find.byType(SingleChildScrollView).first,
+      );
+      expect(
+        chipScroll.padding,
+        const EdgeInsetsDirectional.symmetric(
+          horizontal: AppTokens.gap,
+          vertical: AppTokens.innerGap,
+        ),
+      );
+
+      await t.tap(find.text('Clear filters'));
+      await t.pumpAndSettle();
+      expect(find.byType(ActivityCard), findsNWidgets(3));
+      expect(find.byType(DateBand), findsNWidgets(3));
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'Purchase TransactionDetail shows SectionCard and Freight row, and CancelEntrySheet uses accessible destructive FilledButton',
+    (t) async {
+      final db = ShopDatabase.testing(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.addProduct('Cable', 'C', '', 20000, null);
+      final p = (await db.products()).single.read<String>('id');
+      await db.openShop('open', 'Shop', 200000, []);
+      final purchase = await db.postTrade(
+        operationId: 'buy-freight',
+        sale: false,
+        lines: [TradeLine(p, 2, 10000)],
+        freight: 1500,
+        reference: 'INV-42',
+        note: 'Supplier delivery',
+      );
+      for (final dark in [false, true]) {
+        await t.pumpWidget(
+          MaterialApp(
+            theme: dark ? khataDarkTheme() : khataLightTheme(),
+            home: TransactionDetailScreen(db: db, id: purchase),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.byType(SectionCard), findsNWidgets(3));
+        final freightRow = t.widget<MoneyRow>(
+          find
+              .ancestor(
+                of: find.text('Freight'),
+                matching: find.byType(MoneyRow),
+              )
+              .first,
+        );
+        expect(freightRow.amount, 1500);
+        final totalRow = t.widget<MoneyRow>(
+          find
+              .ancestor(of: find.text('Total'), matching: find.byType(MoneyRow))
+              .first,
+        );
+        expect(totalRow.amount, 21500);
+        expect(find.text('Invoice reference: INV-42'), findsOneWidget);
+        expect(find.text('Note: Supplier delivery'), findsOneWidget);
+
+        await t.tap(find.text('Cancel entry'));
+        await t.pumpAndSettle();
+        final confirm = t.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Cancel entry'),
+        );
+        final bg = confirm.style!.backgroundColor!.resolve({})!;
+        final fg = confirm.style!.foregroundColor!.resolve({})!;
+        final palette = KhataPalette(dark: dark);
+        expect(bg, palette.error);
+        expect(fg, dark ? AppTokens.ink : VisualTokens.onHero);
+        expect(_contrastRatio(fg, bg), greaterThanOrEqualTo(4.5));
+        expect(
+          t.getSize(find.widgetWithText(FilledButton, 'Cancel entry')).height,
+          greaterThanOrEqualTo(AppTokens.touch),
+        );
+        await t.tap(find.text('Keep'));
+        await t.pumpAndSettle();
+        await t.pumpWidget(const SizedBox());
+      }
+    },
+  );
+}
+
+class _CountingQueries extends RedesignQueries {
+  _CountingQueries(super.db);
+  int calls = 0;
+  String? lastFrom, lastTo;
+
+  @override
+  Future<List<ActivityItem>> activity({
+    String? filter,
+    String? from,
+    String? to,
+    int limit = 50,
+    int offset = 0,
+    int? beforeSequence,
+  }) {
+    calls++;
+    lastFrom = from;
+    lastTo = to;
+    return super.activity(
+      filter: filter,
+      from: from,
+      to: to,
+      limit: limit,
+      offset: offset,
+      beforeSequence: beforeSequence,
+    );
+  }
+}
+
+double _contrastRatio(Color a, Color b) {
+  final l1 = a.computeLuminance();
+  final l2 = b.computeLuminance();
+  final light = l1 > l2 ? l1 : l2;
+  final dark = l1 > l2 ? l2 : l1;
+  return (light + 0.05) / (dark + 0.05);
 }

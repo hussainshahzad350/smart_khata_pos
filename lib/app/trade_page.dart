@@ -574,9 +574,14 @@ class TradeSavedPage extends StatelessWidget {
                       ),
                     ),
                     data: (receipt) => SingleChildScrollView(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: ReceiptCard(data: receipt),
+                      padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.topCenter,
+                          child: ReceiptCard(data: receipt),
+                        ),
                       ),
                     ),
                   )
@@ -605,16 +610,38 @@ class TradeSavedPage extends StatelessWidget {
                       ),
                     ),
                     data: (detail) => ListView(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        16,
-                        12,
-                        16,
-                        16,
-                      ),
+                      padding: const EdgeInsetsDirectional.all(AppTokens.gap),
                       children: [
-                        for (final item in detail.items)
-                          Text(R.namedQuantity(item.name, item.quantity)),
-                        const Text(R.paidInCash),
+                        SectionCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final item in detail.items)
+                                TradeReviewItem(item: item),
+                              if (detail.freight > 0)
+                                MoneyRow(
+                                  label: R.freightLabel,
+                                  amount: detail.freight,
+                                  numberStyle: VisualTokens.numRow,
+                                  rowCurrency: true,
+                                ),
+                              const Divider(height: AppTokens.compactGap),
+                              MoneyRow(
+                                label: R.total,
+                                amount: detail.total,
+                                numberStyle: VisualTokens.numRow.copyWith(
+                                  fontWeight: AppTokens.weightBold,
+                                ),
+                                rowCurrency: true,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                R.paidInCash,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -622,7 +649,7 @@ class TradeSavedPage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (sale)
+            if (sale) ...[
               FilledButton(
                 onPressed: () => Navigator.push<void>(
                   context,
@@ -632,6 +659,8 @@ class TradeSavedPage extends StatelessWidget {
                 ),
                 child: const Text(R.shareReceipt),
               ),
+              const SizedBox(height: AppTokens.innerGap),
+            ],
             OutlinedButton(
               onPressed: () async {
                 final products = await ref
@@ -649,6 +678,7 @@ class TradeSavedPage extends StatelessWidget {
               },
               child: Text(sale ? R.newSale : R.newPurchase),
             ),
+            const SizedBox(height: AppTokens.innerGap),
             TextButton(
               onPressed: () {
                 ref.read(homeNavigationProvider.notifier).request();

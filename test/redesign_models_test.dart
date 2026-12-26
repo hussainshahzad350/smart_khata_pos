@@ -168,4 +168,39 @@ void main() {
       expect(inc.displaySubtitle, inc.postedTime);
     },
   );
+  test(
+    'TransactionDetail populates allocated purchase freight and keeps sale freight zero',
+    () async {
+      final db = ShopDatabase.testing(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.addProduct('Cable', 'C', '', 20000, null);
+      await db.addProduct('Mouse', 'M', '', 70000, null);
+      final products = await db.products();
+      final p1 = products[0].read<String>('id');
+      final p2 = products[1].read<String>('id');
+      await db.openShop('open', 'Shop', 500000, []);
+      final purchase = await db.postTrade(
+        operationId: 'buy-1',
+        sale: false,
+        lines: [TradeLine(p1, 2, 10000), TradeLine(p2, 1, 40000)],
+        freight: 3333,
+      );
+      final zeroFreight = await db.postTrade(
+        operationId: 'buy-2',
+        sale: false,
+        lines: [TradeLine(p1, 1, 10000)],
+      );
+      final sale = await db.postTrade(
+        operationId: 'sale-1',
+        sale: true,
+        lines: [TradeLine(p1, 1, 20000)],
+      );
+      final q = RedesignQueries(db);
+      final dPurchase = await q.detail(purchase);
+      expect(dPurchase.freight, 3333);
+      expect(dPurchase.total, 63333);
+      expect((await q.detail(zeroFreight)).freight, 0);
+      expect((await q.detail(sale)).freight, 0);
+    },
+  );
 }
