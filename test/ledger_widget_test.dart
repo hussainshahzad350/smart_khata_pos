@@ -103,7 +103,7 @@ void main() {
       'Wrong amount',
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel entry').last);
+    await tester.tap(find.widgetWithText(FilledButton, 'Cancel entry'));
     await tester.pumpAndSettle();
     expect(await db.cash(), 5000000);
     expect((await db.report()).profit, 0);
