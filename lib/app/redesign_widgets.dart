@@ -51,35 +51,63 @@ class AppSearchField extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final bool enabled, compact;
   @override
-  Widget build(BuildContext context) => TextField(
-    controller: controller,
-    enabled: enabled,
-    onChanged: onChanged,
-    decoration: compact
-        ? InputDecoration(
-            hintText: R.searchProducts,
-            filled: true,
-            fillColor: context.khata.surface,
-            hintStyle: VisualTokens.title15.copyWith(
-              color: context.khata.grey,
-              fontWeight: AppTokens.weightRegular,
-            ),
-            constraints: const BoxConstraints.tightFor(height: 48),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 12,
-            ),
-            prefixIcon: const Icon(Icons.search, size: 20),
-            prefixIconConstraints: const BoxConstraints(
-              minWidth: VisualTokens.searchLeading,
-            ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          )
-        : const InputDecoration(
-            labelText: R.searchProducts,
-            prefixIcon: Icon(Icons.search),
-          ),
-  );
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) {
+          final clear = value.text.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.close, size: 20),
+                  tooltip: 'Clear search',
+                  constraints: const BoxConstraints.tightFor(
+                    width: AppTokens.touch,
+                    height: AppTokens.touch,
+                  ),
+                  onPressed: enabled
+                      ? () {
+                          controller.clear();
+                          onChanged('');
+                        }
+                      : null,
+                )
+              : null;
+          return TextField(
+            controller: controller,
+            enabled: enabled,
+            onChanged: onChanged,
+            decoration: compact
+                ? InputDecoration(
+                    hintText: R.searchProducts,
+                    filled: true,
+                    fillColor: context.khata.surface,
+                    hintStyle: VisualTokens.title15.copyWith(
+                      color: context.khata.grey,
+                      fontWeight: AppTokens.weightRegular,
+                    ),
+                    constraints: const BoxConstraints(
+                      minHeight: AppTokens.touch,
+                    ),
+                    contentPadding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: VisualTokens.searchLeading,
+                    ),
+                    suffixIcon: clear,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  )
+                : InputDecoration(
+                    labelText: R.searchProducts,
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: clear,
+                  ),
+          );
+        },
+      );
 }
 
 class ProductResultTile extends StatelessWidget {
@@ -92,21 +120,26 @@ class ProductResultTile extends StatelessWidget {
     this.disabled = false,
     this.low = false,
     this.compact = false,
+    this.added = false,
   });
   final String name;
   final int price, stock;
-  final bool disabled, low, compact;
+  final bool disabled, low, compact, added;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
+    final blocked = disabled || added;
     if (compact) {
       final p = context.khata;
       return InkWell(
-        onTap: disabled ? null : onTap,
+        onTap: blocked ? null : onTap,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsetsDirectional.symmetric(
+              horizontal: 16,
+              vertical: added ? 8 : 0,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -122,18 +155,44 @@ class ProductResultTile extends StatelessWidget {
                           color: disabled ? p.grey : p.ink,
                         ),
                       ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: StockTag(
-                          disabled ? R.outOfStock : R.inStock(stock),
+                      if (added)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(top: 4),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: StockTag(
+                                  disabled ? R.outOfStock : R.inStock(stock),
+                                ),
+                              ),
+                              const StatusChip(
+                                label: 'In cart',
+                                icon: Icons.check_circle_outline,
+                                tone: StatusTone.positive,
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: StockTag(
+                            disabled ? R.outOfStock : R.inStock(stock),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 12),
-                SizedBox(
-                  width: 64,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 64,
+                    maxWidth: AppTokens.activityAmountWidth,
+                  ),
                   child: AmountText(
                     price,
                     numberStyle: VisualTokens.numRow,
@@ -153,19 +212,29 @@ class ProductResultTile extends StatelessWidget {
     final stockText = Text(
       '${disabled ? R.outOfStock : R.inStock(stock)}${low ? R.stockSuffix : ''}',
     );
+    final statusBadge = added
+        ? const Padding(
+            padding: EdgeInsetsDirectional.only(top: 4),
+            child: StatusChip(
+              label: 'In cart',
+              icon: Icons.check_circle_outline,
+              tone: StatusTone.positive,
+            ),
+          )
+        : null;
     final amount = AmountText(
       price,
       size: AppTokens.body,
       textAlign: large ? TextAlign.start : TextAlign.end,
     );
     return ListTile(
-      enabled: !disabled,
-      onTap: disabled ? null : onTap,
+      enabled: !blocked,
+      onTap: blocked ? null : onTap,
       title: Text(name),
-      subtitle: large
+      subtitle: large || statusBadge != null
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [stockText, amount],
+              children: [stockText, ?statusBadge, if (large) amount],
             )
           : stockText,
       trailing: large
@@ -202,29 +271,33 @@ class QuantityStepper extends StatelessWidget {
       final p = context.khata;
       Widget step(int delta, String tooltip, IconData icon, bool active) =>
           IconButton(
-            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            constraints: const BoxConstraints.tightFor(
+              width: AppTokens.touch,
+              height: AppTokens.touch,
+            ),
             padding: EdgeInsets.zero,
             iconSize: 18,
             tooltip: tooltip,
             color: p.violet,
-            disabledColor: VisualTokens.disabledControl,
+            disabledColor: p.disabledControl,
             onPressed: active ? () => onStep(delta) : null,
             icon: Icon(icon),
           );
-      return Container(
+      return SizedBox(
         width: 112,
         height: 40,
-        decoration: BoxDecoration(
-          border: Border.all(color: p.border),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            SizedBox(
-              width: 36,
-              child: step(-1, R.decreaseQuantity, Icons.remove, enabled),
-            ),
-            Expanded(
+            Container(
+              width: 112,
+              height: 40,
+              decoration: BoxDecoration(
+                border: Border.all(color: p.border),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsetsDirectional.symmetric(horizontal: 36),
+              alignment: Alignment.center,
               child: Semantics(
                 label: R.quantityShort,
                 child: TextField(
@@ -240,12 +313,21 @@ class QuantityStepper extends StatelessWidget {
                     height: 1,
                   ),
                   decoration: null,
-                  scrollPadding: EdgeInsets.zero,
                 ),
               ),
             ),
-            SizedBox(
-              width: 36,
+            PositionedDirectional(
+              start: (36 - AppTokens.touch) / 2,
+              top: (40 - AppTokens.touch) / 2,
+              width: AppTokens.touch,
+              height: AppTokens.touch,
+              child: step(-1, R.decreaseQuantity, Icons.remove, enabled),
+            ),
+            PositionedDirectional(
+              end: (36 - AppTokens.touch) / 2,
+              top: (40 - AppTokens.touch) / 2,
+              width: AppTokens.touch,
+              height: AppTokens.touch,
               child: step(
                 1,
                 R.increaseQuantity,
@@ -342,7 +424,10 @@ class LineItemCard extends StatelessWidget {
             ? (quantity as QuantityStepper).error
             : null,
         remove: IconButton(
-          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+          constraints: const BoxConstraints.tightFor(
+            width: AppTokens.touch,
+            height: AppTokens.touch,
+          ),
           padding: EdgeInsets.zero,
           iconSize: 20,
           color: context.khata.grey,
@@ -407,7 +492,13 @@ class LineItemCard extends StatelessWidget {
                     SizedBox(width: AppTokens.compactFieldWidth, child: price),
                     if (amount != null) ...[
                       const SizedBox(width: AppTokens.innerGap),
-                      SizedBox(width: AppTokens.lineAmountWidth, child: amount),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: AppTokens.lineAmountWidth,
+                          maxWidth: AppTokens.activityAmountWidth,
+                        ),
+                        child: amount,
+                      ),
                     ],
                   ],
                 ),
@@ -469,33 +560,6 @@ class ConfirmSheet extends StatelessWidget {
             ...actions,
           ],
         ),
-      ),
-    ),
-  );
-}
-
-class DateGroupHeader extends StatelessWidget {
-  const DateGroupHeader(this.label, {super.key});
-  final String label;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsetsDirectional.zero,
-    child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-  );
-}
-
-class InfoStrip extends StatelessWidget {
-  const InfoStrip(this.message, {super.key, required this.onTap});
-  final String message;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: AppTokens.touch),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.all(AppTokens.innerGap),
-        child: Text(message, style: Theme.of(context).textTheme.bodySmall),
       ),
     ),
   );

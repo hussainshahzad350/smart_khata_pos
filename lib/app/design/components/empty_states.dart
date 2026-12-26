@@ -14,7 +14,10 @@ class EmptyMessage extends StatelessWidget {
   final Widget? action;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+    padding: const EdgeInsetsDirectional.symmetric(
+      vertical: 32,
+      horizontal: 16,
+    ),
     child: Column(
       children: [
         CircleAvatar(

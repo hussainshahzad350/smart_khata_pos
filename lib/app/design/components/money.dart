@@ -35,14 +35,11 @@ class AmountText extends StatelessWidget {
         ? '+'
         : '';
     final number = money(value).replaceFirst('PKR ', '').replaceFirst('-', '');
-    final displaySize = size > AppTokens.heroAmount
-        ? AppTokens.heroAmount
-        : size;
     final style =
         (numberStyle ??
                 TextStyle(
-                  fontSize: displaySize,
-                  fontWeight: displaySize >= AppTokens.heroAmount
+                  fontSize: size,
+                  fontWeight: size >= AppTokens.heroAmount
                       ? AppTokens.weightBold
                       : AppTokens.weightMedium,
                 ))
@@ -61,7 +58,6 @@ class AmountText extends StatelessWidget {
       child: Text.rich(
         TextSpan(
           children: [
-            if (numberStyle == null) TextSpan(text: sign),
             TextSpan(
               text: numberStyle == null || rowCurrency
                   ? '$currency '
@@ -78,7 +74,7 @@ class AmountText extends StatelessWidget {
               const WidgetSpan(
                 child: SizedBox(width: VisualTokens.currencyGap),
               ),
-            if (numberStyle != null) TextSpan(text: sign),
+            if (sign.isNotEmpty) TextSpan(text: sign),
             TextSpan(text: number),
           ],
         ),
@@ -120,6 +116,7 @@ class UnitPriceText extends StatelessWidget {
         child: AmountText(
           price,
           size: AppTokens.caption,
+          color: context.khata.grey,
           textAlign: TextAlign.start,
         ),
       ),
@@ -136,12 +133,16 @@ class MoneyRow extends StatelessWidget {
     this.size = AppTokens.listAmount,
     this.signed = false,
     this.color,
+    this.numberStyle,
+    this.rowCurrency = false,
   });
   final String label;
   final int amount;
   final double size;
   final bool signed;
   final Color? color;
+  final TextStyle? numberStyle;
+  final bool rowCurrency;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
@@ -150,10 +151,12 @@ class MoneyRow extends StatelessWidget {
         size: size,
         signed: signed,
         color: color,
+        numberStyle: numberStyle,
+        rowCurrency: rowCurrency,
         textAlign: TextAlign.end,
       );
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
         child:
             MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
                 bounds.maxWidth < 280

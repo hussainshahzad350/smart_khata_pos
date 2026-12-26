@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'package:drift/drift.dart' show QueryRow;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_khata_app/app/app.dart';
+import 'package:smart_khata_app/app/design.dart';
+import 'package:smart_khata_app/app/redesign_widgets.dart';
 import 'package:smart_khata_app/app/trade_page.dart';
 import 'package:smart_khata_app/data/shop_database.dart';
 import 'package:smart_khata_app/data/trade.dart';
@@ -266,9 +270,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tap(tester, 'USB Mouse');
-      expect(find.text('Purchase this product'), findsNothing);
+      expect(find.text('Buy this product'), findsNothing);
       await tap(tester, 'Unarchive product');
-      expect(find.text('Purchase this product'), findsOneWidget);
+      expect(find.text('Buy this product'), findsOneWidget);
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await tester.pumpAndSettle();
       expect(find.text('USB Mouse'), findsNothing);
@@ -280,5 +284,201 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
-}
 
+  testWidgets(
+    'Stock tab persists search across tabs, supports Clear search, and pluralizes 1 product',
+    (tester) async {
+      await mount(tester);
+      expect(find.text('1 product'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search name or code'),
+        'Mouse',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Clear search'), findsOneWidget);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Stock'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Search name or code'),
+            )
+            .controller!
+            .text,
+        'Mouse',
+      );
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Search name or code'),
+            )
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(find.byTooltip('Clear search'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'ProductDetailPage header is non-clickable, pluralizes 1 piece, and refreshes after existing stock',
+    (tester) async {
+      await db.updateProduct(
+        id: id,
+        name: 'USB Mouse',
+        code: 'M',
+        category: 'Accessories',
+        price: 70000,
+        threshold: 1,
+      );
+      await db.postStockLoss(
+        operationId: 'loss-4',
+        productId: id,
+        quantity: 4,
+        reason: 'Test',
+      );
+      await mount(tester);
+      await tap(tester, 'USB Mouse');
+      expect(
+        tester.widget<ProductCard>(find.byType(ProductCard)).onTap,
+        isNull,
+      );
+      expect(find.text('Quantity · 1 piece'), findsOneWidget);
+      expect(find.text('Alert at 1 piece'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Edit product'));
+      await tester.pumpAndSettle();
+      final thresholdField = tester.widget<TextField>(
+        find.widgetWithText(TextField, 'Low-stock alert (pieces)'),
+      );
+      expect(thresholdField.keyboardType, TextInputType.number);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Low-stock alert (pieces)'),
+        '1.5',
+      );
+      await tester.pumpAndSettle();
+      expect(thresholdField.controller!.text, '15');
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+
+      await tap(tester, 'Add existing stock');
+      await db.postExistingStock(
+        operationId: 'ext-2',
+        productId: id,
+        quantity: 2,
+        unitCost: 40000,
+      );
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Quantity · 3 pieces'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Stock tab sorts in-stock items before zero-stock items and uses Stock at cost and Selling price labels',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await db.addProduct('Alpha Adapter', 'AA', 'Accessories', 50000, 2);
+      await db.addProduct('Beta Cable', 'BC', 'Accessories', 25000, null);
+      await db.addProduct('Zeta Hub', 'ZH', 'Accessories', 150000, 3);
+      final zetaId = (await db.products())
+          .firstWhere((p) => p.read<String>('name') == 'Zeta Hub')
+          .read<String>('id');
+      await db.postExistingStock(
+        operationId: 'stock-zeta',
+        productId: zetaId,
+        quantity: 2,
+        unitCost: 100000,
+      );
+
+      await mount(tester);
+      expect(find.text('Stock at cost'), findsOneWidget);
+      expect(find.text('Stock value'), findsNothing);
+      expect(find.text('Selling price'), findsWidgets);
+      expect(find.text('Unit price'), findsNothing);
+
+      final cards = tester
+          .widgetList<ProductCard>(find.byType(ProductCard))
+          .map((c) => c.product.read<String>('name'))
+          .toList();
+      expect(cards, ['USB Mouse', 'Zeta Hub', 'Alpha Adapter', 'Beta Cable']);
+
+      await tap(tester, 'Low stock');
+      final lowCards = tester
+          .widgetList<ProductCard>(find.byType(ProductCard))
+          .map((c) => c.product.read<String>('name'))
+          .toList();
+      expect(lowCards, ['Zeta Hub', 'Alpha Adapter']);
+
+      await tap(tester, 'All items');
+      await tap(tester, 'USB Mouse');
+      expect(find.text('Average cost'), findsOneWidget);
+      expect(find.text('PKR 400'), findsOneWidget);
+      expect(find.text('Stock at cost'), findsOneWidget);
+      expect(find.text('PKR 2,000'), findsOneWidget);
+      expect(find.textContaining('Stock value'), findsNothing);
+      expect(find.text('Buy this product'), findsOneWidget);
+      expect(find.text('Purchase this product'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'ProductPage uses MoneyInputFormatter on price and InfoBanner for errors',
+    (tester) async {
+      await mount(tester);
+      await tap(tester, 'Add product');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Selling price (PKR)'),
+        '12500.50',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Selling price (PKR)'),
+            )
+            .controller!
+            .text,
+        '12,500.50',
+      );
+      await tap(tester, 'Save product');
+      expect(find.byType(InfoBanner), findsOneWidget);
+      expect(find.text('Enter a product name.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('LedgerDetailPage renders LoadingSkeleton while loading', (
+    tester,
+  ) async {
+    final completer = Completer<List<QueryRow>>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: khataLightTheme(),
+        home: LedgerDetailPage(
+          title: 'Stock movements',
+          product: true,
+          load: () => completer.future,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(LoadingSkeleton), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    completer.complete(const []);
+    await tester.pumpAndSettle();
+    expect(find.byType(LoadingSkeleton), findsNothing);
+    expect(find.text('No stock movements yet.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

@@ -26,7 +26,7 @@ ThemeData khataTheme(Brightness brightness) {
           brightness: brightness,
         ).copyWith(
           primary: p.violet,
-          onPrimary: p.dark ? AppTokens.primaryDeep : Colors.white,
+          onPrimary: p.dark ? AppTokens.primaryDeep : VisualTokens.onHero,
           surface: p.surface,
           onSurface: p.ink,
           error: p.error,
@@ -111,10 +111,10 @@ ThemeData khataTheme(Brightness brightness) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: p.dark ? p.canvas : p.canvas,
+      fillColor: p.canvas,
       isDense: true,
       floatingLabelBehavior: FloatingLabelBehavior.auto,
-      contentPadding: const EdgeInsets.symmetric(
+      contentPadding: const EdgeInsetsDirectional.symmetric(
         horizontal: AppTokens.gap,
         vertical: AppTokens.gap,
       ),
@@ -138,8 +138,8 @@ ThemeData khataTheme(Brightness brightness) {
       style: FilledButton.styleFrom(
         minimumSize: const Size(AppTokens.touch, AppTokens.touch),
         backgroundColor: AppTokens.primary,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(
+        foregroundColor: VisualTokens.onHero,
+        padding: const EdgeInsetsDirectional.symmetric(
           horizontal: AppTokens.gap,
           vertical: 14,
         ),
@@ -157,7 +157,7 @@ ThemeData khataTheme(Brightness brightness) {
         minimumSize: const Size(AppTokens.touch, AppTokens.touch),
         foregroundColor: p.violet,
         side: BorderSide(color: p.violet),
-        padding: const EdgeInsets.symmetric(
+        padding: const EdgeInsetsDirectional.symmetric(
           horizontal: AppTokens.gap,
           vertical: 14,
         ),
@@ -176,7 +176,9 @@ ThemeData khataTheme(Brightness brightness) {
     ),
     listTileTheme: ListTileThemeData(
       minVerticalPadding: AppTokens.innerGap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: AppTokens.gap),
+      contentPadding: const EdgeInsetsDirectional.symmetric(
+        horizontal: AppTokens.gap,
+      ),
       iconColor: p.violet,
       textColor: p.ink,
       subtitleTextStyle: TextStyle(

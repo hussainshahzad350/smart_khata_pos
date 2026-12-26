@@ -40,7 +40,7 @@ void main() {
       expect(activity.title, expected);
       expect(
         activity.displaySubtitle,
-        '${stock ? '1 item' : expected} · ${activity.postedTime}',
+        stock ? '1 item · ${activity.postedTime}' : activity.postedTime,
       );
       expect(activity.amount, stock ? isNull : 20000);
       expect(

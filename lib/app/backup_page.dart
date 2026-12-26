@@ -4,9 +4,35 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import '../core/finance.dart';
 import '../data/backup_service.dart';
 import '../data/shop_database.dart';
+
+/// Minimum days before a saved backup is considered overdue.
+const backupOverdueDays = 3;
+
+/// Returns true when no backup exists or the last backup is at least 3 days old.
+bool isBackupDue(DateTime? lastBackup, {DateTime? now}) =>
+    lastBackup == null ||
+    (now ?? DateTime.now().toUtc()).difference(lastBackup.toUtc()).inDays >=
+        backupOverdueDays;
+
+/// Snapshot of the current phone's records shown alongside a restore candidate.
+class CurrentShopSummary {
+  const CurrentShopSummary({
+    required this.open,
+    required this.business,
+    required this.entries,
+    required this.cash,
+    required this.stock,
+    this.latestEntryAt,
+  });
+  final bool open;
+  final String business;
+  final int entries;
+  final int cash;
+  final int stock;
+  final DateTime? latestEntryAt;
+}
 
 /// Android's document picker grants access only to a file the user selects.
 class BackupDocuments {
@@ -42,7 +68,9 @@ class BackupPage extends StatefulWidget {
 
 class _BackupPageState extends State<BackupPage> {
   bool busy = false;
+  bool loadingDate = true;
   String? message;
+  bool messageIsError = false;
   DateTime? lastExport;
   late final documents = widget.documents ?? BackupDocuments();
   @override
@@ -53,7 +81,40 @@ class _BackupPageState extends State<BackupPage> {
 
   Future<void> loadDate() async {
     final date = await widget.db.lastBackupAt();
-    if (mounted) setState(() => lastExport = date);
+    if (mounted) {
+      setState(() {
+        lastExport = date;
+        loadingDate = false;
+      });
+    }
+  }
+
+  Future<CurrentShopSummary> _loadCurrentSummary() async {
+    final open = await widget.db.isOpen();
+    if (!open) {
+      return const CurrentShopSummary(
+        open: false,
+        business: 'Not set up yet',
+        entries: 0,
+        cash: 0,
+        stock: 0,
+      );
+    }
+    final settings = await widget.db
+        .customSelect('SELECT business_name FROM settings')
+        .getSingleOrNull();
+    final history = await widget.db.history();
+    final latestRaw = history.isEmpty
+        ? null
+        : history.first.readNullable<String>('posted_at_utc');
+    return CurrentShopSummary(
+      open: true,
+      business: settings?.read<String>('business_name') ?? 'Smart Khata',
+      entries: history.length,
+      cash: await widget.db.cash(),
+      stock: await widget.db.stock(),
+      latestEntryAt: latestRaw == null ? null : DateTime.tryParse(latestRaw),
+    );
   }
 
   Future<BackupService> service() async {
@@ -69,6 +130,7 @@ class _BackupPageState extends State<BackupPage> {
     setState(() {
       busy = true;
       message = 'Preparing and checking backup…';
+      messageIsError = false;
     });
     BackupArtifact? artifact;
     try {
@@ -85,25 +147,62 @@ class _BackupPageState extends State<BackupPage> {
           /* Saved copy remains valid. */
         }
         if (mounted) {
-          setState(
-            () => message =
-                'Backup exported. Keep a trusted copy away from this phone.',
-          );
+          setState(() {
+            messageIsError = false;
+            message =
+                'Backup exported. Keep a trusted copy away from this phone.';
+          });
         }
       } else {
         if (mounted) {
-          setState(
-            () => message =
-                'Export cancelled. Last successful export is unchanged.',
-          );
+          setState(() {
+            messageIsError = false;
+            message = 'Export cancelled. Last successful export is unchanged.';
+          });
         }
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => message =
-              'Backup could not be exported. Check free space and try again. Current records are unchanged.',
-        );
+        setState(() {
+          messageIsError = true;
+          message =
+              'Backup could not be exported. Check free space and try again. Current records are unchanged.';
+        });
+      }
+    } finally {
+      if (artifact != null && await artifact.file.exists()) {
+        await artifact.file.delete();
+      }
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> shareBackup() async {
+    setState(() {
+      busy = true;
+      message = 'Preparing and checking backup…';
+      messageIsError = false;
+    });
+    BackupArtifact? artifact;
+    try {
+      final manager = await service();
+      artifact = await manager.createBackup();
+      final opened = await documents.share(artifact.file);
+      if (mounted) {
+        setState(() {
+          messageIsError = false;
+          message = opened
+              ? 'Android share chooser opened. Last backup date updates only when you save a copy with Create backup.'
+              : 'Share chooser did not open. Use Create backup to save a copy to this phone.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          messageIsError = true;
+          message =
+              'Backup could not be shared. Check free space and try again. Current records are unchanged.';
+        });
       }
     } finally {
       if (artifact != null && await artifact.file.exists()) {
@@ -118,6 +217,7 @@ class _BackupPageState extends State<BackupPage> {
       busy = true;
       message =
           'Choose a Smart Khata backup. Current records stay in place during validation.';
+      messageIsError = false;
     });
     File? imported;
     RestorePreview? preview;
@@ -125,18 +225,25 @@ class _BackupPageState extends State<BackupPage> {
     try {
       imported = await documents.pick();
       if (imported == null) {
-        if (mounted) setState(() => message = 'Restore cancelled.');
+        if (mounted) {
+          setState(() {
+            messageIsError = false;
+            message = 'Restore cancelled.';
+          });
+        }
         return;
       }
       manager = await service();
       preview = await manager.inspect(imported);
+      final current = await _loadCurrentSummary();
       final reviewed = preview;
       final safety = await manager.restore(preview, (safetyFile) async {
         if (!mounted) return false;
         return await Navigator.push<bool>(
               context,
               MaterialPageRoute(
-                builder: (_) => RestoreReviewPage(preview: reviewed),
+                builder: (_) =>
+                    RestoreReviewPage(preview: reviewed, current: current),
               ),
             ) ??
             false;
@@ -156,9 +263,10 @@ class _BackupPageState extends State<BackupPage> {
         }
       } else {
         if (mounted) {
-          setState(
-            () => message = 'Restore cancelled. Current records are unchanged.',
-          );
+          setState(() {
+            messageIsError = false;
+            message = 'Restore cancelled. Current records are unchanged.';
+          });
         }
       }
     } catch (_) {
@@ -177,10 +285,11 @@ class _BackupPageState extends State<BackupPage> {
         }
       } else {
         if (mounted) {
-          setState(
-            () => message =
-                'Restore stopped: the file is unsupported, damaged or cannot be safely restored. Current records are unchanged.',
-          );
+          setState(() {
+            messageIsError = true;
+            message =
+                'Restore stopped: the file is unsupported, damaged or cannot be safely restored. Current records are unchanged.';
+          });
         }
       }
     } finally {
@@ -206,21 +315,25 @@ class _BackupPageState extends State<BackupPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Safety backups'),
-        content: SizedBox(
-          width: 400,
-          height: 300,
-          child: ListView(
-            children: [
-              if (files.isEmpty)
-                const Text('No pre-restore safety backups yet.'),
-              for (final file in files)
-                ListTile(
-                  title: Text(
-                    'Before restore · ${readableTimestamp(file.lastModifiedSync())}',
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400, maxHeight: 360),
+          child: SizedBox(
+            width: double.maxFinite,
+            child: files.isEmpty
+                ? const Text('No pre-restore safety backups yet.')
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: files.length,
+                    itemBuilder: (context, index) {
+                      final file = files[index];
+                      return ListTile(
+                        title: Text(
+                          'Before restore · ${readableTimestamp(file.lastModifiedSync())}',
+                        ),
+                        onTap: () => Navigator.pop(c, file),
+                      );
+                    },
                   ),
-                  onTap: () => Navigator.pop(c, file),
-                ),
-            ],
           ),
         ),
         actions: [
@@ -235,6 +348,7 @@ class _BackupPageState extends State<BackupPage> {
     setState(() {
       busy = true;
       message = null;
+      messageIsError = false;
     });
     try {
       final manager = await service();
@@ -242,18 +356,20 @@ class _BackupPageState extends State<BackupPage> {
       await checked.file.delete();
       final saved = await documents.save(chosen);
       if (mounted) {
-        setState(
-          () => message = saved
+        setState(() {
+          messageIsError = false;
+          message = saved
               ? 'Safety backup exported.'
-              : 'Safety export cancelled.',
-        );
+              : 'Safety export cancelled.';
+        });
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => message =
-              'Safety backup could not be exported. It remains on this phone.',
-        );
+        setState(() {
+          messageIsError = true;
+          message =
+              'Safety backup could not be exported. It remains on this phone.';
+        });
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -284,7 +400,9 @@ class _BackupPageState extends State<BackupPage> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        lastExport == null
+                        loadingDate
+                            ? 'Checking…'
+                            : lastExport == null
                             ? 'Not yet'
                             : readableTimestamp(lastExport!),
                         style: Theme.of(context).textTheme.titleMedium,
@@ -303,19 +421,19 @@ class _BackupPageState extends State<BackupPage> {
             ),
           if (message != null) ...[
             const SizedBox(height: 16),
-            InfoBanner(
-              message!,
-              error:
-                  message!.contains('could not') ||
-                  message!.contains('stopped') ||
-                  message!.contains('failed'),
-            ),
+            InfoBanner(message!, error: messageIsError),
           ],
           const SizedBox(height: 16),
           PrimaryButton.icon(
             onPressed: busy ? null : export,
             icon: const Icon(Icons.save_alt),
             label: const Text('Create backup'),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: busy ? null : shareBackup,
+            icon: const Icon(Icons.share_outlined),
+            label: const Text('Share backup'),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -332,12 +450,11 @@ class _BackupPageState extends State<BackupPage> {
             'Backups contain business records. Keep a trusted copy away from this phone.',
             warning: true,
           ),
-          if (lastExport == null ||
-              DateTime.now().toUtc().difference(lastExport!).inDays >= 7)
+          if (!loadingDate && isBackupDue(lastExport))
             const Padding(
-              padding: EdgeInsets.only(top: AppTokens.innerGap),
+              padding: EdgeInsetsDirectional.only(top: AppTokens.innerGap),
               child: Text(
-                'Backup due: save a copy now, then at least every seven days.',
+                'Backup due: save a copy now, then at least every 3 days.',
               ),
             ),
           const ExpansionTile(
@@ -346,7 +463,7 @@ class _BackupPageState extends State<BackupPage> {
               Padding(
                 padding: EdgeInsets.all(AppTokens.gap),
                 child: Text(
-                  'Create backup verifies your records and asks where to save the file. A completed save updates the last backup date. Android then offers sharing to Drive, WhatsApp or another app. Opening or cancelling sharing does not claim another completed export.\n\nBackups are unencrypted ZIP files, limited to 100 MB. A checksum detects damage, not authenticity. Restore validates the complete file and preserves a safety copy before replacement.',
+                  'Create backup verifies your records and asks where to save the file. A completed save updates the last backup date, and Android then offers sharing to Drive, WhatsApp or another app. Share backup verifies your records and opens Android\'s share chooser directly without changing the last saved backup date.\n\nBackups are unencrypted ZIP files, limited to 100 MB. A checksum detects damage, not authenticity. Restore validates the complete file and preserves a safety copy before replacement.',
                 ),
               ),
             ],
@@ -359,72 +476,210 @@ class _BackupPageState extends State<BackupPage> {
 
 /// Reached only after staging validation and a verified safety copy succeed.
 class RestoreReviewPage extends StatelessWidget {
-  const RestoreReviewPage({super.key, required this.preview});
+  const RestoreReviewPage({super.key, required this.preview, this.current});
   final RestorePreview preview;
+  final CurrentShopSummary? current;
+
+  String? _overwriteWarning() {
+    final phone = current;
+    if (phone == null || !phone.open) return null;
+    final backupCreatedAt = DateTime.tryParse(preview.createdAt)?.toUtc();
+    final hasFewerEntries = preview.entries < phone.entries;
+    final isOlderThanLatest =
+        backupCreatedAt != null &&
+        phone.latestEntryAt != null &&
+        backupCreatedAt.isBefore(phone.latestEntryAt!.toUtc());
+    if (hasFewerEntries && isOlderThanLatest) {
+      return 'This backup is older than the latest entry on this phone and has fewer entries (${preview.entries} vs ${phone.entries}). Restoring it will replace newer records on this phone.';
+    }
+    if (hasFewerEntries) {
+      return 'This backup has fewer entries than this phone (${preview.entries} vs ${phone.entries}). Check carefully before replacing current records.';
+    }
+    if (isOlderThanLatest) {
+      return 'This backup was created before the latest entry on this phone. Restoring it will replace newer records on this phone.';
+    }
+    return null;
+  }
+
   @override
-  Widget build(BuildContext context) => KhataScaffold(
-    title: 'Replace records',
-    footer: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: PrimaryButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: KhataTokens.error,
-              foregroundColor: Colors.white,
+  Widget build(BuildContext context) {
+    final overwriteWarning = _overwriteWarning();
+    final phone = current;
+    final destructiveForeground = context.khata.dark
+        ? AppTokens.ink
+        : VisualTokens.onHero;
+    return KhataScaffold(
+      title: 'Replace records',
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: PrimaryButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: context.khata.error,
+                foregroundColor: destructiveForeground,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Restore and replace'),
             ),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Restore and replace'),
           ),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Keep current records'),
-        ),
-      ],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        SurfaceCard(
-          child: Column(
-            children: [
-              CircleAvatar(
-                radius: 46,
-                backgroundColor: context.khata.amberTint,
-                child: Icon(
-                  Icons.warning_amber_rounded,
-                  size: 48,
-                  color: context.khata.amber,
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep current records'),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Center(
+            child: CircleAvatar(
+              radius: 36,
+              backgroundColor: context.khata.amberTint,
+              child: Icon(
+                Icons.warning_amber_rounded,
+                size: 40,
+                color: context.khata.amber,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Replace current shop records?',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          if (overwriteWarning != null) ...[
+            const SizedBox(height: 16),
+            InfoBanner(overwriteWarning, warning: true),
+          ],
+          const SizedBox(height: 16),
+          SectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Selected backup',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Replace current shop records?',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Backup: ${preview.business}\nCreated: ${readableTimestamp(DateTime.parse(preview.createdAt))}\nEntries: ${preview.entries}\nCash: ${money(preview.cash)}\nStock value: ${money(preview.stock)}',
-                textAlign: TextAlign.center,
-              ),
-              const Divider(height: 32),
-              const Text('File check · Passed\nSafety copy · Created'),
-              const SizedBox(height: 16),
-              const Text(
-                'All current products, history, settings and balances will be replaced. Your current records have a verified safety backup. Export it from Safety backups.',
-              ),
-            ],
+                const SizedBox(height: AppTokens.innerGap),
+                _CompareRow(label: 'Shop', value: preview.business),
+                _CompareRow(
+                  label: 'Created',
+                  value: readableTimestamp(DateTime.parse(preview.createdAt)),
+                ),
+                _CompareRow(label: 'Entries', value: '${preview.entries}'),
+                MoneyRow(label: 'Cash', amount: preview.cash),
+                MoneyRow(label: AppStrings.stockValue, amount: preview.stock),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
-        const InfoBanner(
-          'If replacement fails, recovery retains the previous records. Success opens Home.',
-          warning: true,
-        ),
-      ],
-    ),
+          if (phone != null) ...[
+            const SizedBox(height: 12),
+            SectionCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Current records on this phone',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppTokens.innerGap),
+                  if (!phone.open) ...[
+                    const _CompareRow(
+                      label: 'Status',
+                      value: 'Shop not set up yet',
+                    ),
+                    const _CompareRow(label: 'Entries', value: '0'),
+                  ] else ...[
+                    _CompareRow(label: 'Shop', value: phone.business),
+                    _CompareRow(
+                      label: 'Latest entry',
+                      value: phone.latestEntryAt == null
+                          ? 'None'
+                          : readableTimestamp(phone.latestEntryAt!),
+                    ),
+                    _CompareRow(label: 'Entries', value: '${phone.entries}'),
+                    MoneyRow(label: 'Cash', amount: phone.cash),
+                    MoneyRow(label: AppStrings.stockValue, amount: phone.stock),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          SectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: const [
+                Text('File check · Passed'),
+                SizedBox(height: 4),
+                Text('Safety copy · Created'),
+                Divider(height: 24),
+                Text(
+                  'All current products, history, settings and balances will be replaced. Your current records have a verified safety backup. Export it from Safety backups.',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          const InfoBanner(
+            'If replacement fails, recovery retains the previous records. Success opens Home.',
+            warning: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompareRow extends StatelessWidget {
+  const _CompareRow({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final valueStyle = TextStyle(
+        color: context.khata.ink,
+        fontWeight: AppTokens.weightMedium,
+      );
+      return Padding(
+        padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
+        child:
+            MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
+                bounds.maxWidth < 280
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(label, style: TextStyle(color: context.khata.grey)),
+                  Text(value, style: valueStyle),
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      label,
+                      style: TextStyle(color: context.khata.grey),
+                    ),
+                  ),
+                  const SizedBox(width: AppTokens.innerGap),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      value,
+                      textAlign: TextAlign.end,
+                      style: valueStyle,
+                    ),
+                  ),
+                ],
+              ),
+      );
+    },
   );
 }

@@ -281,17 +281,15 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
       cash: cash,
     );
     final query = search.text.trim().toLowerCase();
-    final available = products
-        .where(
-          (p) =>
-              p.read<int>('active') == 1 &&
-              !entries.any((e) => e.input.id == p.read<String>('id')),
-        )
+    final addedIds = {for (final e in entries) e.input.id};
+    final active = products.where((p) => p.read<int>('active') == 1).toList();
+    final available = active
+        .where((p) => !addedIds.contains(p.read<String>('id')))
         .toList();
-    final results = available
+    final results = active
         .where(
           (p) =>
-              '${p.read<String>('name')} ${p.readNullable<String>('code') ?? ''}'
+              '${p.read<String>('name')} ${p.readNullable<String>('code') ?? ''} ${p.readNullable<String>('category') ?? ''}'
                   .toLowerCase()
                   .contains(query),
         )
@@ -303,6 +301,17 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
         )
         .whereType<QueryRow>()
         .toList();
+    var filledExtras = 0;
+    if (!widget.sale && freight.text.trim().isNotEmpty) {
+      try {
+        if (editableMoney(freight.text.trim()) > 0) filledExtras++;
+      } catch (_) {
+        filledExtras++;
+      }
+    }
+    if (reference.text.trim().isNotEmpty) filledExtras++;
+    if (note.text.trim().isNotEmpty) filledExtras++;
+    final extrasTitle = widget.sale ? R.moreDetails : R.extras;
     return PopScope(
       canPop: !saving,
       child: KhataScaffold(
@@ -350,6 +359,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                               name: p.read<String>('name'),
                               price: p.read<int>('default_sale_price_paisa'),
                               stock: p.read<int>('quantity'),
+                              added: addedIds.contains(p.read<String>('id')),
                               disabled:
                                   widget.sale && p.read<int>('quantity') <= 0,
                               low:
@@ -386,10 +396,13 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                                   backgroundColor: context.khata.surface,
                                   side: BorderSide(color: context.khata.border),
                                   shape: const StadiumBorder(),
-                                  labelStyle: const TextStyle(fontSize: 14),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
+                                  labelStyle: const TextStyle(
+                                    fontSize: AppTokens.body,
                                   ),
+                                  padding:
+                                      const EdgeInsetsDirectional.symmetric(
+                                        vertical: 8,
+                                      ),
                                   label: Text(p.read<String>('name')),
                                   onPressed:
                                       saving ||
@@ -410,7 +423,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                       child: Text(
                         R.searchHint,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: AppTokens.body,
                           color: context.khata.grey,
                         ),
                       ),
@@ -481,14 +494,61 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                   const SizedBox(height: 8),
                   ExpansionTile(
                     minTileHeight: 48,
-                    tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                    tilePadding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 4,
+                    ),
                     iconColor: context.khata.grey,
                     collapsedIconColor: context.khata.grey,
-                    title: Text(
-                      widget.sale ? R.moreDetails : R.extras,
-                      style: TextStyle(fontSize: 14, color: context.khata.grey),
+                    title: Wrap(
+                      spacing: AppTokens.innerGap,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          extrasTitle,
+                          style: TextStyle(
+                            fontSize: AppTokens.body,
+                            color: context.khata.grey,
+                          ),
+                        ),
+                        if (filledExtras > 0)
+                          Container(
+                            padding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: AppTokens.innerGap,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.khata.info,
+                              borderRadius: BorderRadius.circular(
+                                AppTokens.radius,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: context.khata.violet,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '$filledExtras filled',
+                                  style: TextStyle(
+                                    fontSize: AppTokens.caption,
+                                    fontWeight: AppTokens.weightMedium,
+                                    color: context.khata.violet,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
-                    childrenPadding: const EdgeInsets.only(
+                    childrenPadding: const EdgeInsetsDirectional.only(
                       top: AppTokens.innerGap,
                       bottom: AppTokens.gap,
                     ),
@@ -511,6 +571,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                       TextField(
                         controller: reference,
                         enabled: !saving,
+                        onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(
                           labelText: R.invoiceOptional,
                         ),
@@ -519,6 +580,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                       TextField(
                         controller: note,
                         enabled: !saving,
+                        onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(
                           labelText: R.noteOptional,
                         ),
@@ -554,17 +616,34 @@ class TradeSavedPage extends StatelessWidget {
                   .when(
                     loading: () => const LoadingSkeleton(),
                     error: (_, _) => Center(
-                      child: TextButton(
-                        onPressed: () => ref.invalidate(
-                          receiptDataProvider((db: db, id: id)),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              R.receiptLoadError,
+                              textAlign: TextAlign.center,
+                            ),
+                            TextButton(
+                              onPressed: () => ref.invalidate(
+                                receiptDataProvider((db: db, id: id)),
+                              ),
+                              child: const Text(R.retry),
+                            ),
+                          ],
                         ),
-                        child: const Text(R.retry),
                       ),
                     ),
                     data: (receipt) => SingleChildScrollView(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: ReceiptCard(data: receipt),
+                      padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.topCenter,
+                          child: ReceiptCard(data: receipt),
+                        ),
                       ),
                     ),
                   )
@@ -573,24 +652,58 @@ class TradeSavedPage extends StatelessWidget {
                   .when(
                     loading: () => const LoadingSkeleton(),
                     error: (_, _) => Center(
-                      child: TextButton(
-                        onPressed: () => ref.invalidate(
-                          transactionDetailProvider((db: db, id: id)),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              R.entryError,
+                              textAlign: TextAlign.center,
+                            ),
+                            TextButton(
+                              onPressed: () => ref.invalidate(
+                                transactionDetailProvider((db: db, id: id)),
+                              ),
+                              child: const Text(R.retry),
+                            ),
+                          ],
                         ),
-                        child: const Text(R.retry),
                       ),
                     ),
                     data: (detail) => ListView(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        16,
-                        12,
-                        16,
-                        16,
-                      ),
+                      padding: const EdgeInsetsDirectional.all(AppTokens.gap),
                       children: [
-                        for (final item in detail.items)
-                          Text(R.namedQuantity(item.name, item.quantity)),
-                        const Text(R.paidInCash),
+                        SectionCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final item in detail.items)
+                                TradeReviewItem(item: item),
+                              if (detail.freight > 0)
+                                MoneyRow(
+                                  label: R.freightLabel,
+                                  amount: detail.freight,
+                                  numberStyle: VisualTokens.numRow,
+                                  rowCurrency: true,
+                                ),
+                              const Divider(height: AppTokens.compactGap),
+                              MoneyRow(
+                                label: R.total,
+                                amount: detail.total,
+                                numberStyle: VisualTokens.numRow.copyWith(
+                                  fontWeight: AppTokens.weightBold,
+                                ),
+                                rowCurrency: true,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                R.paidInCash,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -598,7 +711,7 @@ class TradeSavedPage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (sale)
+            if (sale) ...[
               FilledButton(
                 onPressed: () => Navigator.push<void>(
                   context,
@@ -608,6 +721,8 @@ class TradeSavedPage extends StatelessWidget {
                 ),
                 child: const Text(R.shareReceipt),
               ),
+              const SizedBox(height: AppTokens.innerGap),
+            ],
             OutlinedButton(
               onPressed: () async {
                 final products = await ref
@@ -625,6 +740,7 @@ class TradeSavedPage extends StatelessWidget {
               },
               child: Text(sale ? R.newSale : R.newPurchase),
             ),
+            const SizedBox(height: AppTokens.innerGap),
             TextButton(
               onPressed: () {
                 ref.read(homeNavigationProvider.notifier).request();

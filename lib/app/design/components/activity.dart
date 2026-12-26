@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../l10n/redesign_strings.dart';
 import '../tokens.dart';
 import 'money.dart';
 
@@ -10,7 +11,7 @@ class DateBand extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     height: VisualTokens.bandHeight,
-    padding: const EdgeInsets.symmetric(horizontal: AppTokens.gap),
+    padding: const EdgeInsetsDirectional.symmetric(horizontal: AppTokens.gap),
     alignment: AlignmentDirectional.centerStart,
     decoration: BoxDecoration(
       color: context.khata.bandFill,
@@ -71,66 +72,72 @@ class ActivityRow extends StatelessWidget {
       'PURCHASE' => (p.amberTint, p.amber, Icons.download_outlined),
       _ => (p.info, p.violet, icon),
     };
-    return Semantics(
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(
-            minHeight: VisualTokens.activityHeight,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: AppTokens.gap),
-          decoration: BoxDecoration(
-            border: last ? null : Border(bottom: BorderSide(color: p.divider)),
-          ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: VisualTokens.activityAvatar / 2,
-                backgroundColor: tint,
-                child: Icon(glyph, color: color, size: 20),
-              ),
-              const SizedBox(width: AppTokens.compactGap),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: VisualTokens.title15.copyWith(color: p.ink),
-                    ),
-                    Text(
-                      cancelled ? 'Cancelled $subtitle' : subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppTokens.caption,
-                        fontWeight: AppTokens.weightRegular,
-                        color: p.grey,
-                      ),
-                    ),
-                  ],
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(
+              minHeight: VisualTokens.activityHeight,
+            ),
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: AppTokens.gap,
+            ),
+            decoration: BoxDecoration(
+              border: last
+                  ? null
+                  : Border(bottom: BorderSide(color: p.divider)),
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: VisualTokens.activityAvatar / 2,
+                  backgroundColor: tint,
+                  child: Icon(glyph, color: color, size: 20),
                 ),
-              ),
-              if (amount case final value?) ...[
                 const SizedBox(width: AppTokens.compactGap),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppTokens.activityAmountWidth,
-                  ),
-                  child: AmountText(
-                    value,
-                    signed: true,
-                    rowCurrency: true,
-                    numberStyle: VisualTokens.numRow,
-                    color: value < 0 ? p.amber : p.green,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: VisualTokens.title15.copyWith(color: p.ink),
+                      ),
+                      Text(
+                        cancelled ? '${R.cancelled} · $subtitle' : subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppTokens.caption,
+                          fontWeight: AppTokens.weightRegular,
+                          color: p.grey,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                if (amount case final value?) ...[
+                  const SizedBox(width: AppTokens.compactGap),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppTokens.activityAmountWidth,
+                    ),
+                    child: AmountText(
+                      value,
+                      signed: true,
+                      rowCurrency: true,
+                      numberStyle: VisualTokens.numRow,
+                      color: value < 0 ? p.amber : p.green,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

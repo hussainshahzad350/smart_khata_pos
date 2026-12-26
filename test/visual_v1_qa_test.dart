@@ -61,6 +61,10 @@ void main() {
           VisualTokens.onHero,
           Color.alphaBlend(VisualTokens.heroPanel, p.heroFill),
         ),
+        (
+          VisualTokens.onHeroStatLabel,
+          Color.alphaBlend(VisualTokens.heroPanel, p.heroFill),
+        ),
         (VisualTokens.onHeroMuted, VisualTokens.splashFill),
       ]) {
         expect(
@@ -105,8 +109,10 @@ void main() {
         addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
         final qty = TextEditingController(text: '2');
         final price = TextEditingController(text: '1,400');
+        final search = TextEditingController();
         addTearDown(qty.dispose);
         addTearDown(price.dispose);
+        addTearDown(search.dispose);
         await t.pumpWidget(
           MaterialApp(
             theme: khataLightTheme(),
@@ -125,6 +131,11 @@ void main() {
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   children: [
+                    AppSearchField(
+                      controller: search,
+                      onChanged: (_) {},
+                      compact: true,
+                    ),
                     LineItemCard(
                       compact: true,
                       name: 'Long product name',
@@ -153,10 +164,28 @@ void main() {
             ),
           ),
         );
+        final searchRect = t.getRect(find.byType(AppSearchField));
+        expect(searchRect.height, greaterThanOrEqualTo(AppTokens.touch));
         final stepper = t.getRect(find.byType(QuantityStepper));
         final input = t.getRect(find.byType(TradePriceField));
         expect(stepper.size, const Size(112, 40));
-        expect(input.height, 40);
+        if (scale == 1) {
+          expect(input.height, 40);
+        } else {
+          expect(input.height, greaterThanOrEqualTo(40));
+        }
+        expect(
+          t.getSize(find.widgetWithIcon(IconButton, Icons.remove)),
+          const Size(AppTokens.touch, AppTokens.touch),
+        );
+        expect(
+          t.getSize(find.widgetWithIcon(IconButton, Icons.add)),
+          const Size(AppTokens.touch, AppTokens.touch),
+        );
+        expect(
+          t.getSize(find.widgetWithIcon(IconButton, Icons.delete_outline)),
+          const Size(AppTokens.touch, AppTokens.touch),
+        );
         final remove = t.getRect(find.byIcon(Icons.delete_outline));
         final line = t.getRect(find.byType(TradeLineLayout));
         expect(remove.right, closeTo(line.right - 16, .1));
@@ -164,20 +193,24 @@ void main() {
         expect(name.maxLines, 1);
         expect(name.overflow, TextOverflow.ellipsis);
         final bar = t.getRect(find.byType(StickyTotalBar));
+        final buttonRect = t.getRect(
+          find.widgetWithText(FilledButton, 'Review sale'),
+        );
         if (scale == 1) {
           expect(bar.height, 80);
+          expect(buttonRect.size, const Size(168, 48));
         } else {
           final reason = t.getRect(
             find.text('Enter cost for a long product name'),
           );
+          final totalRect = t.getRect(find.text('TOTAL'));
           expect(reason.top - bar.top, 8);
           expect(reason.left - bar.left, 16);
-          expect(reason.bottom, lessThan(t.getRect(find.text('TOTAL')).top));
+          expect(reason.bottom, lessThan(totalRect.top));
+          expect(totalRect.bottom, lessThan(buttonRect.top));
+          expect(buttonRect.height, AppTokens.touch);
+          expect(buttonRect.width, closeTo(320 - 32, .1));
         }
-        expect(
-          t.getSize(find.widgetWithText(FilledButton, 'Review sale')),
-          const Size(168, 48),
-        );
         if (scale == 1) {
           expect(input.left - stepper.right, 12);
         } else {
@@ -189,4 +222,67 @@ void main() {
       },
     );
   }
+
+  testWidgets('StickyTotalBar adapts button width on 320dp at 1.0x scale', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(320, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: khataLightTheme(),
+        home: KhataScaffold(
+          title: 'Sell',
+          footer: StickyTotalBar(
+            total: 2800000,
+            compact: true,
+            onReview: () {},
+            reviewLabel: 'Review sale',
+          ),
+          body: const SizedBox(),
+        ),
+      ),
+    );
+    final buttonSize = t.getSize(
+      find.widgetWithText(FilledButton, 'Review sale'),
+    );
+    expect(buttonSize.height, AppTokens.touch);
+    expect(buttonSize.width, lessThan(168));
+    expect(buttonSize.width, closeTo((320 - 32) * 0.52, .1));
+    expect(t.getRect(find.text('TOTAL')).width, greaterThan(0));
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'compact QuantityStepper uses dark disabledControl in dark mode',
+    (t) async {
+      final qty = TextEditingController(text: '2');
+      addTearDown(qty.dispose);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: khataDarkTheme(),
+          home: Scaffold(
+            body: QuantityStepper(
+              compact: true,
+              controller: qty,
+              onChanged: (_) {},
+              onStep: (_) {},
+              atLimit: true,
+            ),
+          ),
+        ),
+      );
+      final plus = t.widget<IconButton>(
+        find.widgetWithIcon(IconButton, Icons.add),
+      );
+      expect(
+        plus.disabledColor,
+        const KhataPalette(dark: true).disabledControl,
+      );
+      expect(plus.disabledColor, isNot(VisualTokens.disabledControl));
+    },
+  );
 }

@@ -106,6 +106,7 @@
   "cancelConsequence": "The entry will be reversed.",
   "pieces": "{count, plural, =1{1 piece} other{{count} pieces}}",
   "items": "{count, plural, =1{1 item} other{{count} items}}",
+  "productsCount": "{count, plural, =1{1 product} other{{count} products}}",
   "lowStockCount": "{count, plural, =1{1 item low on stock} other{{count} items low on stock}}",
   "inStock": "In stock {count}",
   "stockError": "Only {pieces} in stock",

@@ -1,20 +1,16 @@
 import 'transaction_detail.dart';
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/display_dates.dart';
 import '../core/finance.dart';
 import '../data/shop_database.dart';
+import '../l10n/redesign_strings.dart';
 import 'design.dart';
 import 'entry_card.dart';
+import 'history_redesign.dart';
 import 'ledger_view.dart';
-
-int headerProfit(QueryRow h) => checkedSigned(
-  BigInt.from(h.read<int>('sales_paisa')) -
-      BigInt.from(h.read<int>('cogs_paisa')) +
-      BigInt.from(h.read<int>('other_income_paisa')) -
-      BigInt.from(h.read<int>('expense_paisa')) -
-      BigInt.from(h.read<int>('stock_loss_paisa')) +
-      BigInt.from(h.read<int>('cash_adjustment_paisa')),
-);
+import 'redesign_widgets.dart';
 
 /// Compatibility entry point: all transaction routes use the redesigned detail.
 class TransactionPage extends TransactionDetailScreen {
@@ -58,7 +54,7 @@ class _ReportsPageState extends State<ReportsPage> {
     'Today',
     'Yesterday',
     '7 days',
-    'This month',
+    '30 days',
     'Custom',
     'All dates',
   ];
@@ -87,7 +83,10 @@ class _ReportsPageState extends State<ReportsPage> {
         start: end.subtract(const Duration(days: 6)),
         end: end,
       ),
-      3 => DateTimeRange(start: DateTime(end.year, end.month, 1), end: end),
+      3 => DateTimeRange(
+        start: end.subtract(const Duration(days: 29)),
+        end: end,
+      ),
       _ => null,
     };
   }
@@ -158,7 +157,7 @@ class _ReportsPageState extends State<ReportsPage> {
     final nonzero = values.entries.where((e) => e.value != 0).toList();
     if (nonzero.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppTokens.sectionGap),
+      padding: const EdgeInsetsDirectional.only(bottom: AppTokens.sectionGap),
       child: SectionCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -167,7 +166,7 @@ class _ReportsPageState extends State<ReportsPage> {
             const SizedBox(height: AppTokens.innerGap),
             for (final e in nonzero)
               Padding(
-                padding: const EdgeInsets.symmetric(
+                padding: const EdgeInsetsDirectional.symmetric(
                   vertical: AppTokens.innerGap,
                 ),
                 child: MoneyRow(label: e.key, amount: e.value),
@@ -192,7 +191,7 @@ class _ReportsPageState extends State<ReportsPage> {
           );
         }
         if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
+          return const LoadingSkeleton();
         }
         final d = snapshot.data!;
         final events = ledgerEvents(
@@ -203,29 +202,48 @@ class _ReportsPageState extends State<ReportsPage> {
           filter: type,
           productTransactions: d.productTransactions,
         );
+        final customLabel = period == 4 && range != null
+            ? day(range!.start) == day(range!.end)
+                  ? readableDate(day(range!.start))
+                  : '${readableDate(day(range!.start))} – ${readableDate(day(range!.end))}'
+            : periods[4];
         final children = <Widget>[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PopupMenuButton<int>(
-              tooltip: 'Date range',
-              onSelected: selectPeriod,
-              itemBuilder: (_) => [
-                for (var i = 0; i < periods.length; i++)
-                  PopupMenuItem(value: i, child: Text(periods[i])),
+          if (!widget.history)
+            Wrap(
+              spacing: AppTokens.innerGap,
+              runSpacing: AppTokens.innerGap,
+              children: [
+                for (var i = 0; i < 5; i++)
+                  ChoiceChip(
+                    avatar: i == 4
+                        ? const Icon(Icons.calendar_today_outlined, size: 16)
+                        : null,
+                    tooltip: i == 4 ? R.dateRange : null,
+                    label: Text(i == 4 ? customLabel : periods[i]),
+                    selected: period == i,
+                    onSelected: (_) => selectPeriod(i),
+                  ),
               ],
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: AppTokens.touch),
-                child: Chip(
-                  avatar: const Icon(Icons.calendar_today_outlined),
-                  label: Text(
-                    period == 4
-                        ? '${day(range!.start)} to ${day(range!.end)}'
-                        : periods[period],
+            )
+          else
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: PopupMenuButton<int>(
+                tooltip: R.dateRange,
+                onSelected: selectPeriod,
+                itemBuilder: (_) => [
+                  for (var i = 0; i < periods.length; i++)
+                    PopupMenuItem(value: i, child: Text(periods[i])),
+                ],
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: AppTokens.touch),
+                  child: Chip(
+                    avatar: const Icon(Icons.calendar_today_outlined),
+                    label: Text(period == 4 ? customLabel : periods[period]),
                   ),
                 ),
               ),
             ),
-          ),
           const SizedBox(height: AppTokens.gap),
         ];
         if (!widget.history) {
@@ -247,13 +265,19 @@ class _ReportsPageState extends State<ReportsPage> {
                 children: [
                   const Text(AppStrings.profit),
                   const SizedBox(height: AppTokens.innerGap),
-                  AmountText(d.report.profit, size: AppTokens.heroAmount),
+                  AmountText(
+                    d.report.profit,
+                    size: AppTokens.heroAmount,
+                    textAlign: TextAlign.start,
+                  ),
                   const SizedBox(height: AppTokens.innerGap),
                   const Text('Sales − item costs − expenses'),
                   const Divider(height: AppTokens.sectionGap),
                   for (final item in calculation.entries)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        vertical: 4,
+                      ),
                       child: MoneyRow(
                         label: item.key,
                         amount: item.value,
@@ -262,7 +286,9 @@ class _ReportsPageState extends State<ReportsPage> {
                     ),
                   if (calculation.length > 3)
                     Padding(
-                      padding: const EdgeInsets.only(top: AppTokens.innerGap),
+                      padding: const EdgeInsetsDirectional.only(
+                        top: AppTokens.innerGap,
+                      ),
                       child: Text(
                         'Also includes the other income, stock losses or cash differences shown above.',
                         style: Theme.of(context).textTheme.bodySmall,
@@ -284,12 +310,14 @@ class _ReportsPageState extends State<ReportsPage> {
             }),
             if (d.ownerStock != 0)
               const Padding(
-                padding: EdgeInsets.only(bottom: AppTokens.gap),
+                padding: EdgeInsetsDirectional.only(bottom: AppTokens.gap),
                 child: Text('Stock added = existing stock at cost.'),
               ),
             if (d.report.amounts.values.every((v) => v == 0))
               const Padding(
-                padding: EdgeInsets.only(bottom: AppTokens.sectionGap),
+                padding: EdgeInsetsDirectional.only(
+                  bottom: AppTokens.sectionGap,
+                ),
                 child: Text('No activity in this date range.'),
               ),
             SectionCard(
@@ -301,7 +329,7 @@ class _ReportsPageState extends State<ReportsPage> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: AppTokens.innerGap),
-                  AmountText(d.worth),
+                  AmountText(d.worth, textAlign: TextAlign.start),
                   const SizedBox(height: AppTokens.innerGap),
                   Text(
                     'Cash + stock at cost. Current balance, regardless of the selected date range.',
@@ -318,7 +346,8 @@ class _ReportsPageState extends State<ReportsPage> {
               onTap: () => Navigator.push<void>(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => ReportsPage(db: widget.db, history: true),
+                  builder: (_) =>
+                      _ReportHistoryPage(db: widget.db, initialRange: range),
                 ),
               ),
             ),
@@ -388,7 +417,7 @@ class _ReportsPageState extends State<ReportsPage> {
             if (lastDay != event.day) {
               children.add(
                 Padding(
-                  padding: const EdgeInsets.symmetric(
+                  padding: const EdgeInsetsDirectional.symmetric(
                     vertical: AppTokens.innerGap,
                   ),
                   child: Text(
@@ -438,6 +467,47 @@ class _ReportsPageState extends State<ReportsPage> {
           children: children,
         );
       },
+    ),
+  );
+}
+
+class _ReportHistoryPage extends StatefulWidget {
+  const _ReportHistoryPage({required this.db, this.initialRange});
+  final ShopDatabase db;
+  final DateTimeRange? initialRange;
+
+  @override
+  State<_ReportHistoryPage> createState() => _ReportHistoryPageState();
+}
+
+class _ReportHistoryPageState extends State<_ReportHistoryPage> {
+  final _historyKey = GlobalKey<HistoryRedesignState>();
+
+  @override
+  Widget build(BuildContext context) => ProviderScope(
+    child: KhataScaffold(
+      title: R.history,
+      actions: [
+        IconButton(
+          onPressed: () => _historyKey.currentState?.chooseDates(),
+          icon: Icon(
+            Icons.calendar_month_outlined,
+            color: context.khata.violet,
+          ),
+          tooltip: R.dateRange,
+        ),
+      ],
+      body: HistoryRedesign(
+        key: _historyKey,
+        db: widget.db,
+        initialRange: widget.initialRange,
+        onEntry: (id) => Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => TransactionPage(db: widget.db, id: id),
+          ),
+        ),
+      ),
     ),
   );
 }

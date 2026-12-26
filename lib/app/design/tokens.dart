@@ -27,6 +27,7 @@ abstract final class VisualTokens {
   static const searchLeading = 46.0;
   static const stepperValueWidth = 28.0;
   static const priceDigits = 5.0;
+  static const pricePrefixSize = 10.0;
   static const disabledControl = Color(0xffb6bbcb);
   static const tradeTitle = TextStyle(
     fontSize: 20,
@@ -46,6 +47,7 @@ abstract final class VisualTokens {
   static const splashFill = Color(0xff4b3fc9);
   static const onHero = Colors.white;
   static const onHeroMuted = Color(0xccffffff);
+  static const onHeroStatLabel = Color(0xf2ffffff);
   static const heroPanel = Color(0x24ffffff);
   static const lightBand = Color(0xfff8f9fc);
   static const bandBlend = 0.18;
@@ -184,6 +186,8 @@ class KhataPalette extends ThemeExtension<KhataPalette> {
   Color get amberTint => dark ? const Color(0xff43331e) : AppTokens.cautionTint;
   Color get error => dark ? const Color(0xffffa0b0) : AppTokens.danger;
   Color get errorTint => dark ? const Color(0xff492332) : AppTokens.dangerTint;
+  Color get disabledControl =>
+      dark ? const Color(0xff535b73) : VisualTokens.disabledControl;
   LinearGradient get gradient => KhataTokens.gradient;
   @override
   KhataPalette copyWith({bool? dark}) => KhataPalette(dark: dark ?? this.dark);

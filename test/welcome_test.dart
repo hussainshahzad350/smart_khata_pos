@@ -110,7 +110,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('USB Cable'), findsOneWidget);
       expect(find.text('My shop'), findsOneWidget);
-      expect(find.text('12000'), findsOneWidget);
+      expect(find.text('12,000'), findsOneWidget);
       expect(await db.isOpen(), isFalse);
       await tester.pumpWidget(const SizedBox());
     },

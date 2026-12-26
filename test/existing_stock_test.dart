@@ -188,12 +188,23 @@ void main() {
         find.widgetWithText(TextField, 'Cost per piece (PKR)'),
         '1250.50',
       );
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Cost per piece (PKR)'),
+            )
+            .controller!
+            .text,
+        '1,250.50',
+      );
       await tap(tester, 'Review existing stock');
       expect(find.byType(ReviewPage), findsOneWidget);
       expect(await db.stock(), 0);
       final review = tester.widget<ReviewPage>(find.byType(ReviewPage));
-      expect(review.before, 5000000);
-      expect(review.after, 5000000);
+      expect(review.before, isNull);
+      expect(review.after, isNull);
+      expect(find.text('Cash before'), findsNothing);
+      expect(find.text('Cash after'), findsNothing);
       expect(review.amount, 375150);
       await tap(tester, 'Back to edit');
       expect(
@@ -272,6 +283,42 @@ void main() {
       expect(find.text('Cancelled'), findsOneWidget);
       expect(find.text('Total'), findsNothing);
       expect(find.byType(ExistingStockPage), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'ExistingStockPage formats errors cleanly and pluralizes 1 piece in review',
+    (tester) async {
+      final products = await db.products();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: ExistingStockPage(
+            db: db,
+            products: products,
+            initialProductId: product,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'Review existing stock');
+      expect(find.textContaining('FormatException'), findsNothing);
+      expect(
+        find.text('Use a nonnegative amount with up to two decimals.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Quantity (pieces)'),
+        '1',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Cost per piece (PKR)'),
+        '500',
+      );
+      await tap(tester, 'Review existing stock');
+      expect(find.text('1 piece'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

@@ -50,4 +50,33 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'cancelled ActivityRow formats subtitle with middle dot and merges semantics',
+    (t) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ActivityRow(
+              type: 'SALE',
+              title: 'Cable',
+              subtitle: 'Sale · 8:56 PM',
+              icon: Icons.shopping_bag,
+              amount: 140000,
+              cancelled: true,
+              onTap: () {},
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Cancelled · Sale · 8:56 PM'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ActivityRow),
+          matching: find.byType(MergeSemantics),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }

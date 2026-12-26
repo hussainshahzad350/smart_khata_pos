@@ -146,4 +146,74 @@ void main() {
     );
     await t.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'search matches category, clears via X button, and marks in-cart products',
+    (t) async {
+      final db = ShopDatabase.testing(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.addProduct('USB-C Cable', 'UC1', 'Accessories', 20000, null);
+      await db.addProduct('Wireless Mouse', 'WM1', 'Peripherals', 80000, null);
+      final seeded = await db.products();
+      await db.openShop('open', 'Shop', 100000, [
+        for (final item in seeded)
+          OpeningLine(item.read<String>('id'), 5, 10000),
+      ]);
+      final products = await db.products();
+      final cable = products.firstWhere(
+        (p) => p.read<String>('name') == 'USB-C Cable',
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: TradePage(
+            db: db,
+            sale: true,
+            products: products,
+            initialProduct: cable,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      // Clear button is hidden when search is empty.
+      expect(find.byTooltip('Clear search'), findsNothing);
+
+      // Searching by category matches Wireless Mouse.
+      final searchField = find.descendant(
+        of: find.byType(AppSearchField),
+        matching: find.byType(TextField),
+      );
+      await t.enterText(searchField, 'peripherals');
+      await t.pumpAndSettle();
+      expect(
+        find.widgetWithText(ProductResultTile, 'Wireless Mouse'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Clear search'), findsOneWidget);
+
+      // Tapping clear button clears text and hides results.
+      await t.tap(find.byTooltip('Clear search'));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(searchField).controller!.text, isEmpty);
+      expect(find.byType(ProductResultTile), findsNothing);
+      expect(find.byTooltip('Clear search'), findsNothing);
+
+      // Searching an already-added product keeps it visible with "In cart" state.
+      await t.enterText(searchField, 'accessories');
+      await t.pumpAndSettle();
+      final tile = find.widgetWithText(ProductResultTile, 'USB-C Cable');
+      expect(tile, findsOneWidget);
+      expect(find.text('In cart'), findsOneWidget);
+      expect(find.text('No matching products.'), findsNothing);
+      expect(t.widget<ProductResultTile>(tile).added, isTrue);
+
+      // Tapping an already-added tile does not duplicate the line item.
+      await t.tap(tile);
+      await t.pumpAndSettle();
+      expect(find.text('ITEMS · 1'), findsOneWidget);
+
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 }

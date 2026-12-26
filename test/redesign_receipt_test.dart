@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -13,6 +12,8 @@ import 'package:smart_khata_app/app/redesign_models.dart';
 import 'package:smart_khata_app/app/redesign_widgets.dart';
 import 'package:smart_khata_app/data/shop_database.dart';
 import 'package:smart_khata_app/data/trade.dart';
+
+import 'test_fonts.dart';
 
 ReceiptData fixture(int count) => ReceiptData(
   shop: 'Smart shop',
@@ -61,21 +62,7 @@ class FakeShare extends ReceiptShare {
 }
 
 void main() {
-  setUpAll(() async {
-    final config =
-        jsonDecode(await File('.dart_tool/package_config.json').readAsString())
-            as Map<String, dynamic>;
-    final root = Uri.parse('${config['flutterRoot']}/');
-    final loader = FontLoader('Roboto');
-    for (final weight in ['regular', 'medium', 'bold']) {
-      loader.addFont(
-        File.fromUri(
-          root.resolve('bin/cache/artifacts/material_fonts/roboto-$weight.ttf'),
-        ).readAsBytes().then(ByteData.sublistView),
-      );
-    }
-    await loader.load();
-  });
+  setUpAll(() => loadTestFonts(includeIcons: false));
   for (final count in [1, 6]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets(
@@ -337,5 +324,143 @@ void main() {
         },
       );
     }
+  }
+  testWidgets(
+    'receipt screen fits 320dp without clipping, has 48dp text share button, and separates error copy from Retry',
+    (t) async {
+      t.view.physicalSize = const Size(320, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final db = ShopDatabase.testing(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.addProduct('Cable', 'C', '', 20000, null);
+      final id = (await db.products()).single.read<String>('id');
+      await db.openShop('open', 'Shop', 100000, [OpeningLine(id, 2, 10000)]);
+      final sale = await db.postTrade(
+        operationId: 'sale',
+        sale: true,
+        lines: [TradeLine(id, 1, 20000)],
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: ReceiptScreen(db: db, transactionId: sale),
+        ),
+      );
+      await t.pumpAndSettle();
+      final preview = t.getRect(find.byType(ReceiptCard));
+      expect(preview.left, greaterThanOrEqualTo(0));
+      expect(preview.right, lessThanOrEqualTo(320));
+      expect(
+        t.getSize(find.widgetWithText(TextButton, 'Share as text')).height,
+        greaterThanOrEqualTo(AppTokens.touch),
+      );
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: ReceiptScreen(db: db, transactionId: 'missing-id'),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Could not load receipt.'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Retry'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'TradeSavedPage Purchase uses SectionCard with TradeReviewItem, Unicode multiply, Freight and Total',
+    (t) async {
+      final db = ShopDatabase.testing(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.addProduct('Cable', 'C', '', 20000, null);
+      final id = (await db.products()).single.read<String>('id');
+      await db.openShop('open', 'Shop', 200000, []);
+      final purchase = await db.postTrade(
+        operationId: 'buy-saved',
+        sale: false,
+        lines: [TradeLine(id, 3, 10000)],
+        freight: 2500,
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: TradeSavedPage(db: db, sale: false, id: purchase),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.byType(SectionCard), findsOneWidget);
+      expect(find.text('Cable\u00a0×\u00a03'), findsOneWidget);
+      expect(find.text('Cable x 3'), findsNothing);
+      final freightRow = t.widget<MoneyRow>(
+        find
+            .ancestor(of: find.text('Freight'), matching: find.byType(MoneyRow))
+            .first,
+      );
+      expect(freightRow.amount, 2500);
+      expect(freightRow.rowCurrency, isTrue);
+      final totalRow = t.widget<MoneyRow>(
+        find
+            .ancestor(of: find.text('Total'), matching: find.byType(MoneyRow))
+            .first,
+      );
+      expect(totalRow.amount, 32500);
+      expect(totalRow.rowCurrency, isTrue);
+      expect(find.text('Paid in cash'), findsOneWidget);
+      final newPurchaseRect = t.getRect(
+        find.widgetWithText(OutlinedButton, 'New purchase'),
+      );
+      final doneRect = t.getRect(find.widgetWithText(TextButton, 'Done'));
+      expect(doneRect.top - newPurchaseRect.bottom, greaterThanOrEqualTo(8));
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  for (final scale in [1.0, 2.0]) {
+    testWidgets(
+      'TradeSavedPage Sale fits 320dp at $scale scale without nested scroll and spaces footer actions',
+      (t) async {
+        t.view.physicalSize = const Size(320, 800);
+        t.view.devicePixelRatio = 1;
+        t.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        final db = ShopDatabase.testing(NativeDatabase.memory());
+        addTearDown(db.close);
+        await db.addProduct('Cable', 'C', '', 20000, null);
+        final id = (await db.products()).single.read<String>('id');
+        await db.openShop('open', 'Shop', 100000, [OpeningLine(id, 3, 10000)]);
+        final sold = await db.postTrade(
+          operationId: 'sell-320',
+          sale: true,
+          lines: [TradeLine(id, 1, 20000)],
+        );
+        await t.pumpWidget(
+          MaterialApp(
+            theme: khataLightTheme(),
+            home: TradeSavedPage(db: db, sale: true, id: sold),
+          ),
+        );
+        await t.pumpAndSettle();
+        final cardRect = t.getRect(find.byType(ReceiptCard));
+        expect(cardRect.left, greaterThanOrEqualTo(0));
+        expect(cardRect.right, lessThanOrEqualTo(320));
+        expect(find.byType(SingleChildScrollView), findsOneWidget);
+        final shareRect = t.getRect(
+          find.widgetWithText(FilledButton, 'Share receipt'),
+        );
+        final newSaleRect = t.getRect(
+          find.widgetWithText(OutlinedButton, 'New sale'),
+        );
+        final doneRect = t.getRect(find.widgetWithText(TextButton, 'Done'));
+        expect(newSaleRect.top - shareRect.bottom, greaterThanOrEqualTo(8));
+        expect(doneRect.top - newSaleRect.bottom, greaterThanOrEqualTo(8));
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
   }
 }

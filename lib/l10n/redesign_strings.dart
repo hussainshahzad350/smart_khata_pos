@@ -112,6 +112,8 @@ abstract final class R {
   static const cancelConsequence = "The entry will be reversed.";
   static String pieces(int count) => count == 1 ? "1 piece" : "$count pieces";
   static String items(int count) => count == 1 ? "1 item" : "$count items";
+  static String productsCount(int count) =>
+      count == 1 ? "1 product" : "$count products";
   static String lowStockCount(int count) =>
       count == 1 ? "1 item low on stock" : "$count items low on stock";
   static String inStock(int count) => "In stock $count";

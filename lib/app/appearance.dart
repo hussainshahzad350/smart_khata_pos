@@ -118,7 +118,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     onTap: () => choose(option),
                   ),
                 if (saving) const LinearProgressIndicator(),
-                if (error != null) InfoBanner(error!, error: true),
+                if (error != null) ...[
+                  const SizedBox(height: AppTokens.compactGap),
+                  InfoBanner(error!, error: true),
+                ],
               ],
             ),
           ),

@@ -9,7 +9,7 @@ class StockTag extends StatelessWidget {
   final String label;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+    padding: const EdgeInsetsDirectional.symmetric(vertical: 4, horizontal: 8),
     decoration: BoxDecoration(
       color: context.khata.canvas,
       borderRadius: BorderRadius.circular(6),
@@ -42,8 +42,8 @@ class TradeLineLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.khata;
-    final total = SizedBox(
-      width: 64,
+    Widget totalBox(double maxWidth) => ConstrainedBox(
+      constraints: BoxConstraints(minWidth: 64, maxWidth: maxWidth),
       child: amount == null
           ? null
           : AmountText(
@@ -52,13 +52,13 @@ class TradeLineLayout extends StatelessWidget {
               rowCurrency: true,
             ),
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 36,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 2, 0),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
             child: Row(
               children: [
                 Expanded(
@@ -80,51 +80,83 @@ class TradeLineLayout extends StatelessWidget {
                     child: StockTag(stock),
                   ),
                 ),
-                Transform.translate(offset: const Offset(14, 0), child: remove),
+                remove,
               ],
             ),
           ),
-          const SizedBox(height: 6),
-          LayoutBuilder(
-            builder: (context, bounds) {
-              final scaler = MediaQuery.textScalerOf(context);
-              final available = bounds.maxWidth - 112 - 64 - 12 - 12;
-              final reflow =
-                  available < 88 ||
-                  (scaler.scale(1) > AppTokens.largeTextThreshold &&
-                      available < scaler.scale(15) * VisualTokens.priceDigits);
-              return reflow
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [quantity, total],
-                        ),
-                        const SizedBox(height: 8),
-                        price,
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        quantity,
-                        const SizedBox(width: 12),
-                        Expanded(child: price),
-                        const SizedBox(width: 12),
-                        total,
-                      ],
-                    );
-            },
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LayoutBuilder(
+                builder: (context, bounds) {
+                  final scaler = MediaQuery.textScalerOf(context);
+                  final available = bounds.maxWidth - 112 - 64 - 12 - 12;
+                  final reflow =
+                      available < 88 ||
+                      (scaler.scale(1) > AppTokens.largeTextThreshold &&
+                          available <
+                              scaler.scale(15) * VisualTokens.priceDigits);
+                  final inlineTotalMax = (bounds.maxWidth - 112 - 24 - 88)
+                      .clamp(64.0, AppTokens.activityAmountWidth);
+                  return reflow
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                quantity,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: totalBox(
+                                      AppTokens.activityAmountWidth,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            price,
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            quantity,
+                            const SizedBox(width: 12),
+                            Expanded(child: price),
+                            const SizedBox(width: 12),
+                            totalBox(inlineTotalMax),
+                          ],
+                        );
+                },
+              ),
+              if (helper != null || error != null) ...[
+                const SizedBox(height: 6),
+                if (helper != null)
+                  Text(
+                    helper!,
+                    style: TextStyle(
+                      fontSize: AppTokens.caption,
+                      color: p.grey,
+                    ),
+                  ),
+                if (error != null)
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      fontSize: AppTokens.caption,
+                      color: p.error,
+                    ),
+                  ),
+              ],
+            ],
           ),
-          if (helper != null || error != null) ...[
-            const SizedBox(height: 6),
-            if (helper != null)
-              Text(helper!, style: TextStyle(fontSize: 12, color: p.grey)),
-            if (error != null)
-              Text(error!, style: TextStyle(fontSize: 12, color: p.error)),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -148,8 +180,8 @@ class TradePriceField extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.khata;
     return Container(
-      height: 40,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: p.canvas,
         border: Border.all(color: p.border),
@@ -159,7 +191,10 @@ class TradePriceField extends StatelessWidget {
         children: [
           Text(
             'PKR',
-            style: VisualTokens.micro.copyWith(fontSize: 10, color: p.grey),
+            style: VisualTokens.micro.copyWith(
+              fontSize: VisualTokens.pricePrefixSize,
+              color: p.grey,
+            ),
           ),
           const SizedBox(width: VisualTokens.currencyGap),
           Expanded(
@@ -177,7 +212,6 @@ class TradePriceField extends StatelessWidget {
                 textAlignVertical: TextAlignVertical.center,
                 style: VisualTokens.numStat,
                 decoration: null,
-                scrollPadding: EdgeInsets.zero,
               ),
             ),
           ),

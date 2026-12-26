@@ -5,7 +5,8 @@ abstract final class AppStrings {
   static const setup = 'Set up my shop', restore = 'Restore backup';
   static const reassurance =
       'Works offline. No sign-up. Your records stay on this phone.';
-  static const stockValue = 'Stock value', totalWorth = 'Total worth';
+  static const stockValue = 'Stock at cost', totalWorth = 'Total worth';
+  static const sellingPrice = 'Selling price';
   static const costOfItemsSold = 'Cost of items sold';
   static const profit = 'Profit', salesProfit = 'Profit from sales';
   static const timeZone = 'Time zone';

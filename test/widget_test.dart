@@ -131,4 +131,66 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await db.close();
   });
+
+  testWidgets(
+    '3-day stale backup cadence drives More tab Badge, Backup due chip, and Home reminder',
+    (tester) async {
+      final db = ShopDatabase.testing(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.openShop('open-cadence', 'Cadence Shop', 100000, []);
+
+      final twoDaysAgo = DateTime.now()
+          .toUtc()
+          .subtract(const Duration(days: 2))
+          .toIso8601String();
+      await db.customStatement('UPDATE settings SET last_backup_at_utc=?', [
+        twoDaysAgo,
+      ]);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [databaseProvider.overrideWithValue(db)],
+          child: const SmartKhataApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final moreDestFresh = tester.widget<NavigationDestination>(
+        find.widgetWithText(NavigationDestination, 'More'),
+      );
+      expect((moreDestFresh.icon as Badge).isLabelVisible, isFalse);
+      expect(find.textContaining('Backup overdue'), findsNothing);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Backup due'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+
+      final threeDaysAgo = DateTime.now()
+          .toUtc()
+          .subtract(const Duration(days: 3))
+          .toIso8601String();
+      await db.customStatement('UPDATE settings SET last_backup_at_utc=?', [
+        threeDaysAgo,
+      ]);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [databaseProvider.overrideWithValue(db)],
+          child: const SmartKhataApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final moreDestOverdue = tester.widget<NavigationDestination>(
+        find.widgetWithText(NavigationDestination, 'More'),
+      );
+      expect((moreDestOverdue.icon as Badge).isLabelVisible, isTrue);
+      expect(
+        find.text('Backup overdue. Last backup 3 days ago'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Backup due'), findsOneWidget);
+      expect(find.text('Appearance and shop info'), findsOneWidget);
+      expect(find.text('Shop name and preferences'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

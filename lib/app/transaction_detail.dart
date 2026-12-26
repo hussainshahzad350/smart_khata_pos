@@ -76,89 +76,220 @@ class _TransactionDetail extends ConsumerWidget {
                 ],
               ),
             ),
-            data: (d) => ListView(
-              padding: const EdgeInsetsDirectional.all(AppTokens.gap),
-              children: [
-                Text(
-                  '${d.title} ${d.number}',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                Text('${readableDate(d.day)} · ${d.time}'),
-                if (d.type == 'INVESTMENT' && d.stockOnly)
-                  Text(R.items(d.items.length)),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: StatusChip(
-                    label: d.cancelled ? R.cancelled : R.posted,
-                    icon: d.cancelled
-                        ? Icons.cancel_outlined
-                        : Icons.check_circle_outline,
-                  ),
-                ),
-                const SizedBox(height: AppTokens.compactGap),
-                for (final item in d.items) ...[
-                  if (d.type == 'SALE' || d.type == 'PURCHASE') ...[
-                    MoneyRow(label: item.name, amount: item.amount),
-                    UnitPriceText(
-                      quantity: item.quantity,
-                      price: item.unitPrice,
+            data: (d) {
+              final large =
+                  MediaQuery.textScalerOf(context).scale(1) >
+                  AppTokens.largeTextThreshold;
+              final showTotal =
+                  !d.stockOnly && d.type != 'STOCK_LOSS' && d.type != 'OPENING';
+              final showFreight = d.type == 'PURCHASE' && d.freight > 0;
+              final hasBody = d.items.isNotEmpty || showTotal;
+              final hasRef = d.reference?.isNotEmpty == true;
+              final hasNote = d.note?.isNotEmpty == true;
+              final showOnlyLatest =
+                  !d.canCancel &&
+                  !d.cancelled &&
+                  d.originalId == null &&
+                  d.type != 'OPENING' &&
+                  d.latestId != null;
+              final hasExtra =
+                  hasRef ||
+                  hasNote ||
+                  d.reversalId != null ||
+                  d.originalId != null ||
+                  showOnlyLatest;
+              final statusChip = StatusChip(
+                label: d.cancelled ? R.cancelled : R.posted,
+                icon: d.cancelled
+                    ? Icons.cancel_outlined
+                    : Icons.check_circle_outline,
+                tone: d.cancelled ? StatusTone.error : StatusTone.positive,
+              );
+              final headerTitle = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${d.title} ${d.number}',
+                    style: VisualTokens.tradeTitle.copyWith(
+                      color: context.khata.ink,
                     ),
-                  ] else
-                    Text(R.namedQuantity(item.name, item.quantity)),
-                  const SizedBox(height: AppTokens.innerGap),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${readableDate(d.day)} · ${d.time}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ],
-                if (!d.stockOnly &&
-                    d.type != 'STOCK_LOSS' &&
-                    d.type != 'OPENING') ...[
-                  MoneyRow(label: R.total, amount: d.total),
-                  const Text(R.paymentCash),
-                ],
-                if (d.reference?.isNotEmpty == true)
-                  Text(R.invoice(d.reference!)),
-                if (d.note?.isNotEmpty == true) Text(R.note(d.note!)),
-                const SizedBox(height: AppTokens.compactGap),
-                if (d.type == 'SALE')
-                  FilledButton(
-                    onPressed: () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            ReceiptScreen(db: db, transactionId: id),
+              );
+              return ListView(
+                padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                children: [
+                  SectionCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (large) ...[
+                          headerTitle,
+                          const SizedBox(height: AppTokens.innerGap),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: statusChip,
+                          ),
+                        ] else
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: headerTitle),
+                              const SizedBox(width: AppTokens.innerGap),
+                              statusChip,
+                            ],
+                          ),
+                        if (d.type == 'INVESTMENT' && d.stockOnly) ...[
+                          const SizedBox(height: AppTokens.innerGap),
+                          Text(
+                            R.items(d.items.length),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (hasBody) ...[
+                    const SizedBox(height: AppTokens.compactGap),
+                    SectionCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < d.items.length; i++) ...[
+                            if (i > 0) const Divider(height: AppTokens.gap),
+                            if (d.type == 'SALE' || d.type == 'PURCHASE') ...[
+                              MoneyRow(
+                                label: d.items[i].name,
+                                amount: d.items[i].amount,
+                                numberStyle: VisualTokens.numRow,
+                                rowCurrency: true,
+                              ),
+                              UnitPriceText(
+                                quantity: d.items[i].quantity,
+                                price: d.items[i].unitPrice,
+                              ),
+                            ] else
+                              Text(
+                                R.namedQuantity(
+                                  d.items[i].name,
+                                  d.items[i].quantity,
+                                ),
+                                style: VisualTokens.title15.copyWith(
+                                  color: context.khata.ink,
+                                ),
+                              ),
+                          ],
+                          if (showFreight) ...[
+                            if (d.items.isNotEmpty)
+                              const Divider(height: AppTokens.gap),
+                            MoneyRow(
+                              label: R.freightLabel,
+                              amount: d.freight,
+                              numberStyle: VisualTokens.numRow,
+                              rowCurrency: true,
+                            ),
+                          ],
+                          if (showTotal) ...[
+                            if (d.items.isNotEmpty || showFreight)
+                              const Divider(height: AppTokens.gap),
+                            MoneyRow(
+                              label: R.total,
+                              amount: d.total,
+                              numberStyle: VisualTokens.numRow.copyWith(
+                                fontWeight: AppTokens.weightBold,
+                              ),
+                              rowCurrency: true,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              R.paymentCash,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    child: const Text(R.viewReceipt),
-                  ),
-                if (d.canCancel)
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: context.khata.error,
+                  ],
+                  if (hasExtra) ...[
+                    const SizedBox(height: AppTokens.compactGap),
+                    SectionCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (hasRef) Text(R.invoice(d.reference!)),
+                          if (hasRef && hasNote)
+                            const SizedBox(height: AppTokens.innerGap),
+                          if (hasNote) Text(R.note(d.note!)),
+                          if ((hasRef || hasNote) &&
+                              (d.reversalId != null ||
+                                  d.originalId != null ||
+                                  showOnlyLatest))
+                            const Divider(height: AppTokens.gap),
+                          if (d.reversalId != null)
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton(
+                                onPressed: () => open(d.reversalId!),
+                                child: const Text(R.viewCancellation),
+                              ),
+                            ),
+                          if (d.originalId != null)
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton(
+                                onPressed: () => open(d.originalId!),
+                                child: const Text(R.viewOriginal),
+                              ),
+                            ),
+                          if (showOnlyLatest) ...[
+                            Text(
+                              R.onlyLatest(d.latestNumber!),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton(
+                                onPressed: () => open(d.latestId!),
+                                child: Text(R.goTo(d.latestNumber!)),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                    onPressed: () => cancel(d),
-                    child: const Text(R.cancelEntry),
-                  ),
-                if (d.reversalId != null)
-                  TextButton(
-                    onPressed: () => open(d.reversalId!),
-                    child: const Text(R.viewCancellation),
-                  ),
-                if (d.originalId != null)
-                  TextButton(
-                    onPressed: () => open(d.originalId!),
-                    child: const Text(R.viewOriginal),
-                  ),
-                if (!d.canCancel &&
-                    !d.cancelled &&
-                    d.originalId == null &&
-                    d.type != 'OPENING' &&
-                    d.latestId != null) ...[
-                  Text(R.onlyLatest(d.latestNumber!)),
-                  TextButton(
-                    onPressed: () => open(d.latestId!),
-                    child: Text(R.goTo(d.latestNumber!)),
-                  ),
+                  ],
+                  if (d.type == 'SALE' || d.canCancel)
+                    const SizedBox(height: AppTokens.compactGap),
+                  if (d.type == 'SALE')
+                    FilledButton(
+                      onPressed: () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              ReceiptScreen(db: db, transactionId: id),
+                        ),
+                      ),
+                      child: const Text(R.viewReceipt),
+                    ),
+                  if (d.type == 'SALE' && d.canCancel)
+                    const SizedBox(height: AppTokens.innerGap),
+                  if (d.canCancel)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: context.khata.error,
+                      ),
+                      onPressed: () => cancel(d),
+                      child: const Text(R.cancelEntry),
+                    ),
                 ],
-              ],
-            ),
+              );
+            },
           ),
     );
   }
@@ -216,11 +347,18 @@ class _CancelEntrySheetState extends ConsumerState<CancelEntrySheet> {
             : recordLabel(widget.detail.type).toLowerCase(),
       ),
       actions: [
-        TextButton(
-          style: TextButton.styleFrom(foregroundColor: context.khata.error),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: context.khata.error,
+            foregroundColor: context.khata.dark
+                ? AppTokens.ink
+                : VisualTokens.onHero,
+            minimumSize: const Size(0, AppTokens.touch),
+          ),
           onPressed: busy || reason.text.trim().isEmpty ? null : save,
           child: Text(busy ? R.saving : R.cancelEntry),
         ),
+        const SizedBox(height: AppTokens.innerGap),
         TextButton(
           onPressed: busy ? null : () => Navigator.pop(context, false),
           child: const Text(R.keep),
@@ -242,7 +380,10 @@ class _CancelEntrySheetState extends ConsumerState<CancelEntrySheet> {
               ? R.saleConsequence
               : R.cancelConsequence,
         ),
-        if (error != null) InfoBanner(error!, error: true),
+        if (error != null) ...[
+          const SizedBox(height: AppTokens.compactGap),
+          InfoBanner(error!, error: true),
+        ],
       ],
     ),
   );

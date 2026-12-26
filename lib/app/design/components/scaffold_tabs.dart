@@ -98,7 +98,7 @@ class KhataScaffold extends StatelessWidget {
         children: [
           if (subtitle != null && subtitle!.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const EdgeInsetsDirectional.fromSTEB(
                 AppTokens.gap,
                 AppTokens.innerGap,
                 AppTokens.gap,
@@ -111,7 +111,9 @@ class KhataScaffold extends StatelessWidget {
             ),
           if (headerTabs != null)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppTokens.gap),
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: AppTokens.gap,
+              ),
               child: headerTabs!,
             ),
           Expanded(child: body),

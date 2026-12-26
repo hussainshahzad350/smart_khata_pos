@@ -49,3 +49,7 @@ app.*.map.json
 
 # Generated installable builds
 /output/
+
+# Generated Flutter golden test failure diffs
+/test/failures/
+
