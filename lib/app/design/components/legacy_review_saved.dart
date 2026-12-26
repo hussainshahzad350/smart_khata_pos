@@ -99,8 +99,8 @@ class ReviewPage extends StatefulWidget {
     required this.amountLabel,
     required this.amount,
     required this.rows,
-    required this.before,
-    required this.after,
+    this.before,
+    this.after,
     required this.onConfirm,
     this.note,
     this.noteContent,
@@ -108,7 +108,8 @@ class ReviewPage extends StatefulWidget {
     this.destructive = false,
   });
   final String title, amountLabel, confirmLabel;
-  final int amount, before, after;
+  final int amount;
+  final int? before, after;
   final Map<String, Object> rows;
   final String? note;
   final Widget? noteContent;
@@ -165,8 +166,10 @@ class _ReviewPageState extends State<ReviewPage> {
             child: PrimaryButton(
               style: widget.destructive
                   ? FilledButton.styleFrom(
-                      backgroundColor: KhataTokens.error,
-                      foregroundColor: Colors.white,
+                      backgroundColor: context.khata.error,
+                      foregroundColor: context.khata.dark
+                          ? AppTokens.ink
+                          : VisualTokens.onHero,
                     )
                   : null,
               onPressed: saving ? null : confirm,
@@ -232,36 +235,38 @@ class _ReviewPageState extends State<ReviewPage> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: context.khata.info,
-              borderRadius: BorderRadius.circular(14),
+          if (widget.before != null && widget.after != null) ...[
+            const SizedBox(height: AppTokens.gap),
+            Container(
+              padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+              decoration: BoxDecoration(
+                color: context.khata.info,
+                borderRadius: BorderRadius.circular(AppTokens.radius),
+              ),
+              child: MetricGrid(
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Cash before'),
+                      MoneyText(widget.before!, size: 20),
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Cash after'),
+                      MoneyText(
+                        widget.after!,
+                        size: 20,
+                        color: context.khata.violet,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            child: MetricGrid(
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Cash before'),
-                    MoneyText(widget.before, size: 20),
-                  ],
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Cash after'),
-                    MoneyText(
-                      widget.after,
-                      size: 20,
-                      color: context.khata.violet,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+          ],
           if (widget.note != null || widget.noteContent != null) ...[
             const SizedBox(height: 16),
             InfoBanner(widget.note ?? '', content: widget.noteContent),
@@ -302,15 +307,14 @@ class SavedPage extends StatelessWidget {
       tab: true,
       footer: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: double.infinity,
-            child: PrimaryButton(
-              onPressed: () => home(context),
-              child: const Text('Back to Home'),
-            ),
+          PrimaryButton(
+            onPressed: () => home(context),
+            child: const Text('Back to Home'),
           ),
-          if (receipt.secondary != null)
+          if (receipt.secondary != null) ...[
+            const SizedBox(height: AppTokens.innerGap),
             OutlinedButton(
               onPressed: () => Navigator.push(
                 context,
@@ -318,6 +322,7 @@ class SavedPage extends StatelessWidget {
               ),
               child: Text(receipt.secondaryLabel ?? 'View in History'),
             ),
+          ],
         ],
       ),
       body: ListView(

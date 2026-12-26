@@ -188,6 +188,8 @@ void main() {
       await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
       await tester.pumpAndSettle();
       expect(find.text('Backup due'), findsOneWidget);
+      expect(find.text('Appearance and shop info'), findsOneWidget);
+      expect(find.text('Shop name and preferences'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );

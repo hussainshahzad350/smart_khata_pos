@@ -5,6 +5,7 @@ import '../core/finance.dart';
 import '../l10n/redesign_strings.dart';
 import 'design.dart';
 import 'redesign_models.dart' show recordLabel;
+import 'redesign_widgets.dart' show LoadingSkeleton;
 
 String _signedPieces(int delta) {
   final sign = delta > 0
@@ -60,28 +61,37 @@ class _LedgerDetailPageState extends State<LedgerDetailPage> {
             ),
           );
         }
-        if (!s.hasData) return const Center(child: CircularProgressIndicator());
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (s.data!.isEmpty) const Text('No stock movements yet.'),
-            for (final row in s.data!)
-              SurfaceCard(
-                padding: EdgeInsets.zero,
-                child: ListTile(
-                  title: Text(
-                    widget.product
-                        ? '${recordLabel(row.read<String>('type'), existingStock: true)} · ${readableDate(row.read<String>('local_day'))}'
-                        : row.read<String>('name'),
-                  ),
-                  subtitle: Text(
-                    widget.product
-                        ? '${_signedPieces(row.read<int>('quantity_delta'))} · ${money(row.read<int>('value_delta_paisa'))} cost change'
-                        : '${R.pieces(row.read<int>('quantity'))} × ${money(row.read<int>('unit_price_paisa'))}\nRecorded cost: ${money(row.read<int>('cost_paisa'))}\nFreight: ${money(row.read<int>('allocated_freight_paisa'))}',
-                  ),
+        if (!s.hasData) return const LoadingSkeleton();
+        final rows = s.data!;
+        if (rows.isEmpty) {
+          return ListView(
+            padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+            children: const [Text('No stock movements yet.')],
+          );
+        }
+        return ListView.separated(
+          padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+          itemCount: rows.length,
+          separatorBuilder: (_, _) =>
+              const SizedBox(height: AppTokens.compactGap),
+          itemBuilder: (_, index) {
+            final row = rows[index];
+            return SurfaceCard(
+              padding: EdgeInsets.zero,
+              child: ListTile(
+                title: Text(
+                  widget.product
+                      ? '${recordLabel(row.read<String>('type'), existingStock: true)} · ${readableDate(row.read<String>('local_day'))}'
+                      : row.read<String>('name'),
+                ),
+                subtitle: Text(
+                  widget.product
+                      ? '${_signedPieces(row.read<int>('quantity_delta'))} · ${money(row.read<int>('value_delta_paisa'))} cost change'
+                      : '${R.pieces(row.read<int>('quantity'))} × ${money(row.read<int>('unit_price_paisa'))}\nRecorded cost: ${money(row.read<int>('cost_paisa'))}\nFreight: ${money(row.read<int>('allocated_freight_paisa'))}',
                 ),
               ),
-          ],
+            );
+          },
         );
       },
     ),

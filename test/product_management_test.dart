@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'package:drift/drift.dart' show QueryRow;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_khata_app/app/app.dart';
+import 'package:smart_khata_app/app/design.dart';
+import 'package:smart_khata_app/app/redesign_widgets.dart';
 import 'package:smart_khata_app/app/trade_page.dart';
 import 'package:smart_khata_app/data/shop_database.dart';
 import 'package:smart_khata_app/data/trade.dart';
@@ -266,9 +270,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tap(tester, 'USB Mouse');
-      expect(find.text('Purchase this product'), findsNothing);
+      expect(find.text('Buy this product'), findsNothing);
       await tap(tester, 'Unarchive product');
-      expect(find.text('Purchase this product'), findsOneWidget);
+      expect(find.text('Buy this product'), findsOneWidget);
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await tester.pumpAndSettle();
       expect(find.text('USB Mouse'), findsNothing);
@@ -417,9 +421,64 @@ void main() {
 
       await tap(tester, 'All items');
       await tap(tester, 'USB Mouse');
-      expect(find.text('Stock at cost · PKR 2,000'), findsOneWidget);
+      expect(find.text('Average cost'), findsOneWidget);
+      expect(find.text('PKR 400'), findsOneWidget);
+      expect(find.text('Stock at cost'), findsOneWidget);
+      expect(find.text('PKR 2,000'), findsOneWidget);
       expect(find.textContaining('Stock value'), findsNothing);
+      expect(find.text('Buy this product'), findsOneWidget);
+      expect(find.text('Purchase this product'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'ProductPage uses MoneyInputFormatter on price and InfoBanner for errors',
+    (tester) async {
+      await mount(tester);
+      await tap(tester, 'Add product');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Selling price (PKR)'),
+        '12500.50',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Selling price (PKR)'),
+            )
+            .controller!
+            .text,
+        '12,500.50',
+      );
+      await tap(tester, 'Save product');
+      expect(find.byType(InfoBanner), findsOneWidget);
+      expect(find.text('Enter a product name.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('LedgerDetailPage renders LoadingSkeleton while loading', (
+    tester,
+  ) async {
+    final completer = Completer<List<QueryRow>>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: khataLightTheme(),
+        home: LedgerDetailPage(
+          title: 'Stock movements',
+          product: true,
+          load: () => completer.future,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(LoadingSkeleton), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    completer.complete(const []);
+    await tester.pumpAndSettle();
+    expect(find.byType(LoadingSkeleton), findsNothing);
+    expect(find.text('No stock movements yet.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

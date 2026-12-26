@@ -195,4 +195,170 @@ void main() {
     expect(find.byType(HistoryRedesign), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'Count cash shows live difference preview, hides expense categories, and preserves Cash before/after',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: CashPage(db: db, kind: CashKind.adjustment),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Expense category dropdown must be hidden on Count cash.
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+
+      final countField = find.widgetWithText(
+        TextField,
+        'Actual counted cash (PKR)',
+      );
+      await tester.enterText(countField, '50500');
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(countField).controller!.text, '50,500');
+      expect(find.text('Current cash'), findsOneWidget);
+      expect(find.text('Entered count'), findsOneWidget);
+      expect(find.text('Difference'), findsOneWidget);
+      expect(find.text('Surplus'), findsOneWidget);
+      expect(find.text('PKR +500'), findsOneWidget);
+
+      await tester.enterText(countField, '49200');
+      await tester.pumpAndSettle();
+      expect(find.text('Shortage'), findsOneWidget);
+      expect(find.text('PKR −800'), findsOneWidget);
+
+      await tester.enterText(countField, '50000');
+      await tester.pumpAndSettle();
+      expect(find.text('Matches current cash'), findsOneWidget);
+
+      await tester.enterText(countField, '50500');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Reason / note'),
+        'Evening count',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Review entry'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReviewPage), findsOneWidget);
+      expect(find.text('Cash before'), findsOneWidget);
+      expect(find.text('Cash after'), findsOneWidget);
+      await tester.tap(find.text('Confirm entry'));
+      await tester.pumpAndSettle();
+      expect(await db.cash(), 5050000);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  for (final kind in [
+    CashKind.investment,
+    CashKind.withdrawal,
+    CashKind.income,
+  ]) {
+    testWidgets(
+      '${kind.name} hides expense categories, formats money, and preserves Cash before/after',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: khataLightTheme(),
+            home: CashPage(db: db, kind: kind),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+        final amountField = find.widgetWithText(TextField, 'Amount (PKR)');
+        await tester.enterText(amountField, '1500');
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(amountField).controller!.text, '1,500');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Reason / note'),
+          'Test ${kind.name}',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Review entry'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ReviewPage), findsOneWidget);
+        expect(find.text('Cash before'), findsOneWidget);
+        expect(find.text('Cash after'), findsOneWidget);
+        await tester.tap(find.text('Confirm entry'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets(
+    'Stock loss filters out zero-stock items, shows stock qty, and omits Cash before/after',
+    (tester) async {
+      await db.addProduct('USB Mouse', 'M', '', 70000, null);
+      await db.addProduct('Empty Cable', 'C', '', 20000, null);
+      final productsBefore = await db.products();
+      final mouseId = productsBefore
+          .firstWhere((p) => p.read<String>('name') == 'USB Mouse')
+          .read<String>('id');
+      await db.postExistingStock(
+        operationId: 'seed-mouse',
+        productId: mouseId,
+        quantity: 5,
+        unitCost: 40000,
+      );
+      final products = await db.products();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: CashPage(db: db, products: products),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      expect(find.text('USB Mouse (In stock 5)'), findsWidgets);
+      expect(find.textContaining('Empty Cable'), findsNothing);
+      await tester.tap(find.text('USB Mouse (In stock 5)').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Quantity (pieces)'),
+        '2',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Reason / note'),
+        'Damaged box',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Review entry'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReviewPage), findsOneWidget);
+      final review = tester.widget<ReviewPage>(find.byType(ReviewPage));
+      expect(review.before, isNull);
+      expect(review.after, isNull);
+      expect(find.text('Cash before'), findsNothing);
+      expect(find.text('Cash after'), findsNothing);
+      await tester.tap(find.text('Confirm entry'));
+      await tester.pumpAndSettle();
+      expect(await db.cash(), 5000000);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('Stock loss shows empty state when no products have stock', (
+    tester,
+  ) async {
+    await db.addProduct('Empty Cable', 'C', '', 20000, null);
+    final products = await db.products();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: khataLightTheme(),
+        home: CashPage(db: db, products: products),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No stock in hand'), findsOneWidget);
+    final reviewBtn = tester.widget<PrimaryButton>(find.byType(PrimaryButton));
+    expect(reviewBtn.onPressed, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

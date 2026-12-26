@@ -185,4 +185,64 @@ void main() {
     expect(find.text('Keep this note'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+
+  testWidgets(
+    'ReviewPage omits cash card when before/after are null and uses theme-aware destructive colors',
+    (t) async {
+      double contrast(Color a, Color b) {
+        final x = a.computeLuminance(), y = b.computeLuminance();
+        return ((x > y ? x : y) + .05) / ((x < y ? x : y) + .05);
+      }
+
+      for (final dark in [false, true]) {
+        await t.pumpWidget(
+          MaterialApp(
+            theme: dark ? khataDarkTheme() : khataLightTheme(),
+            home: ReviewPage(
+              title: 'Review loss',
+              amountLabel: 'Loss',
+              amount: 10000,
+              rows: const {'Quantity': '1 piece'},
+              destructive: true,
+              confirmLabel: 'Confirm delete',
+              onConfirm: () async =>
+                  const SavedReceipt('Saved', 'Done', {'Note': 'OK'}),
+            ),
+          ),
+        );
+        expect(find.text('Cash before'), findsNothing);
+        expect(find.text('Cash after'), findsNothing);
+        final btn = t.widget<FilledButton>(find.byType(FilledButton));
+        final bg = btn.style!.backgroundColor!.resolve({})!;
+        final fg = btn.style!.foregroundColor!.resolve({})!;
+        expect(contrast(fg, bg), greaterThanOrEqualTo(4.5));
+      }
+    },
+  );
+
+  testWidgets('SavedPage separates and stretches footer buttons consistently', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: khataLightTheme(),
+        home: SavedPage(
+          receipt: SavedReceipt(
+            'Entry saved',
+            'Cash entry recorded',
+            const {'Cash available': 5000000},
+            secondaryLabel: 'View in History',
+            secondary: (_) => const SizedBox(),
+          ),
+        ),
+      ),
+    );
+    final primaryRect = t.getRect(find.byType(PrimaryButton));
+    final secondaryRect = t.getRect(find.byType(OutlinedButton));
+    expect(
+      secondaryRect.top - primaryRect.bottom,
+      greaterThanOrEqualTo(AppTokens.innerGap),
+    );
+    expect(secondaryRect.width, closeTo(primaryRect.width, 0.01));
+  });
 }

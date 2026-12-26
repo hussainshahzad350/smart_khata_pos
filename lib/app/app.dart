@@ -589,16 +589,22 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                     subtitle: 'Sales, costs and profit',
                     onTap: () => _push(ReportsPage(db: db)),
                   ),
-                  const Divider(indent: 56),
+                  const Padding(
+                    padding: EdgeInsetsDirectional.only(start: 56),
+                    child: Divider(height: 1),
+                  ),
                   ActionRow(
                     icon: Icons.tune,
                     title: 'Settings',
-                    subtitle: 'Shop name and preferences',
+                    subtitle: 'Appearance and shop info',
                     onTap: () => _push(
                       SettingsPage(business: s.business ?? 'Not set up'),
                     ),
                   ),
-                  const Divider(indent: 56),
+                  const Padding(
+                    padding: EdgeInsetsDirectional.only(start: 56),
+                    child: Divider(height: 1),
+                  ),
                   ActionRow(
                     icon: Icons.info_outline,
                     title: 'About Smart Khata',
@@ -621,12 +627,14 @@ class _ShopHomeState extends ConsumerState<ShopHome>
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.lock_outline, size: 16),
-                SizedBox(width: 8),
+                const Icon(Icons.lock_outline, size: 16),
+                const SizedBox(width: 8),
                 Flexible(
                   child: Text(
                     'Your records stay on this device.',
-                    style: TextStyle(color: context.khata.grey, fontSize: 12),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: context.khata.grey),
                   ),
                 ),
               ],
@@ -1058,7 +1066,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (error != null) InfoBanner(error!, error: true),
+          if (error != null) ...[
+            InfoBanner(error!, error: true),
+            const SizedBox(height: AppTokens.compactGap),
+          ],
           ProductCard(product: product),
           const SizedBox(height: 16),
           SurfaceCard(
@@ -1070,14 +1081,23 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  'Average cost · ${q == 0 ? money(0) : money(stockCost(v, q, 1))}',
+                MoneyRow(
+                  label: 'Average cost',
+                  amount: q == 0 ? 0 : stockCost(v, q, 1),
                 ),
-                Text('${AppStrings.stockValue} · ${money(v)}'),
+                MoneyRow(label: AppStrings.stockValue, amount: v),
                 if (product.readNullable<String>('code') != null)
-                  Text('Code · ${product.read<String>('code')}'),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: 4),
+                    child: Text('Code · ${product.read<String>('code')}'),
+                  ),
                 if (product.readNullable<String>('category') != null)
-                  Text('Category · ${product.read<String>('category')}'),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: 4),
+                    child: Text(
+                      'Category · ${product.read<String>('category')}',
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1105,6 +1125,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                     ),
               child: Text(q == 0 ? 'Buy first' : 'Sell this product'),
             ),
+            const SizedBox(height: AppTokens.innerGap),
             OutlinedButton(
               onPressed: () => _openAndRefresh(
                 TradePage(
@@ -1114,8 +1135,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   initialProduct: product,
                 ),
               ),
-              child: const Text('Purchase this product'),
+              child: const Text('Buy this product'),
             ),
+            const SizedBox(height: AppTokens.innerGap),
             TextButton(
               onPressed: () => _openAndRefresh(
                 ExistingStockPage(
@@ -1189,7 +1211,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
       fields[2].text = p.readNullable<String>('category') ?? '';
       fields[3].text = money(
         p.read<int>('default_sale_price_paisa'),
-      ).replaceFirst('PKR ', '').replaceAll(',', '');
+      ).replaceFirst('PKR ', '');
       fields[4].text =
           p.readNullable<int>('low_stock_threshold')?.toString() ?? '';
     }
@@ -1232,7 +1254,9 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                     : i == 4
                     ? TextInputType.number
                     : TextInputType.text,
-                inputFormatters: i == 4
+                inputFormatters: i == 3
+                    ? const [MoneyInputFormatter()]
+                    : i == 4
                     ? [FilteringTextInputFormatter.digitsOnly]
                     : null,
                 decoration: InputDecoration(
@@ -1254,11 +1278,10 @@ class _ProductPageState extends ConsumerState<ProductPage> {
             const Text(
               'Changes apply to product details and future sales. Recorded quantities, prices and costs stay the same.',
             ),
-          if (error != null)
-            Text(
-              error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+          if (error != null) ...[
+            const SizedBox(height: AppTokens.compactGap),
+            InfoBanner(error!, error: true),
+          ],
         ],
       ),
     ),
@@ -1273,7 +1296,9 @@ class _ProductPageState extends ConsumerState<ProductPage> {
       if (fields[0].text.trim().isEmpty) {
         throw const FormatException('Enter a product name.');
       }
-      final price = parseMoney(fields[3].text.isEmpty ? '0' : fields[3].text);
+      final price = editableMoney(
+        fields[3].text.isEmpty ? '0' : fields[3].text,
+      );
       final threshold = fields[4].text.trim().isEmpty
           ? null
           : int.tryParse(fields[4].text);
@@ -1444,6 +1469,7 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
           TextField(
             controller: cash,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [MoneyInputFormatter()],
             decoration: const InputDecoration(
               labelText: 'Opening cash (PKR)',
               floatingLabelBehavior: FloatingLabelBehavior.always,
@@ -1484,6 +1510,7 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
+                      inputFormatters: const [MoneyInputFormatter()],
                       decoration: const InputDecoration(
                         labelText: 'Actual unit cost - PKR',
                       ),
@@ -1492,11 +1519,10 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
                 ),
               ),
             ),
-          if (error != null)
-            Text(
-              error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+          if (error != null) ...[
+            const SizedBox(height: AppTokens.compactGap),
+            InfoBanner(error!, error: true),
+          ],
           const SizedBox(height: 16),
         ],
       ),
@@ -1511,7 +1537,7 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
       if (name.text.trim().isEmpty) {
         throw const FormatException('Enter your business name.');
       }
-      final cashPaisa = parseMoney(cash.text);
+      final cashPaisa = editableMoney(cash.text);
       final lines = <OpeningLine>[];
       var stock = BigInt.zero;
       for (final id in quantities.keys) {
@@ -1525,7 +1551,7 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
             'Existing stock needs a positive whole quantity.',
           );
         }
-        final cost = parseMoney(costs[id]!.text);
+        final cost = editableMoney(costs[id]!.text);
         lines.add(OpeningLine(id, qty, cost));
         stock += BigInt.from(qty) * BigInt.from(cost);
       }

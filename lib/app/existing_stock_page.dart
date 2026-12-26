@@ -6,6 +6,7 @@ import '../data/shop_database.dart';
 import '../l10n/redesign_strings.dart';
 import 'app.dart' show ProductPage;
 import 'design.dart';
+import 'redesign_widgets.dart' show MoneyInputFormatter, editableMoney;
 import 'reports_page.dart';
 
 String _errorMessage(Object error) => switch (error) {
@@ -76,7 +77,7 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
     });
     try {
       final q = int.tryParse(quantity.text.trim()) ?? 0;
-      final unitCost = parseMoney(cost.text);
+      final unitCost = editableMoney(cost.text);
       final p = products
           .where((p) => p.read<String>('id') == product)
           .firstOrNull;
@@ -86,7 +87,6 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
         );
       }
       final value = checked(BigInt.from(q) * BigInt.from(unitCost));
-      final cash = await widget.db.cash();
       final stock = await widget.db.stock();
       final stockAfter = checked(BigInt.from(stock) + BigInt.from(value));
       final warning = await widget.db.postingDayWarning();
@@ -107,8 +107,6 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
               'Owner capital increase': value,
               if (savedNote.isNotEmpty) 'Note': savedNote,
             },
-            before: cash,
-            after: cash,
             confirmLabel: 'Confirm existing stock',
             note:
                 '${warning == null ? '' : '$warning\n'}Only add pieces already owned that are missing from your records. Cash and profit stay the same. New purchases belong in Buy.',
@@ -190,6 +188,7 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
             controller: cost,
             enabled: !reviewing,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [MoneyInputFormatter()],
             decoration: const InputDecoration(
               labelText: 'Cost per piece (PKR)',
             ),
@@ -200,7 +199,10 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
             enabled: !reviewing,
             decoration: const InputDecoration(labelText: 'Note (optional)'),
           ),
-          if (error != null) InfoBanner(error!, error: true),
+          if (error != null) ...[
+            const SizedBox(height: AppTokens.compactGap),
+            InfoBanner(error!, error: true),
+          ],
         ],
       ),
     ),

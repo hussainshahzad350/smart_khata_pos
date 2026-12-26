@@ -188,12 +188,23 @@ void main() {
         find.widgetWithText(TextField, 'Cost per piece (PKR)'),
         '1250.50',
       );
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Cost per piece (PKR)'),
+            )
+            .controller!
+            .text,
+        '1,250.50',
+      );
       await tap(tester, 'Review existing stock');
       expect(find.byType(ReviewPage), findsOneWidget);
       expect(await db.stock(), 0);
       final review = tester.widget<ReviewPage>(find.byType(ReviewPage));
-      expect(review.before, 5000000);
-      expect(review.after, 5000000);
+      expect(review.before, isNull);
+      expect(review.after, isNull);
+      expect(find.text('Cash before'), findsNothing);
+      expect(find.text('Cash after'), findsNothing);
       expect(review.amount, 375150);
       await tap(tester, 'Back to edit');
       expect(

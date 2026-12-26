@@ -1,7 +1,9 @@
 import 'reports_page.dart';
 import 'design.dart';
+import 'redesign_widgets.dart' show MoneyInputFormatter, editableMoney;
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 import '../core/finance.dart';
 import '../data/shop_database.dart';
@@ -42,10 +44,23 @@ String cashLabel(CashKind kind) => switch (kind) {
 };
 
 class _CashPageState extends State<CashPage> {
+  List<QueryRow> get _availableLossProducts => widget.products
+      .where((p) => p.read<int>('active') == 1 && p.read<int>('quantity') > 0)
+      .toList();
+
   @override
   void initState() {
     super.initState();
-    product = widget.initialProductId;
+    if (loss) {
+      final initial = widget.initialProductId;
+      product =
+          initial != null &&
+              _availableLossProducts.any((p) => p.read<String>('id') == initial)
+          ? initial
+          : null;
+    } else {
+      product = widget.initialProductId;
+    }
     widget.db.cash().then((value) {
       if (mounted) setState(() => availableCash = value);
     });
@@ -60,6 +75,26 @@ class _CashPageState extends State<CashPage> {
   bool saving = false;
   String? error;
   bool get loss => widget.kind == null;
+  bool get isExpense => widget.kind == CashKind.expense;
+
+  String _effectiveCategory() => switch (widget.kind) {
+    CashKind.expense => category.text.trim(),
+    CashKind.investment => 'Investment',
+    CashKind.withdrawal => 'Owner',
+    CashKind.income => 'Other income',
+    CashKind.adjustment => 'Cash count',
+    null => '',
+  };
+
+  int? _parsedAdjustmentCount() {
+    if (amount.text.trim().isEmpty) return null;
+    try {
+      return editableMoney(amount.text);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void dispose() {
     amount.dispose();
@@ -98,7 +133,7 @@ class _CashPageState extends State<CashPage> {
           quantity,
         );
       } else {
-        value = parseMoney(amount.text);
+        value = editableMoney(amount.text);
         delta = widget.kind == CashKind.adjustment
             ? checkedSigned(BigInt.from(value) - BigInt.from(balance))
             : (widget.kind == CashKind.expense ||
@@ -119,9 +154,13 @@ class _CashPageState extends State<CashPage> {
         );
         return;
       }
-      if (reason.text.trim().isEmpty ||
-          (!loss && category.text.trim().isEmpty)) {
+      final effectiveCategory = _effectiveCategory();
+      if (isExpense &&
+          (effectiveCategory.isEmpty || reason.text.trim().isEmpty)) {
         throw const FormatException('Enter category and reason.');
+      }
+      if (!isExpense && reason.text.trim().isEmpty) {
+        throw const FormatException('Enter a reason.');
       }
       final after = checked(BigInt.from(balance) + BigInt.from(delta));
       final profitAfter = checkedSigned(
@@ -150,13 +189,13 @@ class _CashPageState extends State<CashPage> {
             amount: loss ? -effect : delta,
             rows: {
               if (loss) 'Quantity': R.pieces(quantity),
-              if (!loss) 'Category': category.text,
+              if (isExpense) 'Category': effectiveCategory,
               'Reason': reason.text,
               if (widget.kind == CashKind.adjustment)
                 'Actual counted cash': value,
             },
-            before: balance,
-            after: after,
+            before: loss ? null : balance,
+            after: loss ? null : after,
             confirmLabel: 'Confirm entry',
             noteContent: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,7 +230,7 @@ class _CashPageState extends State<CashPage> {
                       operationId: operation,
                       kind: widget.kind!,
                       amount: value,
-                      category: category.text,
+                      category: effectiveCategory,
                       reason: reason.text,
                     );
               return SavedReceipt(
@@ -216,111 +255,233 @@ class _CashPageState extends State<CashPage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !saving,
-    child: KhataScaffold(
-      title: loss ? 'Record stock loss' : cashLabel(widget.kind!),
-      footer: PrimaryButton(
-        onPressed: saving ? null : save,
-        child: Text(saving ? 'Saving…' : 'Review entry'),
-      ),
-      body: FormList(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (widget.kind == CashKind.adjustment && availableCash != null) ...[
-            const Text('Recorded cash'),
-            MoneyText(availableCash!, size: 32, color: context.khata.violet),
-            const SizedBox(height: 16),
-          ],
-          Text(
-            loss
-                ? 'Remove missing or damaged pieces at recorded stock cost. Cash stays the same.'
-                : switch (widget.kind!) {
-                    CashKind.investment =>
-                      'New owner money increases capital. Reinvested sale receipts are already cash.',
-                    CashKind.withdrawal =>
-                      'Personal withdrawals reduce capital without reducing profit.',
-                    CashKind.expense =>
-                      'Operating expense reduces cash and profit. Purchase freight belongs on the purchase.',
-                    CashKind.income =>
-                      'Optional other income is separate from accessory sales.',
-                    CashKind.adjustment =>
-                      'Enter actual cash counted. Any shortage or surplus changes recorded profit.',
-                  },
-          ),
-          const SizedBox(height: 16),
-          if (loss)
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: product,
-              decoration: const InputDecoration(labelText: 'Product'),
-              items: [
-                for (final p in widget.products.where(
-                  (p) => p.read<int>('active') == 1,
-                ))
-                  DropdownMenuItem(
-                    value: p.read<String>('id'),
-                    child: Text(p.read<String>('name')),
-                  ),
-              ],
-              onChanged: saving ? null : (v) => setState(() => product = v),
+  Widget _buildCountPreview(
+    BuildContext context,
+    int currentCash,
+    int enteredCount,
+  ) {
+    final int diff;
+    try {
+      diff = checkedSigned(
+        BigInt.from(enteredCount) - BigInt.from(currentCash),
+      );
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+    final statusColor = diff > 0
+        ? context.khata.green
+        : diff < 0
+        ? context.khata.error
+        : context.khata.grey;
+    final statusValue = diff == 0
+        ? Text(
+            'Matches current cash',
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              color: statusColor,
+              fontWeight: AppTokens.weightMedium,
             ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: amount,
-            onChanged: (_) => setState(() {}),
-            enabled: !saving,
-            keyboardType: TextInputType.numberWithOptions(decimal: !loss),
-            decoration: InputDecoration(
-              labelText: loss
-                  ? 'Quantity (pieces)'
-                  : widget.kind == CashKind.adjustment
-                  ? 'Actual counted cash (PKR)'
-                  : 'Amount (PKR)',
-            ),
-          ),
-          if (!loss) ...[
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: category.text.isEmpty ? null : category.text,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Category'),
-              items: [
-                for (final label in [
-                  'Rent',
-                  'Electricity',
-                  'Transport',
-                  'Household',
-                  'Repairs',
-                  'Other',
-                  'Owner',
-                  'Services',
-                ])
-                  DropdownMenuItem(value: label, child: Text(label)),
-              ],
-              onChanged: saving
-                  ? null
-                  : (value) => setState(() => category.text = value ?? ''),
-            ),
-          ],
-          const SizedBox(height: 12),
-          TextField(
-            controller: reason,
-            enabled: !saving,
-            decoration: const InputDecoration(labelText: 'Reason / note'),
-          ),
-          if (error != null)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+          )
+        : Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            children: [
+              Text(
+                diff > 0 ? 'Surplus' : 'Shortage',
+                style: TextStyle(
+                  color: statusColor,
+                  fontWeight: AppTokens.weightMedium,
+                ),
               ),
+              AmountText(diff, signed: true, color: statusColor),
+            ],
+          );
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MoneyRow(label: 'Current cash', amount: currentCash),
+          MoneyRow(label: 'Entered count', amount: enteredCount),
+          const Divider(height: AppTokens.gap),
+          LayoutBuilder(
+            builder: (context, bounds) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child:
+                  MediaQuery.textScalerOf(context).scale(1) >
+                          AppTokens.largeTextThreshold ||
+                      bounds.maxWidth < 280
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text('Difference'),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: statusValue,
+                        ),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Expanded(flex: 2, child: Text('Difference')),
+                        const SizedBox(width: AppTokens.innerGap),
+                        Expanded(
+                          flex: 3,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: statusValue,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
-          const SizedBox(height: 16),
+          ),
         ],
       ),
-    ),
-  );
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lossProducts = loss ? _availableLossProducts : const <QueryRow>[];
+    final enteredCount = widget.kind == CashKind.adjustment
+        ? _parsedAdjustmentCount()
+        : null;
+    return PopScope(
+      canPop: !saving,
+      child: KhataScaffold(
+        title: loss ? 'Record stock loss' : cashLabel(widget.kind!),
+        footer: PrimaryButton(
+          onPressed: saving || (loss && lossProducts.isEmpty) ? null : save,
+          child: Text(saving ? 'Saving…' : 'Review entry'),
+        ),
+        body: loss && lossProducts.isEmpty
+            ? const SingleChildScrollView(
+                child: EmptyMessage(
+                  title: 'No stock in hand',
+                  message:
+                      'Only products with available stock can be recorded as stock loss.',
+                  icon: Icons.inventory_2_outlined,
+                ),
+              )
+            : FormList(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (widget.kind == CashKind.adjustment &&
+                      availableCash != null) ...[
+                    const Text('Recorded cash'),
+                    MoneyText(
+                      availableCash!,
+                      size: 32,
+                      color: context.khata.violet,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  Text(
+                    loss
+                        ? 'Remove missing or damaged pieces at recorded stock cost. Cash stays the same.'
+                        : switch (widget.kind!) {
+                            CashKind.investment =>
+                              'New owner money increases capital. Reinvested sale receipts are already cash.',
+                            CashKind.withdrawal =>
+                              'Personal withdrawals reduce capital without reducing profit.',
+                            CashKind.expense =>
+                              'Operating expense reduces cash and profit. Purchase freight belongs on the purchase.',
+                            CashKind.income =>
+                              'Optional other income is separate from accessory sales.',
+                            CashKind.adjustment =>
+                              'Enter actual cash counted. Any shortage or surplus changes recorded profit.',
+                          },
+                  ),
+                  const SizedBox(height: 16),
+                  if (loss)
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: product,
+                      decoration: const InputDecoration(labelText: 'Product'),
+                      items: [
+                        for (final p in lossProducts)
+                          DropdownMenuItem(
+                            value: p.read<String>('id'),
+                            child: Text(
+                              '${p.read<String>('name')} (${R.inStock(p.read<int>('quantity'))})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: saving
+                          ? null
+                          : (v) => setState(() => product = v),
+                    ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: amount,
+                    onChanged: (_) => setState(() {}),
+                    enabled: !saving,
+                    keyboardType: TextInputType.numberWithOptions(
+                      decimal: !loss,
+                    ),
+                    inputFormatters: loss
+                        ? [FilteringTextInputFormatter.digitsOnly]
+                        : const [MoneyInputFormatter()],
+                    decoration: InputDecoration(
+                      labelText: loss
+                          ? 'Quantity (pieces)'
+                          : widget.kind == CashKind.adjustment
+                          ? 'Actual counted cash (PKR)'
+                          : 'Amount (PKR)',
+                    ),
+                  ),
+                  if (widget.kind == CashKind.adjustment &&
+                      availableCash != null &&
+                      enteredCount != null) ...[
+                    const SizedBox(height: AppTokens.compactGap),
+                    _buildCountPreview(context, availableCash!, enteredCount),
+                  ],
+                  if (isExpense) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: category.text.isEmpty
+                          ? null
+                          : category.text,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Category'),
+                      items: [
+                        for (final label in [
+                          'Rent',
+                          'Electricity',
+                          'Transport',
+                          'Household',
+                          'Repairs',
+                          'Other',
+                          'Owner',
+                          'Services',
+                        ])
+                          DropdownMenuItem(value: label, child: Text(label)),
+                      ],
+                      onChanged: saving
+                          ? null
+                          : (value) =>
+                                setState(() => category.text = value ?? ''),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: reason,
+                    enabled: !saving,
+                    decoration: const InputDecoration(
+                      labelText: 'Reason / note',
+                    ),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: AppTokens.compactGap),
+                    InfoBanner(error!, error: true),
+                  ],
+                  const SizedBox(height: 16),
+                ],
+              ),
+      ),
+    );
+  }
 }
