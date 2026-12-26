@@ -1,0 +1,129 @@
+name: Android Release APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Analyze, Test & Build ARM64 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Flutter 3.44.4
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.4'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies (strict lockfile)
+        run: flutter pub get --enforce-lockfile
+
+      - name: Static analysis
+        run: flutter analyze --no-pub
+
+      - name: Run non-golden test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t non_golden_files < <(
+            find test -maxdepth 1 -name '*_test.dart' \
+              ! -name 'design_split_golden_test.dart' \
+              ! -name 'remaining_visuals_test.dart' \
+              ! -name 'visual_v1_golden_test.dart' \
+              ! -name 'phase_a_test.dart' \
+              ! -name 'redesign_receipt_test.dart' \
+              | sort
+          )
+          flutter test --no-pub "${non_golden_files[@]}"
+          flutter test --no-pub test/phase_a_test.dart --name '^(?!.*golden)'
+          flutter test --no-pub test/redesign_receipt_test.dart --name '^(?!.*is theme invariant)'
+
+      - name: Build Android ARM64 release APK
+        run: flutter build apk --release --target-platform android-arm64 --no-pub
+
+      - name: Optional release signing via repository secrets
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          apk="build/app/outputs/flutter-apk/app-release.apk"
+
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            ks="$RUNNER_TEMP/release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$ks"
+            chmod 600 "$ks"
+
+            sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+            apksigner="$(find "$sdk_root/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)"
+            if [[ -z "$apksigner" ]]; then
+              echo "::error::Could not locate apksigner in Android SDK build-tools."
+              exit 1
+            fi
+
+            "$apksigner" sign \
+              --ks "$ks" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --key-pass env:ANDROID_KEY_PASSWORD \
+              "$apk"
+            "$apksigner" verify "$apk"
+            echo "SIGNING_MODE=release (permanent keystore)" >> "$GITHUB_ENV"
+          else
+            echo "SIGNING_MODE=debug (set ANDROID_KEYSTORE_* secrets to enable permanent release signing)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Write APK build summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="build/app/outputs/flutter-apk/app-release.apk"
+          size="$(du -h "$apk" | cut -f1)"
+          sha="$(sha256sum "$apk" | awk '{print $1}')"
+          {
+            echo "### Smart Khata Android ARM64 APK"
+            echo "- **Signing:** ${SIGNING_MODE}"
+            echo "- **Size:** ${size}"
+            echo "- **SHA-256:** \`${sha}\`"
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload app-release.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-khata-app-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+          if-no-files-found: error
