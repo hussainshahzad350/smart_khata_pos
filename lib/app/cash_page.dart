@@ -5,6 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../core/finance.dart';
 import '../data/shop_database.dart';
+import '../l10n/redesign_strings.dart';
+
+String _errorMessage(Object error) => switch (error) {
+  FormatException(:final message) when message.isNotEmpty => message,
+  StateError(:final message) when message.isNotEmpty => message,
+  ArgumentError(:final message) when message != null && '$message'.isNotEmpty =>
+    '$message',
+  _ => error.toString(),
+};
 
 /// Cash-entry and stock-loss form; actual cash counts show their signed effect.
 class CashPage extends StatefulWidget {
@@ -140,7 +149,7 @@ class _CashPageState extends State<CashPage> {
                 : 'Amount',
             amount: loss ? -effect : delta,
             rows: {
-              if (loss) 'Quantity': '$quantity pieces',
+              if (loss) 'Quantity': R.pieces(quantity),
               if (!loss) 'Category': category.text,
               'Reason': reason.text,
               if (widget.kind == CashKind.adjustment)
@@ -201,7 +210,7 @@ class _CashPageState extends State<CashPage> {
         ),
       );
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = _errorMessage(e));
     } finally {
       if (mounted) setState(() => saving = false);
     }

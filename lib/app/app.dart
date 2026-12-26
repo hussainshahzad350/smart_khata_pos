@@ -10,6 +10,7 @@ import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import '../core/display_dates.dart';
 import '../core/finance.dart';
 import '../core/app_info.dart';
 import '../data/shop_database.dart';
@@ -127,12 +128,14 @@ class _ShopHomeState extends ConsumerState<ShopHome>
   @override
   void dispose() {
     rollover?.cancel();
+    searchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     ledgerRevision.removeListener(ledgerChanged);
     super.dispose();
   }
 
   final historyKey = GlobalKey<HistoryRedesignState>();
+  final searchController = TextEditingController();
   int historyLimit = 50;
   int tab = 0;
   String search = '';
@@ -413,7 +416,7 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                     color: context.khata.violet,
                   ),
                   Text(
-                    '${filteredProducts.length} products',
+                    R.productsCount(filteredProducts.length),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -421,9 +424,20 @@ class _ShopHomeState extends ConsumerState<ShopHome>
             ),
             const SizedBox(height: 16),
             TextField(
-              decoration: const InputDecoration(
+              controller: searchController,
+              decoration: InputDecoration(
                 labelText: 'Search name or code',
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: search.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          searchController.clear();
+                          setState(() => search = '');
+                        },
+                      ),
               ),
               onChanged: (v) => setState(() => search = v),
             ),
@@ -513,7 +527,7 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                     title: 'Backup${s.lastBackup == null ? ' · Not yet' : ''}',
                     subtitle: s.lastBackup == null
                         ? 'Backup due · No saved backup'
-                        : '${due ? 'Backup due · ' : ''}Last saved ${s.lastBackup!.toLocal().toString().substring(0, 16)}',
+                        : '${due ? 'Backup due · ' : ''}Last saved ${readableTimestamp(s.lastBackup!)}',
                     onTap: _backup,
                   ),
                 ],
@@ -548,11 +562,9 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                       const InfoPage(
                         title: 'About Smart Khata',
                         rows: {
-                          'Version': AppInfo.version,
-                          'Records': 'Offline on this Android device',
+                          'Version': AppInfo.fullVersion,
+                          'Records': 'Offline shop ledger on this device',
                           'Backup': 'Manual verified ZIP export',
-                          'Release status':
-                              'Acceptance testing before the shop pilot',
                         },
                       ),
                     ),
@@ -725,9 +737,9 @@ class _ShopHomeState extends ConsumerState<ShopHome>
 }
 
 class ProductCard extends StatelessWidget {
-  const ProductCard({super.key, required this.product, required this.onTap});
+  const ProductCard({super.key, required this.product, this.onTap});
   final QueryRow product;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
     final q = product.read<int>('quantity'),
@@ -759,7 +771,7 @@ class ProductCard extends StatelessWidget {
       product.read<String>('name'),
       style: Theme.of(context).textTheme.titleMedium,
     );
-    final quantity = Text('$q ${q == 1 ? 'piece' : 'pieces'}');
+    final quantity = Text(R.pieces(q));
     final price = Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -771,54 +783,49 @@ class ProductCard extends StatelessWidget {
       ],
     );
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-    return SectionCard(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (largeText) ...[
-                name,
-                const SizedBox(height: 4),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: AppTokens.innerGap,
-                  runSpacing: 4,
-                  children: [quantity, status],
-                ),
-                const SizedBox(height: 4),
-                price,
-              ] else ...[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: 3, child: name),
-                    const SizedBox(width: AppTokens.innerGap),
-                    Expanded(
-                      flex: 2,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: status,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(child: quantity),
-                    const SizedBox(width: AppTokens.innerGap),
-                    Expanded(flex: 2, child: price),
-                  ],
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (largeText) ...[
+            name,
+            const SizedBox(height: 4),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: AppTokens.innerGap,
+              runSpacing: 4,
+              children: [quantity, status],
+            ),
+            const SizedBox(height: 4),
+            price,
+          ] else ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 3, child: name),
+                const SizedBox(width: AppTokens.innerGap),
+                Expanded(
+                  flex: 2,
+                  child: Align(alignment: Alignment.centerRight, child: status),
                 ),
               ],
-            ],
-          ),
-        ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(child: quantity),
+                const SizedBox(width: AppTokens.innerGap),
+                Expanded(flex: 2, child: price),
+              ],
+            ),
+          ],
+        ],
       ),
+    );
+    return SectionCard(
+      padding: EdgeInsets.zero,
+      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
     );
   }
 }
@@ -868,6 +875,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   String? error;
 
   Future<void> refresh() async {
+    if (!mounted) return;
     final updated = await db.products();
     if (!mounted) return;
     setState(() {
@@ -878,15 +886,16 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     });
   }
 
-  Future<void> edit() async {
+  Future<void> _openAndRefresh(Widget page) async {
     await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (_) => ProductPage(existing: products, product: product),
-      ),
+      MaterialPageRoute(builder: (_) => page),
     );
     await refresh();
   }
+
+  Future<void> edit() =>
+      _openAndRefresh(ProductPage(existing: products, product: product));
 
   Future<void> unarchive() async {
     if (updating) return;
@@ -933,14 +942,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           iconColor: context.khata.violet,
           onSelected: (value) async {
             if (value == 'loss') {
-              await Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => CashPage(
-                    db: db,
-                    products: products,
-                    initialProductId: product.read<String>('id'),
-                  ),
+              await _openAndRefresh(
+                CashPage(
+                  db: db,
+                  products: products,
+                  initialProductId: product.read<String>('id'),
                 ),
               );
             } else if (value == 'unarchive') {
@@ -1005,14 +1011,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         padding: const EdgeInsets.all(16),
         children: [
           if (error != null) InfoBanner(error!, error: true),
-          ProductCard(product: product, onTap: () {}),
+          ProductCard(product: product),
           const SizedBox(height: 16),
           SurfaceCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Quantity · $q pieces',
+                  'Quantity · ${R.pieces(q)}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 12),
@@ -1041,42 +1047,33 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             PrimaryButton(
               onPressed: q == 0
                   ? null
-                  : () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => TradePage(
-                          db: db,
-                          sale: true,
-                          products: products,
-                          initialProduct: product,
-                        ),
+                  : () => _openAndRefresh(
+                      TradePage(
+                        db: db,
+                        sale: true,
+                        products: products,
+                        initialProduct: product,
                       ),
                     ),
               child: Text(q == 0 ? 'Buy first' : 'Sell this product'),
             ),
             OutlinedButton(
-              onPressed: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => TradePage(
-                    db: db,
-                    sale: false,
-                    products: products,
-                    initialProduct: product,
-                  ),
+              onPressed: () => _openAndRefresh(
+                TradePage(
+                  db: db,
+                  sale: false,
+                  products: products,
+                  initialProduct: product,
                 ),
               ),
               child: const Text('Purchase this product'),
             ),
             TextButton(
-              onPressed: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ExistingStockPage(
-                    db: db,
-                    products: products,
-                    initialProductId: product.read<String>('id'),
-                  ),
+              onPressed: () => _openAndRefresh(
+                ExistingStockPage(
+                  db: db,
+                  products: products,
+                  initialProductId: product.read<String>('id'),
                 ),
               ),
               child: const Text('Add existing stock'),
@@ -1108,7 +1105,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   subtitle: Text(
                     product.readNullable<int>('low_stock_threshold') == null
                         ? 'Not enabled'
-                        : 'Alert at ${product.read<int>('low_stock_threshold')} pieces',
+                        : 'Alert at ${R.pieces(product.read<int>('low_stock_threshold'))}',
                   ),
                 ),
               ],
@@ -1159,55 +1156,63 @@ class _ProductPageState extends ConsumerState<ProductPage> {
   }
 
   @override
-  Widget build(BuildContext context) => KhataScaffold(
-    title: editing ? 'Edit product' : 'Add product',
-    footer: PrimaryButton(
-      onPressed: saving ? null : _save,
-      child: Text(
-        saving
-            ? 'Saving...'
-            : editing
-            ? 'Save changes'
-            : 'Save product',
+  Widget build(BuildContext context) => PopScope(
+    canPop: !saving,
+    child: KhataScaffold(
+      title: editing ? 'Edit product' : 'Add product',
+      footer: PrimaryButton(
+        onPressed: saving ? null : _save,
+        child: Text(
+          saving
+              ? R.saving
+              : editing
+              ? 'Save changes'
+              : 'Save product',
+        ),
       ),
-    ),
-    body: FormList(
-      padding: const EdgeInsets.all(16),
-      children: [
-        for (var i = 0; i < fields.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: TextField(
-              controller: fields[i],
-              enabled: !saving,
-              keyboardType: i >= 3
-                  ? const TextInputType.numberWithOptions(decimal: true)
-                  : TextInputType.text,
-              decoration: InputDecoration(
-                labelText: [
-                  'Product name',
-                  'Code (optional)',
-                  'Category (optional)',
-                  'Selling price (PKR)',
-                  'Low-stock alert (pieces)',
-                ][i],
-                helperText: i == 4
-                    ? 'Optional. Leave blank to turn alerts off.'
+      body: FormList(
+        padding: const EdgeInsets.all(16),
+        children: [
+          for (var i = 0; i < fields.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: TextField(
+                controller: fields[i],
+                enabled: !saving,
+                keyboardType: i == 3
+                    ? const TextInputType.numberWithOptions(decimal: true)
+                    : i == 4
+                    ? TextInputType.number
+                    : TextInputType.text,
+                inputFormatters: i == 4
+                    ? [FilteringTextInputFormatter.digitsOnly]
                     : null,
-                helperMaxLines: 3,
+                decoration: InputDecoration(
+                  labelText: [
+                    'Product name',
+                    'Code (optional)',
+                    'Category (optional)',
+                    'Selling price (PKR)',
+                    'Low-stock alert (pieces)',
+                  ][i],
+                  helperText: i == 4
+                      ? 'Optional. Leave blank to turn alerts off.'
+                      : null,
+                  helperMaxLines: 3,
+                ),
               ),
             ),
-          ),
-        if (editing)
-          const Text(
-            'Changes apply to product details and future sales. Recorded quantities, prices and costs stay the same.',
-          ),
-        if (error != null)
-          Text(
-            error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-      ],
+          if (editing)
+            const Text(
+              'Changes apply to product details and future sales. Recorded quantities, prices and costs stay the same.',
+            ),
+          if (error != null)
+            Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
     ),
   );
   Future<void> _save() async {
@@ -1365,85 +1370,88 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
   }
 
   @override
-  Widget build(BuildContext context) => KhataScaffold(
-    title: 'Opening setup',
-    footer: PrimaryButton(
-      onPressed: saving ? null : _review,
-      child: Text(saving ? 'Saving...' : 'Review opening balances'),
-    ),
-    body: FormList(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Record the cash and stock belonging to this ledger today. Opening capital is cash plus stock at cost; it is not income. Leave products with no existing stock blank.',
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: name,
-          decoration: const InputDecoration(
-            labelText: 'Business name',
-            floatingLabelBehavior: FloatingLabelBehavior.always,
+  Widget build(BuildContext context) => PopScope(
+    canPop: !saving,
+    child: KhataScaffold(
+      title: 'Opening setup',
+      footer: PrimaryButton(
+        onPressed: saving ? null : _review,
+        child: Text(saving ? R.saving : 'Review opening balances'),
+      ),
+      body: FormList(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'Record the cash and stock belonging to this ledger today. Opening capital is cash plus stock at cost; it is not income. Leave products with no existing stock blank.',
           ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: cash,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Opening cash (PKR)',
-            floatingLabelBehavior: FloatingLabelBehavior.always,
-            hintText: '0',
-            helperText: 'Enter actual cash, including zero.',
-            helperMaxLines: 3,
-          ),
-        ),
-        const SizedBox(height: 16),
-        TextButton.icon(
-          onPressed: saving ? null : addOpeningProduct,
-          icon: const Icon(Icons.add),
-          label: const Text('Add product for existing stock'),
-        ),
-        const SizedBox(height: 16),
-        for (final p in openingProducts.where(
-          (p) => quantities.containsKey(p.read<String>('id')),
-        ))
-          SurfaceCard(
-            padding: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(p.read<String>('name')),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: quantities[p.read<String>('id')],
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Existing quantity - pieces',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: costs[p.read<String>('id')],
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Actual unit cost - PKR',
-                    ),
-                  ),
-                ],
-              ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: name,
+            decoration: const InputDecoration(
+              labelText: 'Business name',
+              floatingLabelBehavior: FloatingLabelBehavior.always,
             ),
           ),
-        if (error != null)
-          Text(
-            error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          const SizedBox(height: 16),
+          TextField(
+            controller: cash,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Opening cash (PKR)',
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              hintText: '0',
+              helperText: 'Enter actual cash, including zero.',
+              helperMaxLines: 3,
+            ),
           ),
-        const SizedBox(height: 16),
-      ],
+          const SizedBox(height: 16),
+          TextButton.icon(
+            onPressed: saving ? null : addOpeningProduct,
+            icon: const Icon(Icons.add),
+            label: const Text('Add product for existing stock'),
+          ),
+          const SizedBox(height: 16),
+          for (final p in openingProducts.where(
+            (p) => quantities.containsKey(p.read<String>('id')),
+          ))
+            SurfaceCard(
+              padding: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p.read<String>('name')),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: quantities[p.read<String>('id')],
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Existing quantity - pieces',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: costs[p.read<String>('id')],
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Actual unit cost - PKR',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (error != null)
+            Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          const SizedBox(height: 16),
+        ],
+      ),
     ),
   );
   Future<void> _review() async {

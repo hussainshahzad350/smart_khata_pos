@@ -5,15 +5,9 @@ import 'package:drift/drift.dart' show QueryRow, Variable;
 import '../core/finance.dart';
 import '../data/shop_database.dart';
 import '../data/trade.dart';
+import 'design.dart' show roundedRupees;
 
-int wholeRupees(int paisa) {
-  final n = BigInt.from(paisa).abs();
-  return checkedSigned(
-    ((n + BigInt.from(50)) ~/ BigInt.from(100)) *
-        BigInt.from(100) *
-        BigInt.from(paisa < 0 ? -1 : 1),
-  );
-}
+int wholeRupees(int paisa) => roundedRupees(paisa);
 
 /// Customer-facing immutable line: no accounting or inventory fields.
 class ReceiptLine {
@@ -77,14 +71,16 @@ class ActivityItem {
   String get displaySubtitle {
     final time = postedTime;
     if (time == null) return subtitle;
-    final label = switch (type) {
-      'SALE' => 'Sale',
-      'PURCHASE' => 'Purchase',
-      'INVESTMENT' when amount == null => subtitle.split(', $time').first,
-      'REVERSAL' => subtitle,
-      _ => title,
-    };
-    return '$label · $time';
+    if (type == 'SALE') return '${R.sale} · $time';
+    if (type == 'PURCHASE') return '${R.purchase} · $time';
+    if (type == 'REVERSAL') return '$subtitle · $time';
+    final detail = subtitle == time
+        ? ''
+        : subtitle.endsWith(', $time')
+        ? subtitle.substring(0, subtitle.length - time.length - 2).trim()
+        : subtitle.trim();
+    if (detail.isEmpty || detail == title) return time;
+    return '$detail · $time';
   }
 }
 
@@ -474,23 +470,29 @@ class RedesignQueries {
         existingStock: ls.isNotEmpty && h.readNullable<int>('cash') == null,
       );
       final time = postingTime(h.read<String>('posted_at_utc'));
+      final note = h.readNullable<String>('note')?.trim() ?? '';
       final subtitle = type == 'CASH_ADJUSTMENT'
-          ? 'Counted cash, $time'
+          ? R.countedCash(time)
           : type == 'STOCK_LOSS' && ls.isNotEmpty
-          ? '${ls.first.name} x ${ls.first.quantity}, $time'
+          ? '${ls.first.name} × ${ls.first.quantity}, $time'
           : type == 'REVERSAL'
-          ? 'Reverses ${postingTime(h.read<String>('original_time'))} ${label.toLowerCase()}'
+          ? R.reverses(
+              postingTime(h.read<String>('original_time')),
+              label.toLowerCase(),
+            )
           : type == 'SALE' && ls.isNotEmpty
-          ? '${ls.first.name}${ls.length == 1 ? ' x ${ls.first.quantity}' : ' + ${ls.length - 1} more'}, $time'
+          ? '${ls.first.name}${ls.length == 1 ? ' × ${ls.first.quantity}' : ' + ${ls.length - 1} more'}, $time'
           : ls.isNotEmpty
-          ? '${R.items(ls.length)}, $time'
-          : '${h.readNullable<String>('note')?.isNotEmpty == true && type == 'EXPENSE' ? '${h.read<String>('note')}, ' : ''}$time';
+          ? R.itemTime(R.items(ls.length), time)
+          : note.isNotEmpty && type == 'EXPENSE'
+          ? '$note, $time'
+          : time;
       result.add(
         ActivityItem(
           id: id,
           type: type,
           title: type == 'REVERSAL'
-              ? '$label cancelled'
+              ? R.cancelledRecord(label)
               : type == 'EXPENSE' &&
                     h.readNullable<String>('cash_category') != null
               ? '$label, ${h.read<String>('cash_category')}'

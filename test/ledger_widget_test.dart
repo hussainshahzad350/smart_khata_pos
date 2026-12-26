@@ -2,6 +2,8 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_khata_app/app/cash_page.dart';
+import 'package:smart_khata_app/app/design.dart';
+import 'package:smart_khata_app/app/history_redesign.dart';
 import 'package:smart_khata_app/app/reports_page.dart';
 import 'package:smart_khata_app/data/shop_database.dart';
 
@@ -57,7 +59,7 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Profit change: '), findsOneWidget);
-    expect(find.text('−PKR 200'), findsWidgets);
+    expect(find.text('PKR −200'), findsWidgets);
     await tester.tap(find.text('Confirm entry'));
     await tester.pumpAndSettle();
     expect(await db.cash(), 4980000);
@@ -131,6 +133,66 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     }
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets(
+    'CashPage strips FormatException prefix and ReviewPage renders error once',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CashPage(db: db, kind: CashKind.expense),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Review entry'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('FormatException'), findsNothing);
+      expect(
+        find.text('Use a nonnegative amount with up to two decimals.'),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReviewPage(
+            title: 'Review',
+            amountLabel: 'Amount',
+            amount: 10000,
+            rows: const {'Item': 'Test'},
+            before: 50000,
+            after: 40000,
+            onConfirm: () async => throw StateError('Not enough cash.'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Not saved. Not enough cash.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets('Reports View transactions routes to HistoryRedesign', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: khataLightTheme(),
+        home: ReportsPage(db: db),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('View transactions'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('View transactions'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HistoryRedesign), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

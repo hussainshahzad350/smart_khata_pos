@@ -3,9 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../core/finance.dart';
 import '../data/shop_database.dart';
+import '../l10n/redesign_strings.dart';
 import 'app.dart' show ProductPage;
 import 'design.dart';
 import 'reports_page.dart';
+
+String _errorMessage(Object error) => switch (error) {
+  FormatException(:final message) when message.isNotEmpty => message,
+  StateError(:final message) when message.isNotEmpty => message,
+  ArgumentError(:final message) when message != null && '$message'.isNotEmpty =>
+    '$message',
+  _ => error.toString(),
+};
 
 /// Owner-supplied stock omitted during setup; never spends shop cash.
 class ExistingStockPage extends StatefulWidget {
@@ -92,7 +101,7 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
             amount: value,
             rows: {
               'Product': p.read<String>('name'),
-              'Quantity': '$q pieces',
+              'Quantity': R.pieces(q),
               'Cost per piece': unitCost,
               'Stock value after': stockAfter,
               'Owner capital increase': value,
@@ -126,7 +135,7 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
         ),
       );
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = _errorMessage(e));
     } finally {
       if (mounted) setState(() => reviewing = false);
     }

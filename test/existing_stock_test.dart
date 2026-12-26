@@ -275,4 +275,40 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'ExistingStockPage formats errors cleanly and pluralizes 1 piece in review',
+    (tester) async {
+      final products = await db.products();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: ExistingStockPage(
+            db: db,
+            products: products,
+            initialProductId: product,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'Review existing stock');
+      expect(find.textContaining('FormatException'), findsNothing);
+      expect(
+        find.text('Use a nonnegative amount with up to two decimals.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Quantity (pieces)'),
+        '1',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Cost per piece (PKR)'),
+        '500',
+      );
+      await tap(tester, 'Review existing stock');
+      expect(find.text('1 piece'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

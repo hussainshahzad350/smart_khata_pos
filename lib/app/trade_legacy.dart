@@ -1,10 +1,22 @@
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
+import '../core/display_dates.dart';
 import '../core/finance.dart';
+import '../l10n/redesign_strings.dart';
 import 'design.dart';
+import 'redesign_models.dart' show recordLabel;
+
+String _signedPieces(int delta) {
+  final sign = delta > 0
+      ? '+'
+      : delta < 0
+      ? '-'
+      : '';
+  return '$sign${R.pieces(delta.abs())}';
+}
 
 /// Read-only line costs or product movements from the committed ledger.
-class LedgerDetailPage extends StatelessWidget {
+class LedgerDetailPage extends StatefulWidget {
   const LedgerDetailPage({
     super.key,
     required this.title,
@@ -14,15 +26,38 @@ class LedgerDetailPage extends StatelessWidget {
   final String title;
   final Future<List<QueryRow>> Function() load;
   final bool product;
+
+  @override
+  State<LedgerDetailPage> createState() => _LedgerDetailPageState();
+}
+
+class _LedgerDetailPageState extends State<LedgerDetailPage> {
+  late Future<List<QueryRow>> _future = widget.load();
+
+  void _retry() {
+    setState(() {
+      _future = widget.load();
+    });
+  }
+
   @override
   Widget build(BuildContext context) => KhataScaffold(
-    title: title,
+    title: widget.title,
     body: FutureBuilder<List<QueryRow>>(
-      future: load(),
+      future: _future,
       builder: (c, s) {
         if (s.hasError) {
-          return const Center(
-            child: Text('Could not load records. Reopen to retry.'),
+          return Center(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(R.recordsError, textAlign: TextAlign.center),
+                  TextButton(onPressed: _retry, child: const Text(R.retry)),
+                ],
+              ),
+            ),
           );
         }
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
@@ -35,14 +70,14 @@ class LedgerDetailPage extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 child: ListTile(
                   title: Text(
-                    product
-                        ? '${row.read<String>('type')} · ${row.read<String>('local_day')}'
+                    widget.product
+                        ? '${recordLabel(row.read<String>('type'), existingStock: true)} · ${readableDate(row.read<String>('local_day'))}'
                         : row.read<String>('name'),
                   ),
                   subtitle: Text(
-                    product
-                        ? '${row.read<int>('quantity_delta')} pieces · ${money(row.read<int>('value_delta_paisa'))} cost change'
-                        : '${row.read<int>('quantity')} pieces × ${money(row.read<int>('unit_price_paisa'))}\nRecorded cost: ${money(row.read<int>('cost_paisa'))}\nFreight: ${money(row.read<int>('allocated_freight_paisa'))}',
+                    widget.product
+                        ? '${_signedPieces(row.read<int>('quantity_delta'))} · ${money(row.read<int>('value_delta_paisa'))} cost change'
+                        : '${R.pieces(row.read<int>('quantity'))} × ${money(row.read<int>('unit_price_paisa'))}\nRecorded cost: ${money(row.read<int>('cost_paisa'))}\nFreight: ${money(row.read<int>('allocated_freight_paisa'))}',
                   ),
                 ),
               ),

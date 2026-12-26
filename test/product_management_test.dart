@@ -280,5 +280,99 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
-}
 
+  testWidgets(
+    'Stock tab persists search across tabs, supports Clear search, and pluralizes 1 product',
+    (tester) async {
+      await mount(tester);
+      expect(find.text('1 product'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search name or code'),
+        'Mouse',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Clear search'), findsOneWidget);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Stock'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Search name or code'),
+            )
+            .controller!
+            .text,
+        'Mouse',
+      );
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(
+              find.widgetWithText(TextField, 'Search name or code'),
+            )
+            .controller!
+            .text,
+        isEmpty,
+      );
+      expect(find.byTooltip('Clear search'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'ProductDetailPage header is non-clickable, pluralizes 1 piece, and refreshes after existing stock',
+    (tester) async {
+      await db.updateProduct(
+        id: id,
+        name: 'USB Mouse',
+        code: 'M',
+        category: 'Accessories',
+        price: 70000,
+        threshold: 1,
+      );
+      await db.postStockLoss(
+        operationId: 'loss-4',
+        productId: id,
+        quantity: 4,
+        reason: 'Test',
+      );
+      await mount(tester);
+      await tap(tester, 'USB Mouse');
+      expect(
+        tester.widget<ProductCard>(find.byType(ProductCard)).onTap,
+        isNull,
+      );
+      expect(find.text('Quantity · 1 piece'), findsOneWidget);
+      expect(find.text('Alert at 1 piece'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Edit product'));
+      await tester.pumpAndSettle();
+      final thresholdField = tester.widget<TextField>(
+        find.widgetWithText(TextField, 'Low-stock alert (pieces)'),
+      );
+      expect(thresholdField.keyboardType, TextInputType.number);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Low-stock alert (pieces)'),
+        '1.5',
+      );
+      await tester.pumpAndSettle();
+      expect(thresholdField.controller!.text, '15');
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+
+      await tap(tester, 'Add existing stock');
+      await db.postExistingStock(
+        operationId: 'ext-2',
+        productId: id,
+        quantity: 2,
+        unitCost: 40000,
+      );
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Quantity · 3 pieces'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+}

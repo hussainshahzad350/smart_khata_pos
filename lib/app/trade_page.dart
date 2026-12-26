@@ -554,11 +554,23 @@ class TradeSavedPage extends StatelessWidget {
                   .when(
                     loading: () => const LoadingSkeleton(),
                     error: (_, _) => Center(
-                      child: TextButton(
-                        onPressed: () => ref.invalidate(
-                          receiptDataProvider((db: db, id: id)),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              R.receiptLoadError,
+                              textAlign: TextAlign.center,
+                            ),
+                            TextButton(
+                              onPressed: () => ref.invalidate(
+                                receiptDataProvider((db: db, id: id)),
+                              ),
+                              child: const Text(R.retry),
+                            ),
+                          ],
                         ),
-                        child: const Text(R.retry),
                       ),
                     ),
                     data: (receipt) => SingleChildScrollView(
@@ -573,11 +585,23 @@ class TradeSavedPage extends StatelessWidget {
                   .when(
                     loading: () => const LoadingSkeleton(),
                     error: (_, _) => Center(
-                      child: TextButton(
-                        onPressed: () => ref.invalidate(
-                          transactionDetailProvider((db: db, id: id)),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              R.entryError,
+                              textAlign: TextAlign.center,
+                            ),
+                            TextButton(
+                              onPressed: () => ref.invalidate(
+                                transactionDetailProvider((db: db, id: id)),
+                              ),
+                              child: const Text(R.retry),
+                            ),
+                          ],
                         ),
-                        child: const Text(R.retry),
                       ),
                     ),
                     data: (detail) => ListView(

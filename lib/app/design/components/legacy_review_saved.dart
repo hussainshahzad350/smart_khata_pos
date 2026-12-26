@@ -266,10 +266,6 @@ class _ReviewPageState extends State<ReviewPage> {
             const SizedBox(height: 16),
             InfoBanner(widget.note ?? '', content: widget.noteContent),
           ],
-          if (error != null) ...[
-            const SizedBox(height: 16),
-            InfoBanner(error!, error: true),
-          ],
         ],
       ),
     ),

@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
+import '../core/display_dates.dart';
 import 'design.dart';
 import '../data/shop_database.dart';
 
@@ -85,12 +86,10 @@ class EntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = row.read<String>('type');
-    final timestamp = DateTime.tryParse(
-      row.read<String>('posted_at_utc'),
-    )?.toUtc().add(const Duration(hours: 5));
-    final time = timestamp == null
+    final postedAt = row.read<String>('posted_at_utc');
+    final time = DateTime.tryParse(postedAt) == null
         ? ''
-        : '${timestamp.hour.toString().padLeft(2, '0')}:${timestamp.minute.toString().padLeft(2, '0')}';
+        : postingTime(postedAt);
     final title = type == 'INVESTMENT' && itemsSummary != null
         ? 'Existing stock added'
         : entryLabel(type);

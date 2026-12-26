@@ -1,10 +1,14 @@
 import 'transaction_detail.dart';
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/display_dates.dart';
 import '../core/finance.dart';
 import '../data/shop_database.dart';
+import '../l10n/redesign_strings.dart';
 import 'design.dart';
 import 'entry_card.dart';
+import 'history_redesign.dart';
 import 'ledger_view.dart';
 
 int headerProfit(QueryRow h) => checkedSigned(
@@ -219,7 +223,9 @@ class _ReportsPageState extends State<ReportsPage> {
                   avatar: const Icon(Icons.calendar_today_outlined),
                   label: Text(
                     period == 4
-                        ? '${day(range!.start)} to ${day(range!.end)}'
+                        ? day(range!.start) == day(range!.end)
+                              ? readableDate(day(range!.start))
+                              : '${readableDate(day(range!.start))} – ${readableDate(day(range!.end))}'
                         : periods[period],
                   ),
                 ),
@@ -318,7 +324,8 @@ class _ReportsPageState extends State<ReportsPage> {
               onTap: () => Navigator.push<void>(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => ReportsPage(db: widget.db, history: true),
+                  builder: (_) =>
+                      _ReportHistoryPage(db: widget.db, initialRange: range),
                 ),
               ),
             ),
@@ -438,6 +445,60 @@ class _ReportsPageState extends State<ReportsPage> {
           children: children,
         );
       },
+    ),
+  );
+}
+
+class _ReportHistoryPage extends StatefulWidget {
+  const _ReportHistoryPage({required this.db, this.initialRange});
+  final ShopDatabase db;
+  final DateTimeRange? initialRange;
+
+  @override
+  State<_ReportHistoryPage> createState() => _ReportHistoryPageState();
+}
+
+class _ReportHistoryPageState extends State<_ReportHistoryPage> {
+  final _historyKey = GlobalKey<HistoryRedesignState>();
+
+  @override
+  void initState() {
+    super.initState();
+    final initialRange = widget.initialRange;
+    if (initialRange != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final history = _historyKey.currentState;
+        if (!mounted || history == null) return;
+        history.range = initialRange;
+        history.fetch(reset: true);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ProviderScope(
+    child: KhataScaffold(
+      title: R.history,
+      actions: [
+        IconButton(
+          onPressed: () => _historyKey.currentState?.chooseDates(),
+          icon: Icon(
+            Icons.calendar_month_outlined,
+            color: context.khata.violet,
+          ),
+          tooltip: R.dateRange,
+        ),
+      ],
+      body: HistoryRedesign(
+        key: _historyKey,
+        db: widget.db,
+        onEntry: (id) => Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => TransactionPage(db: widget.db, id: id),
+          ),
+        ),
+      ),
     ),
   );
 }
