@@ -63,7 +63,7 @@ jobs:
           flutter test --no-pub test/redesign_receipt_test.dart --name '^(?!.*is theme invariant)'
 
       - name: Build Android ARM64 release APK
-        run: flutter build apk --release --target-platform android-arm64 --no-pub
+        run: flutter build apk --release --target-platform android-arm64
 
       - name: Optional release signing via repository secrets
         shell: bash
@@ -94,7 +94,7 @@ jobs:
               --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
               --key-pass env:ANDROID_KEY_PASSWORD \
               "$apk"
-            "$apksigner" verify "$apk"
+            "$apksigner" verify --print-certs "$apk"
             echo "SIGNING_MODE=release (permanent keystore)" >> "$GITHUB_ENV"
           else
             echo "SIGNING_MODE=debug (set ANDROID_KEYSTORE_* secrets to enable permanent release signing)" >> "$GITHUB_ENV"
