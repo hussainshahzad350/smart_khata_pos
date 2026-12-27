@@ -121,7 +121,7 @@ void main() {
       }) async {
         final value = quantity * unitCost;
         await db.customStatement(
-          'INSERT INTO transaction_lines VALUES (?,?,?,?,?,0,0,?)',
+          'INSERT INTO transaction_lines (id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa) VALUES (?,?,?,?,?,0,0,?)',
           [lineId, txId, productId, quantity, unitCost, value],
         );
         await db.customStatement(
