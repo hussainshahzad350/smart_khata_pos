@@ -112,26 +112,39 @@ class ReceiptCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: data.cancelled ? p.errorTint : p.greenTint,
-                      shape: const StadiumBorder(),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.symmetric(
-                        vertical: 5,
-                        horizontal: 12,
-                      ),
-                      child: Text(
-                        data.cancelled ? R.cancelled : R.paidInCash,
-                        style: TextStyle(
-                          fontSize: AppTokens.caption,
-                          fontWeight: AppTokens.weightMedium,
-                          color: data.cancelled ? p.error : p.green,
+                  if (!data.cancelled &&
+                      data.returnStatus != ReceiptReturnStatus.none)
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: AppTokens.innerGap,
+                      runSpacing: AppTokens.innerGap,
+                      children: [
+                        _ReceiptPill(
+                          label: R.paidInCash,
+                          background: p.greenTint,
+                          foreground: p.green,
                         ),
-                      ),
+                        _ReceiptPill(
+                          label: data.returnStatus == ReceiptReturnStatus.full
+                              ? R.returned
+                              : R.partiallyReturned,
+                          background:
+                              data.returnStatus == ReceiptReturnStatus.full
+                              ? p.errorTint
+                              : p.amberTint,
+                          foreground:
+                              data.returnStatus == ReceiptReturnStatus.full
+                              ? p.error
+                              : p.amber,
+                        ),
+                      ],
+                    )
+                  else
+                    _ReceiptPill(
+                      label: data.cancelled ? R.cancelled : R.paidInCash,
+                      background: data.cancelled ? p.errorTint : p.greenTint,
+                      foreground: data.cancelled ? p.error : p.green,
                     ),
-                  ),
                   const SizedBox(height: 14),
                   Text(
                     R.thankYou,
@@ -160,6 +173,39 @@ class ReceiptCard extends StatelessWidget {
           ),
         );
       },
+    ),
+  );
+}
+
+class _ReceiptPill extends StatelessWidget {
+  const _ReceiptPill({
+    required this.label,
+    required this.background,
+    required this.foreground,
+  });
+  final String label;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ShapeDecoration(
+      color: background,
+      shape: const StadiumBorder(),
+    ),
+    child: Padding(
+      padding: const EdgeInsetsDirectional.symmetric(
+        vertical: 5,
+        horizontal: 12,
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: AppTokens.caption,
+          fontWeight: AppTokens.weightMedium,
+          color: foreground,
+        ),
+      ),
     ),
   );
 }

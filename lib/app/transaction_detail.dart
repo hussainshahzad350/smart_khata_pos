@@ -1,9 +1,11 @@
 import '../core/display_dates.dart';
+import '../core/finance.dart';
 import '../l10n/redesign_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../data/shop_database.dart';
+import '../data/trade.dart';
 import 'design.dart';
 import 'redesign_models.dart';
 import 'redesign_providers.dart';
@@ -57,6 +59,26 @@ class _TransactionDetail extends ConsumerWidget {
       }
     }
 
+    Future<void> openReturnOrReverse(TransactionDetail detail) async {
+      final saved = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        isDismissible: false,
+        enableDrag: false,
+        builder: (_) => ProviderScope(
+          child: ReturnOrReverseSheet(db: db, detail: detail),
+        ),
+      );
+      if (saved == true && context.mounted) {
+        ref.invalidate(transactionDetailProvider(key));
+        final isReturn = detail.type == 'SALE' || detail.type == 'PURCHASE';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(isReturn ? R.returnSaved : R.entryReversed)),
+        );
+      }
+    }
+
     return KhataScaffold(
       title: R.detailTitle,
       body: ref
@@ -80,31 +102,64 @@ class _TransactionDetail extends ConsumerWidget {
               final large =
                   MediaQuery.textScalerOf(context).scale(1) >
                   AppTokens.largeTextThreshold;
+              final isReturnType =
+                  d.type == 'SALE_RETURN' || d.type == 'PURCHASE_RETURN';
+              final isPricedLineType =
+                  d.type == 'SALE' || d.type == 'PURCHASE' || isReturnType;
               final showTotal =
                   !d.stockOnly && d.type != 'STOCK_LOSS' && d.type != 'OPENING';
               final showFreight = d.type == 'PURCHASE' && d.freight > 0;
               final hasBody = d.items.isNotEmpty || showTotal;
               final hasRef = d.reference?.isNotEmpty == true;
-              final hasNote = d.note?.isNotEmpty == true;
+              final hasReason = d.reason?.trim().isNotEmpty == true;
+              final hasNote =
+                  d.note?.trim().isNotEmpty == true &&
+                  (!hasReason || d.note!.trim() != d.reason!.trim());
+              final hasLinkedOriginal = d.linkedOriginalId != null;
+              final hasLinkedReturns = d.linkedReturns.isNotEmpty;
+              final showReturnOrReverse = d.canReturn || d.canReverse;
+              final showBlockedBanner =
+                  d.canReverse && d.reverseBlockedReason != null;
               final showOnlyLatest =
                   !d.canCancel &&
+                  !d.canReverse &&
+                  !d.canReturn &&
                   !d.cancelled &&
+                  !d.hasActiveLinkedReturns &&
                   d.originalId == null &&
                   d.type != 'OPENING' &&
                   d.latestId != null;
-              final hasExtra =
-                  hasRef ||
-                  hasNote ||
+              final hasMeta = hasRef || hasNote || hasReason;
+              final hasLinks =
                   d.reversalId != null ||
                   d.originalId != null ||
+                  hasLinkedOriginal ||
+                  hasLinkedReturns ||
                   showOnlyLatest;
-              final statusChip = StatusChip(
-                label: d.cancelled ? R.cancelled : R.posted,
-                icon: d.cancelled
-                    ? Icons.cancel_outlined
-                    : Icons.check_circle_outline,
-                tone: d.cancelled ? StatusTone.error : StatusTone.positive,
-              );
+              final hasExtra = hasMeta || hasLinks;
+              final statusChip = d.cancelled
+                  ? const StatusChip(
+                      label: R.cancelled,
+                      icon: Icons.cancel_outlined,
+                      tone: StatusTone.error,
+                    )
+                  : d.returnStatus == ReceiptReturnStatus.full
+                  ? const StatusChip(
+                      label: R.returned,
+                      icon: Icons.assignment_return_outlined,
+                      tone: StatusTone.error,
+                    )
+                  : d.returnStatus == ReceiptReturnStatus.partial
+                  ? const StatusChip(
+                      label: R.partiallyReturned,
+                      icon: Icons.assignment_return_outlined,
+                      tone: StatusTone.caution,
+                    )
+                  : const StatusChip(
+                      label: R.posted,
+                      icon: Icons.check_circle_outline,
+                      tone: StatusTone.positive,
+                    );
               final headerTitle = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -121,6 +176,50 @@ class _TransactionDetail extends ConsumerWidget {
                   ),
                 ],
               );
+              final hasActions =
+                  d.type == 'SALE' ||
+                  showBlockedBanner ||
+                  showReturnOrReverse ||
+                  d.canCancel;
+              final actionWidgets = <Widget>[
+                if (d.type == 'SALE')
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, AppTokens.touch),
+                    ),
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            ReceiptScreen(db: db, transactionId: id),
+                      ),
+                    ),
+                    child: const Text(R.viewReceipt),
+                  ),
+                if (showBlockedBanner)
+                  InfoBanner(d.reverseBlockedReason!, error: true),
+                if (showReturnOrReverse)
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, AppTokens.touch),
+                    ),
+                    onPressed: () => openReturnOrReverse(d),
+                    child: Text(
+                      d.canCancel && d.canReturn
+                          ? R.returnItems
+                          : R.returnOrReverse,
+                    ),
+                  ),
+                if (d.canCancel)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.khata.error,
+                      minimumSize: const Size(0, AppTokens.touch),
+                    ),
+                    onPressed: () => cancel(d),
+                    child: const Text(R.cancelEntry),
+                  ),
+              ];
               return ListView(
                 padding: const EdgeInsetsDirectional.all(AppTokens.gap),
                 children: [
@@ -162,7 +261,7 @@ class _TransactionDetail extends ConsumerWidget {
                         children: [
                           for (var i = 0; i < d.items.length; i++) ...[
                             if (i > 0) const Divider(height: AppTokens.gap),
-                            if (d.type == 'SALE' || d.type == 'PURCHASE') ...[
+                            if (isPricedLineType) ...[
                               MoneyRow(
                                 label: d.items[i].name,
                                 amount: d.items[i].amount,
@@ -173,6 +272,30 @@ class _TransactionDetail extends ConsumerWidget {
                                 quantity: d.items[i].quantity,
                                 price: d.items[i].unitPrice,
                               ),
+                              if (d.type == 'SALE_RETURN' &&
+                                  i < d.itemDispositions.length &&
+                                  (d.itemDispositions[i] == 'RESTOCK' ||
+                                      d.itemDispositions[i] ==
+                                          'DAMAGED_LOSS')) ...[
+                                const SizedBox(height: 6),
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: StatusChip(
+                                    label:
+                                        d.itemDispositions[i] == 'DAMAGED_LOSS'
+                                        ? R.damagedLoss
+                                        : R.returnedToStock,
+                                    icon:
+                                        d.itemDispositions[i] == 'DAMAGED_LOSS'
+                                        ? Icons.report_problem_outlined
+                                        : Icons.inventory_2_outlined,
+                                    tone:
+                                        d.itemDispositions[i] == 'DAMAGED_LOSS'
+                                        ? StatusTone.error
+                                        : StatusTone.positive,
+                                  ),
+                                ),
+                              ],
                             ] else
                               Text(
                                 R.namedQuantity(
@@ -207,7 +330,7 @@ class _TransactionDetail extends ConsumerWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              R.paymentCash,
+                              isReturnType ? R.cashRefund : R.paymentCash,
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],
@@ -225,15 +348,18 @@ class _TransactionDetail extends ConsumerWidget {
                           if (hasRef && hasNote)
                             const SizedBox(height: AppTokens.innerGap),
                           if (hasNote) Text(R.note(d.note!)),
-                          if ((hasRef || hasNote) &&
-                              (d.reversalId != null ||
-                                  d.originalId != null ||
-                                  showOnlyLatest))
+                          if ((hasRef || hasNote) && hasReason)
+                            const SizedBox(height: AppTokens.innerGap),
+                          if (hasReason) Text(R.reasonDetail(d.reason!.trim())),
+                          if (hasMeta && hasLinks)
                             const Divider(height: AppTokens.gap),
                           if (d.reversalId != null)
                             Align(
                               alignment: AlignmentDirectional.centerStart,
                               child: TextButton(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(0, AppTokens.touch),
+                                ),
                                 onPressed: () => open(d.reversalId!),
                                 child: const Text(R.viewCancellation),
                               ),
@@ -242,10 +368,54 @@ class _TransactionDetail extends ConsumerWidget {
                             Align(
                               alignment: AlignmentDirectional.centerStart,
                               child: TextButton(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(0, AppTokens.touch),
+                                ),
                                 onPressed: () => open(d.originalId!),
                                 child: const Text(R.viewOriginal),
                               ),
                             ),
+                          if (hasLinkedOriginal)
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(0, AppTokens.touch),
+                                ),
+                                onPressed: () => open(d.linkedOriginalId!),
+                                child: Text(
+                                  d.linkedOriginalNumber != null
+                                      ? R.viewOriginalNumber(
+                                          d.linkedOriginalNumber!,
+                                        )
+                                      : R.viewOriginal,
+                                ),
+                              ),
+                            ),
+                          if (hasLinkedReturns) ...[
+                            if (d.reversalId != null ||
+                                d.originalId != null ||
+                                hasLinkedOriginal)
+                              const SizedBox(height: AppTokens.innerGap),
+                            Text(
+                              R.linkedReturnsCount(d.linkedReturns.length),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 4),
+                            for (
+                              var i = 0;
+                              i < d.linkedReturns.length;
+                              i++
+                            ) ...[
+                              if (i > 0)
+                                const Divider(height: AppTokens.innerGap),
+                              _LinkedReturnRow(
+                                summary: d.linkedReturns[i],
+                                large: large,
+                                onTap: () => open(d.linkedReturns[i].id),
+                              ),
+                            ],
+                          ],
                           if (showOnlyLatest) ...[
                             Text(
                               R.onlyLatest(d.latestNumber!),
@@ -255,6 +425,9 @@ class _TransactionDetail extends ConsumerWidget {
                             Align(
                               alignment: AlignmentDirectional.centerStart,
                               child: TextButton(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(0, AppTokens.touch),
+                                ),
                                 onPressed: () => open(d.latestId!),
                                 child: Text(R.goTo(d.latestNumber!)),
                               ),
@@ -264,33 +437,121 @@ class _TransactionDetail extends ConsumerWidget {
                       ),
                     ),
                   ],
-                  if (d.type == 'SALE' || d.canCancel)
+                  if (hasActions) ...[
                     const SizedBox(height: AppTokens.compactGap),
-                  if (d.type == 'SALE')
-                    FilledButton(
-                      onPressed: () => Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              ReceiptScreen(db: db, transactionId: id),
-                        ),
-                      ),
-                      child: const Text(R.viewReceipt),
-                    ),
-                  if (d.type == 'SALE' && d.canCancel)
-                    const SizedBox(height: AppTokens.innerGap),
-                  if (d.canCancel)
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: context.khata.error,
-                      ),
-                      onPressed: () => cancel(d),
-                      child: const Text(R.cancelEntry),
-                    ),
+                    for (var i = 0; i < actionWidgets.length; i++) ...[
+                      if (i > 0) const SizedBox(height: AppTokens.innerGap),
+                      actionWidgets[i],
+                    ],
+                  ],
                 ],
               );
             },
           ),
+    );
+  }
+}
+
+class _LinkedReturnRow extends StatelessWidget {
+  const _LinkedReturnRow({
+    required this.summary,
+    required this.large,
+    required this.onTap,
+  });
+  final LinkedReturnSummary summary;
+  final bool large;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final label =
+        '${summary.number} · ${readableDate(summary.day)}, ${summary.time}';
+    final amount = AmountText(
+      summary.total,
+      rowCurrency: true,
+      numberStyle: VisualTokens.numRow,
+      color: summary.cancelled ? p.grey : p.ink,
+      decoration: summary.cancelled ? TextDecoration.lineThrough : null,
+      textAlign: large ? TextAlign.start : TextAlign.end,
+    );
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppTokens.radius),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppTokens.touch),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(vertical: 8),
+          child: large
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: VisualTokens.title15.copyWith(
+                              color: p.brandText,
+                            ),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right, color: p.grey, size: 18),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Flexible(child: amount),
+                        if (summary.cancelled) ...[
+                          const SizedBox(width: AppTokens.innerGap),
+                          const StatusChip(
+                            label: R.cancelled,
+                            icon: Icons.cancel_outlined,
+                            tone: StatusTone.error,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            label,
+                            style: VisualTokens.title15.copyWith(
+                              color: p.brandText,
+                            ),
+                          ),
+                          if (summary.cancelled)
+                            Text(
+                              R.cancelled,
+                              style: TextStyle(
+                                fontSize: AppTokens.caption,
+                                color: p.error,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppTokens.innerGap),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppTokens.activityAmountWidth,
+                      ),
+                      child: amount,
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right, color: p.grey, size: 18),
+                  ],
+                ),
+        ),
+      ),
     );
   }
 }
@@ -360,6 +621,9 @@ class _CancelEntrySheetState extends ConsumerState<CancelEntrySheet> {
         ),
         const SizedBox(height: AppTokens.innerGap),
         TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, AppTokens.touch),
+          ),
           onPressed: busy ? null : () => Navigator.pop(context, false),
           child: const Text(R.keep),
         ),
@@ -387,4 +651,667 @@ class _CancelEntrySheetState extends ConsumerState<CancelEntrySheet> {
       ],
     ),
   );
+}
+
+class ReturnOrReverseSheet extends ConsumerStatefulWidget {
+  const ReturnOrReverseSheet({
+    super.key,
+    required this.db,
+    required this.detail,
+  });
+  final ShopDatabase db;
+  final TransactionDetail detail;
+  @override
+  ConsumerState<ReturnOrReverseSheet> createState() =>
+      _ReturnOrReverseSheetState();
+}
+
+class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
+  final _reason = TextEditingController();
+  final _operation = const Uuid().v4();
+  late final Map<String, int> _quantities;
+  late final Map<String, bool> _damaged;
+  bool _busy = false;
+  String? _error;
+
+  bool get _isSale => widget.detail.type == 'SALE';
+  bool get _isPurchase => widget.detail.type == 'PURCHASE';
+  bool get _isTradeReturn => _isSale || _isPurchase;
+
+  @override
+  void initState() {
+    super.initState();
+    _quantities = {
+      for (final line in widget.detail.returnableLines) line.lineId: 0,
+    };
+    _damaged = {
+      for (final line in widget.detail.returnableLines) line.lineId: false,
+    };
+  }
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  int _maxFor(ReturnableLine line) =>
+      _isPurchase ? line.maxPurchaseReturnQty : line.remainingReturnableQty;
+
+  int get _selectedQty => _quantities.values.fold(0, (a, b) => a + b);
+
+  int get _totalAvailableToSelect =>
+      widget.detail.returnableLines.fold(0, (sum, line) => sum + _maxFor(line));
+
+  int get _refundTotal {
+    var sum = BigInt.zero;
+    for (final line in widget.detail.returnableLines) {
+      final qty = _quantities[line.lineId] ?? 0;
+      if (qty > 0) {
+        sum += BigInt.from(qty) * BigInt.from(line.unitPricePaisa);
+      }
+    }
+    return checked(sum);
+  }
+
+  bool get _saleCashInsufficient =>
+      _isSale && _refundTotal > widget.detail.availableCash;
+
+  bool get _canSubmit {
+    if (_busy || _reason.text.trim().isEmpty) return false;
+    if (_isTradeReturn) {
+      return _selectedQty > 0 && !_saleCashInsufficient;
+    }
+    return widget.detail.reverseBlockedReason == null;
+  }
+
+  void _setQty(String lineId, int value) {
+    setState(() {
+      _quantities[lineId] = value;
+      _error = null;
+    });
+  }
+
+  void _setDamaged(String lineId, bool damaged) {
+    setState(() {
+      _damaged[lineId] = damaged;
+    });
+  }
+
+  void _selectAll() {
+    setState(() {
+      for (final line in widget.detail.returnableLines) {
+        _quantities[line.lineId] = _maxFor(line);
+      }
+      _error = null;
+    });
+  }
+
+  void _clearAll() {
+    setState(() {
+      for (final line in widget.detail.returnableLines) {
+        _quantities[line.lineId] = 0;
+      }
+      _error = null;
+    });
+  }
+
+  Future<void> _save() async {
+    if (!_canSubmit) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final app = ref.read(returnApplicationProvider(widget.db));
+      final reasonText = _reason.text.trim();
+      if (_isSale) {
+        final lines = [
+          for (final line in widget.detail.returnableLines)
+            if ((_quantities[line.lineId] ?? 0) > 0)
+              SaleReturnLineInput(
+                originalLineId: line.lineId,
+                quantity: _quantities[line.lineId]!,
+                damagedLoss: _damaged[line.lineId] ?? false,
+              ),
+        ];
+        await app.postSaleReturn(
+          operationId: _operation,
+          originalSaleId: widget.detail.id,
+          lines: lines,
+          reason: reasonText,
+        );
+      } else if (_isPurchase) {
+        final lines = [
+          for (final line in widget.detail.returnableLines)
+            if ((_quantities[line.lineId] ?? 0) > 0)
+              PurchaseReturnLineInput(
+                originalLineId: line.lineId,
+                quantity: _quantities[line.lineId]!,
+              ),
+        ];
+        await app.postPurchaseReturn(
+          operationId: _operation,
+          originalPurchaseId: widget.detail.id,
+          lines: lines,
+          reason: reasonText,
+        );
+      } else {
+        await app.reverseEntry(
+          operationId: _operation,
+          originalId: widget.detail.id,
+          reason: reasonText,
+        );
+      }
+      notifyLedgerChanged();
+      if (mounted) Navigator.pop(context, true);
+    } on StateError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on ArgumentError catch (e) {
+      if (mounted) {
+        setState(
+          () => _error =
+              e.message?.toString() ??
+              (_isTradeReturn ? R.returnError : R.reverseError),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = _isTradeReturn ? R.returnError : R.reverseError,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final d = widget.detail;
+    final large =
+        MediaQuery.textScalerOf(context).scale(1) >
+        AppTokens.largeTextThreshold;
+    final title = _isSale
+        ? R.returnSaleTitle(d.number)
+        : _isPurchase
+        ? R.returnPurchaseTitle(d.number)
+        : R.reverseTitle(
+            d.type == 'INVESTMENT' && !d.stockOnly
+                ? R.investmentNoun
+                : d.title.toLowerCase(),
+          );
+    final refund = _refundTotal;
+    return PopScope(
+      canPop: !_busy,
+      child: ConfirmSheet(
+        title: title,
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: _isTradeReturn ? p.primaryButton : p.error,
+              foregroundColor: _isTradeReturn
+                  ? VisualTokens.onHero
+                  : (p.dark ? AppTokens.ink : VisualTokens.onHero),
+              minimumSize: const Size(0, AppTokens.touch),
+            ),
+            onPressed: _canSubmit ? _save : null,
+            child: Text(
+              _busy
+                  ? R.saving
+                  : (_isTradeReturn ? R.confirmReturn : R.confirmReverse),
+            ),
+          ),
+          const SizedBox(height: AppTokens.innerGap),
+          TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, AppTokens.touch),
+            ),
+            onPressed: _busy ? null : () => Navigator.pop(context, false),
+            child: const Text(R.keep),
+          ),
+        ],
+        children: [
+          if (_isTradeReturn) ...[
+            if (_isSale) ...[
+              const InfoBanner(R.saleReturnPolicyHint),
+              const SizedBox(height: AppTokens.compactGap),
+            ],
+            if (_isPurchase && _totalAvailableToSelect == 0) ...[
+              const InfoBanner(R.purchaseReturnNoStockBanner, error: true),
+              const SizedBox(height: AppTokens.compactGap),
+            ],
+            if (_totalAvailableToSelect > 0) ...[
+              Wrap(
+                spacing: AppTokens.innerGap,
+                runSpacing: AppTokens.innerGap,
+                alignment: WrapAlignment.end,
+                children: [
+                  if (_selectedQty > 0)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(
+                          AppTokens.touch,
+                          AppTokens.touch,
+                        ),
+                      ),
+                      onPressed: _busy ? null : _clearAll,
+                      child: const Text(R.clearSelection),
+                    ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(AppTokens.touch, AppTokens.touch),
+                    ),
+                    onPressed: _busy ? null : _selectAll,
+                    child: const Text(R.returnAll),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+            ],
+            for (var i = 0; i < d.returnableLines.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppTokens.innerGap),
+              _ReturnLineCard(
+                line: d.returnableLines[i],
+                isSale: _isSale,
+                quantity: _quantities[d.returnableLines[i].lineId] ?? 0,
+                maxQuantity: _maxFor(d.returnableLines[i]),
+                damaged: _damaged[d.returnableLines[i].lineId] ?? false,
+                busy: _busy,
+                large: large,
+                onQuantityChanged: (q) =>
+                    _setQty(d.returnableLines[i].lineId, q),
+                onDamagedChanged: (v) =>
+                    _setDamaged(d.returnableLines[i].lineId, v),
+              ),
+            ],
+            const SizedBox(height: AppTokens.compactGap),
+            _SummaryBox(
+              children: [
+                MoneyRow(
+                  label: R.cashRefund,
+                  amount: refund,
+                  numberStyle: VisualTokens.numRow.copyWith(
+                    fontWeight: AppTokens.weightBold,
+                  ),
+                  rowCurrency: true,
+                ),
+                if (_isSale)
+                  MoneyRow(
+                    label: R.cashAvailable,
+                    amount: d.availableCash,
+                    numberStyle: VisualTokens.numRow,
+                    rowCurrency: true,
+                    color: _saleCashInsufficient ? p.error : p.grey,
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: 4),
+                    child: Text(
+                      R.supplierRefundHint,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ),
+            if (_selectedQty == 0 && _totalAvailableToSelect > 0) ...[
+              const SizedBox(height: AppTokens.innerGap),
+              Text(
+                R.selectReturnQtyHint,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (_saleCashInsufficient) ...[
+              const SizedBox(height: AppTokens.compactGap),
+              InfoBanner(R.cashGuard(money(d.availableCash)), error: true),
+            ],
+          ] else ...[
+            if (d.stockOnly)
+              _SummaryBox(
+                children: [
+                  Text(
+                    R.stockToRemove,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 6),
+                  for (var i = 0; i < d.items.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 4),
+                    Text(
+                      '${d.items[i].name} × ${d.items[i].quantity}',
+                      style: VisualTokens.title15.copyWith(color: p.ink),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    R.pieces(
+                      d.items.fold<int>(0, (sum, item) => sum + item.quantity),
+                    ),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              )
+            else
+              _CashReversalSummary(detail: d),
+            if (d.reverseBlockedReason != null) ...[
+              const SizedBox(height: AppTokens.compactGap),
+              InfoBanner(d.reverseBlockedReason!, error: true),
+            ],
+          ],
+          const SizedBox(height: AppTokens.compactGap),
+          TextField(
+            controller: _reason,
+            enabled:
+                !_busy && (_isTradeReturn || d.reverseBlockedReason == null),
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: _isTradeReturn ? R.returnReason : R.reversalReason,
+              helperText: R.required,
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AppTokens.compactGap),
+            InfoBanner(_error!, error: true),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryBox extends StatelessWidget {
+  const _SummaryBox({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    return Container(
+      padding: const EdgeInsetsDirectional.all(AppTokens.compactGap),
+      decoration: BoxDecoration(
+        color: p.canvas,
+        borderRadius: BorderRadius.circular(AppTokens.radius),
+        border: Border.all(color: p.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+}
+
+class _CashReversalSummary extends StatelessWidget {
+  const _CashReversalSummary({required this.detail});
+  final TransactionDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final cashAfter = checkedSigned(
+      BigInt.from(detail.availableCash) +
+          BigInt.from(detail.reversalCashImpact),
+    );
+    return _SummaryBox(
+      children: [
+        MoneyRow(
+          label: R.cashBefore,
+          amount: detail.availableCash,
+          numberStyle: VisualTokens.numRow,
+          rowCurrency: true,
+        ),
+        MoneyRow(
+          label: R.cashImpact,
+          amount: detail.reversalCashImpact,
+          signed: true,
+          color: detail.reversalCashImpact < 0 ? p.error : p.green,
+          numberStyle: VisualTokens.numRow,
+          rowCurrency: true,
+        ),
+        const Divider(height: AppTokens.compactGap),
+        MoneyRow(
+          label: R.cashAfter,
+          amount: cashAfter,
+          color: cashAfter < 0 ? p.error : p.ink,
+          numberStyle: VisualTokens.numRow.copyWith(
+            fontWeight: AppTokens.weightBold,
+          ),
+          rowCurrency: true,
+        ),
+      ],
+    );
+  }
+}
+
+class _ReturnLineCard extends StatelessWidget {
+  const _ReturnLineCard({
+    required this.line,
+    required this.isSale,
+    required this.quantity,
+    required this.maxQuantity,
+    required this.damaged,
+    required this.busy,
+    required this.large,
+    required this.onQuantityChanged,
+    required this.onDamagedChanged,
+  });
+  final ReturnableLine line;
+  final bool isSale;
+  final int quantity;
+  final int maxQuantity;
+  final bool damaged;
+  final bool busy;
+  final bool large;
+  final ValueChanged<int> onQuantityChanged;
+  final ValueChanged<bool> onDamagedChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final lineRefund = checked(
+      BigInt.from(quantity) * BigInt.from(line.unitPricePaisa),
+    );
+    final summaryText = isSale
+        ? (line.alreadyReturnedQty > 0
+              ? R.soldReturnedSummary(
+                  line.originalQty,
+                  line.alreadyReturnedQty.toString(),
+                  line.remainingReturnableQty.toString(),
+                )
+              : R.soldReturnSummary(
+                  line.originalQty,
+                  line.remainingReturnableQty.toString(),
+                ))
+        : (line.alreadyReturnedQty > 0
+              ? R.boughtReturnedSummary(
+                  line.originalQty,
+                  line.alreadyReturnedQty.toString(),
+                  line.remainingReturnableQty.toString(),
+                )
+              : R.boughtReturnSummary(
+                  line.originalQty,
+                  line.remainingReturnableQty.toString(),
+                ));
+    final showStockCap =
+        !isSale &&
+        line.remainingReturnableQty > 0 &&
+        line.currentStockQty < line.remainingReturnableQty;
+    final stockCapText = line.currentStockQty <= 0
+        ? R.purchaseReturnNoneInStock
+        : R.purchaseReturnCappedStock(
+            line.currentStockQty,
+            (line.remainingReturnableQty - line.currentStockQty).toString(),
+          );
+    final stepper = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          constraints: const BoxConstraints.tightFor(
+            width: AppTokens.touch,
+            height: AppTokens.touch,
+          ),
+          tooltip: '${R.decreaseQuantity} ${line.name}',
+          color: p.brandText,
+          disabledColor: p.disabledControl,
+          onPressed: !busy && quantity > 0
+              ? () => onQuantityChanged(quantity - 1)
+              : null,
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 32),
+          child: Text(
+            '$quantity',
+            textAlign: TextAlign.center,
+            style: VisualTokens.numRow.copyWith(
+              color: quantity > 0 ? p.ink : p.grey,
+              fontWeight: AppTokens.weightBold,
+            ),
+          ),
+        ),
+        IconButton(
+          constraints: const BoxConstraints.tightFor(
+            width: AppTokens.touch,
+            height: AppTokens.touch,
+          ),
+          tooltip: '${R.increaseQuantity} ${line.name}',
+          color: p.brandText,
+          disabledColor: p.disabledControl,
+          onPressed: !busy && quantity < maxQuantity
+              ? () => onQuantityChanged(quantity + 1)
+              : null,
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+      ],
+    );
+    final refundAmount = AmountText(
+      lineRefund,
+      rowCurrency: true,
+      numberStyle: VisualTokens.numRow,
+      color: quantity > 0 ? p.ink : p.grey,
+      textAlign: large ? TextAlign.start : TextAlign.end,
+    );
+    return Container(
+      padding: const EdgeInsetsDirectional.all(AppTokens.compactGap),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radius),
+        border: Border.all(
+          color: quantity > 0 ? p.brandText : p.border,
+          width: quantity > 0 ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (large) ...[
+            Text(line.name, style: VisualTokens.title15.copyWith(color: p.ink)),
+            const SizedBox(height: 2),
+            AmountText(
+              line.unitPricePaisa,
+              size: AppTokens.caption,
+              color: p.grey,
+              textAlign: TextAlign.start,
+            ),
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    line.name,
+                    style: VisualTokens.title15.copyWith(color: p.ink),
+                  ),
+                ),
+                const SizedBox(width: AppTokens.innerGap),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppTokens.activityAmountWidth,
+                  ),
+                  child: AmountText(
+                    line.unitPricePaisa,
+                    size: AppTokens.caption,
+                    color: p.grey,
+                  ),
+                ),
+              ],
+            ),
+          const SizedBox(height: 2),
+          Text(summaryText, style: Theme.of(context).textTheme.bodySmall),
+          if (showStockCap) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: StatusChip(
+                label: stockCapText,
+                icon: line.currentStockQty <= 0
+                    ? Icons.block_outlined
+                    : Icons.warning_amber_rounded,
+                tone: line.currentStockQty <= 0
+                    ? StatusTone.error
+                    : StatusTone.caution,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppTokens.innerGap),
+          if (line.remainingReturnableQty == 0)
+            const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: StatusChip(
+                label: R.alreadyReturned,
+                icon: Icons.check_circle_outline,
+                tone: StatusTone.neutral,
+              ),
+            )
+          else if (large) ...[
+            stepper,
+            const SizedBox(height: 4),
+            refundAmount,
+          ] else
+            Row(
+              children: [
+                stepper,
+                const SizedBox(width: AppTokens.innerGap),
+                Expanded(child: refundAmount),
+              ],
+            ),
+          if (isSale && line.remainingReturnableQty > 0) ...[
+            const SizedBox(height: AppTokens.innerGap),
+            Wrap(
+              spacing: AppTokens.innerGap,
+              runSpacing: AppTokens.innerGap,
+              children: [
+                ChoiceChip(
+                  label: Text(R.returnToStock),
+                  selected: !damaged,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  selectedColor: p.info,
+                  checkmarkColor: p.brandText,
+                  labelStyle: TextStyle(
+                    fontSize: AppTokens.caption,
+                    fontWeight: AppTokens.weightMedium,
+                    color: !damaged ? p.brandText : p.ink,
+                  ),
+                  onSelected: busy ? null : (_) => onDamagedChanged(false),
+                ),
+                ChoiceChip(
+                  label: Text(R.damagedLoss),
+                  selected: damaged,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  selectedColor: p.errorTint,
+                  checkmarkColor: p.error,
+                  labelStyle: TextStyle(
+                    fontSize: AppTokens.caption,
+                    fontWeight: AppTokens.weightMedium,
+                    color: damaged ? p.error : p.ink,
+                  ),
+                  onSelected: busy ? null : (_) => onDamagedChanged(true),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

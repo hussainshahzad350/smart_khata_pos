@@ -153,4 +153,60 @@ abstract final class R {
   static const receiptLoadError = "Could not load receipt.";
   static String totalText(String amount) => "Total $amount";
   static const quantityShort = "Qty";
+  static const returnOrReverse = "Return / Reverse";
+  static const returnItems = "Return items";
+  static const returnToStock = "Return to stock";
+  static const returnedToStock = "Returned to stock";
+  static const damagedLoss = "Damaged / Loss";
+  static const partiallyReturned = "Partially returned";
+  static const returned = "Returned";
+  static const cashRefund = "Cash refund";
+  static const confirmReturn = "Confirm return";
+  static const confirmReverse = "Reverse entry";
+  static const returnReason = "Return reason";
+  static const reversalReason = "Reversal reason";
+  static const returnSaved = "Return saved";
+  static const entryReversed = "Entry reversed";
+  static const returnError =
+      "Return wasn't saved. Your details are still here. Retry.";
+  static const reverseError =
+      "Entry wasn't reversed. Your reason is still here. Retry.";
+  static const returnAll = "Return all";
+  static const clearSelection = "Clear";
+  static const selectReturnQtyHint = "Select at least 1 piece to return.";
+  static const saleReturnPolicyHint =
+      "Opened-box phone buybacks belong in + Buy. For exchanges, record a return then a new sale.";
+  static const supplierRefundHint =
+      "Supplier refund will be added to cash available.";
+  static const purchaseReturnNoneInStock = "0 in stock — already sold";
+  static const purchaseReturnNoStockBanner =
+      "No unsold stock currently available to return from this purchase.";
+  static const cashBefore = "Cash before";
+  static const cashImpact = "Reversal impact";
+  static const cashAfter = "Cash after";
+  static const stockToRemove = "Stock to remove";
+  static const alreadyReturned = "Already returned";
+  static String returnSaleTitle(String number) => "Return items · $number";
+  static String returnPurchaseTitle(String number) =>
+      "Return purchase · $number";
+  static String reverseTitle(String type) => "Reverse this $type?";
+  static String viewOriginalNumber(String number) => "View original $number";
+  static String reasonDetail(String reason) => "Reason: $reason";
+  static String linkedReturnsCount(int count) => "Linked returns ($count)";
+  static String purchaseReturnCappedStock(int count, String sold) =>
+      "Only $count in stock — $sold already sold";
+  static String soldReturnSummary(int quantity, String remaining) =>
+      "Sold $quantity · $remaining returnable";
+  static String soldReturnedSummary(
+    int quantity,
+    String returned,
+    String remaining,
+  ) => "Sold $quantity · Returned $returned · $remaining left";
+  static String boughtReturnSummary(int quantity, String remaining) =>
+      "Bought $quantity · $remaining returnable";
+  static String boughtReturnedSummary(
+    int quantity,
+    String returned,
+    String remaining,
+  ) => "Bought $quantity · Returned $returned · $remaining left";
 }

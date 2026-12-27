@@ -70,6 +70,8 @@ class ActivityRow extends StatelessWidget {
     final (tint, color, glyph) = switch (type) {
       'SALE' => (p.greenTint, p.green, Icons.shopping_bag_outlined),
       'PURCHASE' => (p.amberTint, p.amber, Icons.download_outlined),
+      'SALE_RETURN' => (p.errorTint, p.error, Icons.assignment_return_outlined),
+      'PURCHASE_RETURN' => (p.info, p.violet, Icons.keyboard_return_rounded),
       _ => (p.info, p.violet, icon),
     };
     return MergeSemantics(
@@ -132,7 +134,9 @@ class ActivityRow extends StatelessWidget {
                       signed: true,
                       rowCurrency: true,
                       numberStyle: VisualTokens.numRow,
-                      color: value < 0 ? p.amber : p.green,
+                      color: value < 0
+                          ? (type == 'SALE_RETURN' ? p.error : p.amber)
+                          : p.green,
                     ),
                   ),
                 ],
