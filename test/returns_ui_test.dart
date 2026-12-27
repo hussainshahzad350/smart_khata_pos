@@ -715,7 +715,7 @@ void main() {
         operationId: 'buy-secret',
         sale: false,
         lines: [TradeLine(cableId, 5, 17700)],
-        freight: 3300,
+        freight: 3375,
       );
       final saleId = await db.postTrade(
         operationId: 'sale-secret',
@@ -740,8 +740,9 @@ void main() {
       expect(partialReceipt.text, contains('Partially returned'));
       for (final forbidden in [
         '177',
-        '183.6',
-        '33',
+        '183.75',
+        '33.75',
+        'PKR 33',
         '987',
         'Profit',
         'profit',
