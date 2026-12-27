@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
 const root = path.resolve(__dirname, '..');
-const primary = '#5A4BDA', deep = '#3F34A8';
+const primary = '#1B365D', deep = '#152B4C';
 const kPath = 'M39 34V94M43 66L88 29M43 66L89 99';
 const k = color => `<path d="${kPath}" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>`;
 const badge = inverse => `<rect width="128" height="128" rx="28" fill="${inverse ? 'white' : primary}"/>${k(inverse ? primary : 'white')}`;
