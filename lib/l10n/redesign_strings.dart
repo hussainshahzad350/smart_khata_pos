@@ -209,4 +209,36 @@ abstract final class R {
     String returned,
     String remaining,
   ) => "Bought $quantity · Returned $returned · $remaining left";
+  static const trackingMode = "Tracking";
+  static const trackingLockedNote =
+      "Tracking mode can't be changed after stock movements.";
+  static const scanImei = "Scan IMEI";
+  static const addImei = "+ IMEI";
+  static const addMoreImeis = "Add more";
+  static const addImei2 = "+ IMEI 2";
+  static const editImei2 = "IMEI 2";
+  static const imei2Label = "IMEI 2 (optional)";
+  static const conditionLabel = "Condition";
+  static const ptaStatusLabel = "PTA status (optional)";
+  static String imeiScannedCount(int count) => "$count scanned";
+  static const imeiValid = "Valid IMEI";
+  static const imeiInvalidBoxPack = "Invalid IMEI checksum for Box Pack.";
+  static const imeiInvalidUsedWarning = "IMEI checksum warning on Used phone.";
+  static const useAnyway = "Use anyway";
+  static const duplicateImeiSession = "Already scanned in this list.";
+  static const duplicateImeiInStock = "IMEI is already in stock.";
+  static const enterImeiManual = "Enter 15-digit IMEI";
+  static String imeiDigitsCount(int count) => "$count/15 digits";
+  static const cameraUnavailable =
+      "Camera unavailable. Enter the 15-digit IMEI below.";
+  static const toggleFlash = "Toggle flash";
+  static const selectImeisToSell = "Select IMEI units to sell";
+  static const selectImeisToLose = "Select IMEI units";
+  static const inStockImeis = "In-stock IMEI units";
+  static const noInStockImeis = "No IMEI units in stock.";
+  static const imeiNotFound = "No in-stock phone found for that IMEI.";
+  static const returnReasonOther = "Specify return reason";
+  static const saleProfitLabel = "Profit";
+  static const saleCostLabel = "Cost";
+  static String unitsCount(int count) => count == 1 ? "1 unit" : "$count units";
 }

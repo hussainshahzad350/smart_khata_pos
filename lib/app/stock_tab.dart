@@ -57,6 +57,8 @@ class StockTab extends StatelessWidget {
     required this.onAddProduct,
     required this.onOpenProduct,
     this.clockWarning,
+    this.imeiMatchedProductIds = const {},
+    this.onScanImei,
   });
 
   final List<QueryRow> products;
@@ -69,16 +71,21 @@ class StockTab extends StatelessWidget {
   final VoidCallback onAddProduct;
   final ValueChanged<QueryRow> onOpenProduct;
   final String? clockWarning;
+  final Set<String> imeiMatchedProductIds;
+  final VoidCallback? onScanImei;
 
   @override
   Widget build(BuildContext context) {
+    final trimmed = search.trim().toLowerCase();
     final filteredProducts = products
         .where((p) => p.read<int>('active') == (stockFilter == 2 ? 0 : 1))
         .where(
           (p) =>
+              trimmed.isEmpty ||
               '${p.read<String>('name')} ${p.readNullable<String>('code') ?? ''}'
                   .toLowerCase()
-                  .contains(search.toLowerCase()),
+                  .contains(trimmed) ||
+              imeiMatchedProductIds.contains(p.read<String>('id')),
         )
         .where(
           (p) =>
@@ -98,6 +105,30 @@ class StockTab extends StatelessWidget {
             .compareTo(b.read<String>('normalized_name'));
       });
     }
+
+    final suffixIcons = <Widget>[
+      if (search.isNotEmpty)
+        IconButton(
+          tooltip: 'Clear search',
+          constraints: const BoxConstraints.tightFor(
+            width: AppTokens.touch,
+            height: AppTokens.touch,
+          ),
+          icon: const Icon(Icons.close),
+          onPressed: onClearSearch,
+        ),
+      if (onScanImei != null)
+        IconButton(
+          tooltip: R.scanImei,
+          constraints: const BoxConstraints.tightFor(
+            width: AppTokens.touch,
+            height: AppTokens.touch,
+          ),
+          color: context.khata.brandText,
+          icon: const Icon(Icons.qr_code_scanner),
+          onPressed: onScanImei,
+        ),
+    ];
 
     return ListView(
       padding: const EdgeInsetsDirectional.all(AppTokens.gap),
@@ -126,14 +157,11 @@ class StockTab extends StatelessWidget {
           controller: searchController,
           decoration: InputDecoration(
             labelText: 'Search name or code',
+            hintText: 'Name, code, or IMEI',
             prefixIcon: const Icon(Icons.search),
-            suffixIcon: search.isEmpty
+            suffixIcon: suffixIcons.isEmpty
                 ? null
-                : IconButton(
-                    tooltip: 'Clear search',
-                    icon: const Icon(Icons.close),
-                    onPressed: onClearSearch,
-                  ),
+                : Row(mainAxisSize: MainAxisSize.min, children: suffixIcons),
           ),
           onChanged: onSearchChanged,
         ),

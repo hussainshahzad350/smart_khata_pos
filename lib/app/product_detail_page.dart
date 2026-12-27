@@ -10,6 +10,7 @@ import 'existing_stock_page.dart';
 import 'ledger_events.dart';
 import 'product_card.dart';
 import 'product_page.dart';
+import 'redesign_models.dart';
 import 'trade_page.dart';
 
 class ProductDetailPage extends StatefulWidget {
@@ -33,16 +34,49 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   ShopDatabase get db => widget.db;
   bool updating = false;
   String? error;
+  List<ImeiUnitView> inStockUnits = const [];
+
+  bool get isImei =>
+      product.data.containsKey('tracking_mode') &&
+      TrackingMode.tryFromSql(product.readNullable<String>('tracking_mode')) ==
+          TrackingMode.imei;
+
+  @override
+  void initState() {
+    super.initState();
+    if (isImei) {
+      _loadImeiUnits();
+    }
+  }
+
+  Future<void> _loadImeiUnits() async {
+    final units = await RedesignQueries(
+      db,
+    ).inStockImeiUnits(product.read<String>('id'));
+    if (mounted) {
+      setState(() => inStockUnits = units);
+    }
+  }
 
   Future<void> refresh() async {
     if (!mounted) return;
     final updated = await db.products();
     if (!mounted) return;
+    final next = updated.firstWhere(
+      (p) => p.read<String>('id') == product.read<String>('id'),
+    );
+    final nextIsImei =
+        next.data.containsKey('tracking_mode') &&
+        TrackingMode.tryFromSql(next.readNullable<String>('tracking_mode')) ==
+            TrackingMode.imei;
+    final units = nextIsImei
+        ? await RedesignQueries(db).inStockImeiUnits(next.read<String>('id'))
+        : const <ImeiUnitView>[];
+    if (!mounted) return;
     setState(() {
       products = updated;
-      product = updated.firstWhere(
-        (p) => p.read<String>('id') == product.read<String>('id'),
-      );
+      product = next;
+      inStockUnits = units;
     });
   }
 
@@ -85,9 +119,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.khata;
     final q = product.read<int>('quantity');
     final v = product.read<int>('value_paisa');
     final archived = product.read<int>('active') == 0;
+    final large =
+        MediaQuery.textScalerOf(context).scale(1) >
+        AppTokens.largeTextThreshold;
+
     return KhataScaffold(
       title: product.read<String>('name'),
       actions: [
@@ -99,7 +138,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         PopupMenuButton<String>(
           enabled: !updating,
           tooltip: 'Product options',
-          iconColor: context.khata.violet,
+          iconColor: p.violet,
           onSelected: (value) async {
             if (value == 'loss') {
               await _openAndRefresh(
@@ -190,6 +229,15 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   amount: q == 0 ? 0 : stockCost(v, q, 1),
                 ),
                 MoneyRow(label: AppStrings.stockValue, amount: v),
+                if (isImei)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      top: AppTokens.fieldInset,
+                    ),
+                    child: Text(
+                      '${R.trackingMode} · ${TrackingMode.imei.label}',
+                    ),
+                  ),
                 if (product.readNullable<String>('code') != null)
                   Padding(
                     padding: const EdgeInsetsDirectional.only(
@@ -209,6 +257,31 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               ],
             ),
           ),
+          if (isImei) ...[
+            const SizedBox(height: AppTokens.gap),
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${R.inStockImeis} (${inStockUnits.length})',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppTokens.innerGap),
+                  if (inStockUnits.isEmpty)
+                    Text(
+                      R.noInStockImeis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    )
+                  else
+                    for (var i = 0; i < inStockUnits.length; i++) ...[
+                      if (i > 0) const Divider(height: AppTokens.compactGap),
+                      _ImeiUnitRow(unit: inStockUnits[i], large: large, p: p),
+                    ],
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: AppTokens.gap),
           if (archived) ...[
             const InfoBanner(
@@ -245,17 +318,19 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               ),
               child: const Text('Buy this product'),
             ),
-            const SizedBox(height: AppTokens.innerGap),
-            TextButton(
-              onPressed: () => _openAndRefresh(
-                ExistingStockPage(
-                  db: db,
-                  products: products,
-                  initialProductId: product.read<String>('id'),
+            if (!isImei) ...[
+              const SizedBox(height: AppTokens.innerGap),
+              TextButton(
+                onPressed: () => _openAndRefresh(
+                  ExistingStockPage(
+                    db: db,
+                    products: products,
+                    initialProductId: product.read<String>('id'),
+                  ),
                 ),
+                child: const Text('Add existing stock'),
               ),
-              child: const Text('Add existing stock'),
-            ),
+            ],
           ],
           const SizedBox(height: AppTokens.gap),
           SurfaceCard(
@@ -291,6 +366,84 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ImeiUnitRow extends StatelessWidget {
+  const _ImeiUnitRow({
+    required this.unit,
+    required this.large,
+    required this.p,
+  });
+
+  final ImeiUnitView unit;
+  final bool large;
+  final KhataPalette p;
+
+  @override
+  Widget build(BuildContext context) {
+    final imeiInfo = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            unit.imei1,
+            softWrap: false,
+            style: VisualTokens.numRow.copyWith(color: p.ink),
+          ),
+        ),
+        if (unit.imei2 != null)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              'IMEI 2: ${unit.imei2}',
+              softWrap: false,
+              style: VisualTokens.numRow.copyWith(
+                fontSize: AppTokens.caption,
+                color: p.grey,
+              ),
+            ),
+          ),
+        const SizedBox(height: 2),
+        StatusChip(
+          label: unit.conditionBadge,
+          icon: unit.condition == ImeiCondition.used
+              ? Icons.phone_android
+              : Icons.inventory_2_outlined,
+          tone: unit.condition == ImeiCondition.used
+              ? StatusTone.caution
+              : StatusTone.neutral,
+        ),
+      ],
+    );
+    final costWidget = AmountText(
+      unit.costPaisa,
+      numberStyle: VisualTokens.numRow,
+      rowCurrency: true,
+      textAlign: large ? TextAlign.start : TextAlign.end,
+    );
+    if (large) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [imeiInfo, const SizedBox(height: 4), costWidget],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: imeiInfo),
+        const SizedBox(width: AppTokens.innerGap),
+        ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppTokens.activityAmountWidth,
+          ),
+          child: costWidget,
+        ),
+      ],
     );
   }
 }

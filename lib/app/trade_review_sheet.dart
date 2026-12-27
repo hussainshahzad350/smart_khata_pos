@@ -1,3 +1,4 @@
+import '../core/finance.dart';
 import '../l10n/redesign_strings.dart';
 import 'package:flutter/material.dart';
 import '../data/trade.dart';
@@ -13,11 +14,15 @@ class TradeReviewSheet extends StatefulWidget {
     required this.items,
     required this.onConfirm,
     this.freight = 0,
+    this.itemProfits = const {},
+    this.showProfit = true,
   });
   final bool sale;
   final int total, freight;
   final List<ReceiptLine> items;
   final Future<String> Function(bool acknowledged) onConfirm;
+  final Map<int, ImeiLineProfitSummary> itemProfits;
+  final bool showProfit;
   @override
   State<TradeReviewSheet> createState() => _TradeReviewSheetState();
 }
@@ -42,10 +47,14 @@ class _TradeReviewSheetState extends State<TradeReviewSheet> {
       if (mounted) {
         setState(() {
           error = widget.sale ? R.saleError : R.purchaseError;
-          guard =
-              e is StateError && e.message.toString().startsWith('Not enough')
-              ? e.message.toString()
-              : null;
+          guard = switch (e) {
+            StateError(:final message) when message.isNotEmpty => message,
+            ArgumentError(:final message)
+                when message != null && '$message'.isNotEmpty =>
+              '$message',
+            ImeiLuhnWarning() => e.toString(),
+            _ => null,
+          };
         });
       }
     } finally {
@@ -83,7 +92,12 @@ class _TradeReviewSheetState extends State<TradeReviewSheet> {
         ),
       ],
       children: [
-        for (final item in widget.items) TradeReviewItem(item: item),
+        for (var i = 0; i < widget.items.length; i++)
+          TradeReviewItem(
+            item: widget.items[i],
+            profitSummary: widget.sale ? widget.itemProfits[i] : null,
+            showProfit: widget.showProfit,
+          ),
         if (!widget.sale && widget.freight > 0)
           MoneyRow(
             label: R.freightLabel,
@@ -110,13 +124,20 @@ class _TradeReviewSheetState extends State<TradeReviewSheet> {
 
 /// Keeps the quantity beside the name and the amount on the same item row.
 class TradeReviewItem extends StatelessWidget {
-  const TradeReviewItem({super.key, required this.item});
+  const TradeReviewItem({
+    super.key,
+    required this.item,
+    this.profitSummary,
+    this.showProfit = true,
+  });
   final ReceiptLine item;
+  final ImeiLineProfitSummary? profitSummary;
+  final bool showProfit;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
-    child: Row(
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
@@ -143,6 +164,71 @@ class TradeReviewItem extends StatelessWidget {
           ),
         ),
       ],
-    ),
-  );
+    );
+    if (item.imeiUnits.isEmpty && profitSummary == null) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
+        child: row,
+      );
+    }
+    final imeiTextStyle = TextStyle(
+      fontSize: AppTokens.caption,
+      color: p.grey,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final imeiWidgets = [
+      for (final u in item.imeiUnits)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(top: 2),
+          child: Text(
+            'IMEI: ${u.imei1}'
+            '${u.imei2 != null ? ' · IMEI 2: ${u.imei2}' : ''}'
+            '${u.usedPtaLabel != null ? ' · ${u.usedPtaLabel}' : ''}',
+            style: imeiTextStyle,
+          ),
+        ),
+    ];
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row,
+          if (imeiWidgets.isNotEmpty)
+            item.imeiUnits.length > 5
+                ? ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 120),
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: EdgeInsetsDirectional.zero,
+                      children: imeiWidgets,
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: imeiWidgets,
+                  ),
+          if (profitSummary case final summary?) ...[
+            const SizedBox(height: 2),
+            Text(
+              showProfit
+                  ? '${R.saleCostLabel} ${money(summary.totalCostPaisa)} · ${R.saleProfitLabel} ${summary.profitPaisa >= 0 ? '+' : ''}${money(summary.profitPaisa)}'
+                  : '${R.saleCostLabel} ${R.hiddenProfit} · ${R.saleProfitLabel} ${R.hiddenProfit}',
+              style: TextStyle(
+                fontSize: AppTokens.caption,
+                color: !showProfit
+                    ? p.grey
+                    : summary.profitPaisa > 0
+                    ? p.green
+                    : summary.profitPaisa < 0
+                    ? p.error
+                    : p.grey,
+                fontWeight: AppTokens.weightMedium,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

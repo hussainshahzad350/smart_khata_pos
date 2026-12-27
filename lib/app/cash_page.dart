@@ -1,5 +1,6 @@
 import 'reports_page.dart';
 import 'design.dart';
+import 'redesign_models.dart';
 import 'redesign_widgets.dart' show MoneyInputFormatter, editableMoney;
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
@@ -48,6 +49,25 @@ class _CashPageState extends State<CashPage> {
       .where((p) => p.read<int>('active') == 1 && p.read<int>('quantity') > 0)
       .toList();
 
+  QueryRow? get _selectedLossProduct => product == null
+      ? null
+      : _availableLossProducts
+            .where((p) => p.read<String>('id') == product)
+            .firstOrNull;
+
+  bool get _isSelectedProductImei {
+    final p = _selectedLossProduct;
+    if (p == null) return false;
+    return p.data.containsKey('tracking_mode') &&
+        TrackingMode.tryFromSql(p.readNullable<String>('tracking_mode')) ==
+            TrackingMode.imei;
+  }
+
+  List<ImeiUnitView> _inStockImeis = const [];
+  final Set<String> _selectedImeiIds = {};
+  bool _loadingImeis = false;
+  int _imeiLoadSeq = 0;
+
   @override
   void initState() {
     super.initState();
@@ -58,12 +78,39 @@ class _CashPageState extends State<CashPage> {
               _availableLossProducts.any((p) => p.read<String>('id') == initial)
           ? initial
           : null;
+      if (product != null && _isSelectedProductImei) {
+        _loadImeisFor(product!);
+      }
     } else {
       product = widget.initialProductId;
     }
     widget.db.cash().then((value) {
       if (mounted) setState(() => availableCash = value);
     });
+  }
+
+  Future<void> _loadImeisFor(String productId) async {
+    final seq = ++_imeiLoadSeq;
+    setState(() {
+      _loadingImeis = true;
+      _inStockImeis = const [];
+      _selectedImeiIds.clear();
+    });
+    try {
+      final units = await RedesignQueries(
+        widget.db,
+      ).inStockImeiUnits(productId);
+      if (mounted && seq == _imeiLoadSeq) {
+        setState(() {
+          _inStockImeis = units;
+          _loadingImeis = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && seq == _imeiLoadSeq) {
+        setState(() => _loadingImeis = false);
+      }
+    }
   }
 
   int? availableCash;
@@ -116,22 +163,53 @@ class _CashPageState extends State<CashPage> {
       var effect = 0;
       var value = 0;
       var quantity = 0;
+      List<String>? selectedImeiIds;
+      List<ImeiUnitView> selectedUnits = const [];
       if (loss) {
-        quantity = int.tryParse(amount.text.trim()) ?? 0;
         final current = await widget.db.products();
         final p = current
             .where((p) => p.read<String>('id') == product)
             .firstOrNull;
-        if (p == null || quantity <= 0 || quantity > p.read<int>('quantity')) {
+        if (p == null) {
           throw const FormatException(
             'Select a product and available positive quantity.',
           );
         }
-        effect = -stockCost(
-          p.read<int>('value_paisa'),
-          p.read<int>('quantity'),
-          quantity,
-        );
+        final mode = p.data.containsKey('tracking_mode')
+            ? TrackingMode.tryFromSql(p.readNullable<String>('tracking_mode'))
+            : TrackingMode.quantity;
+        if (mode == TrackingMode.imei) {
+          if (_selectedImeiIds.isEmpty) {
+            throw const FormatException('Select at least 1 IMEI unit.');
+          }
+          final byId = {for (final u in _inStockImeis) u.id: u};
+          selectedUnits = [for (final id in _selectedImeiIds) ?byId[id]];
+          if (selectedUnits.length != _selectedImeiIds.length) {
+            throw const FormatException(
+              'Selected IMEI units are no longer available.',
+            );
+          }
+          quantity = selectedUnits.length;
+          selectedImeiIds = [for (final u in selectedUnits) u.id];
+          effect = -checked(
+            selectedUnits.fold(
+              BigInt.zero,
+              (sum, u) => sum + BigInt.from(u.costPaisa),
+            ),
+          );
+        } else {
+          quantity = int.tryParse(amount.text.trim()) ?? 0;
+          if (quantity <= 0 || quantity > p.read<int>('quantity')) {
+            throw const FormatException(
+              'Select a product and available positive quantity.',
+            );
+          }
+          effect = -stockCost(
+            p.read<int>('value_paisa'),
+            p.read<int>('quantity'),
+            quantity,
+          );
+        }
       } else {
         value = editableMoney(amount.text);
         delta = widget.kind == CashKind.adjustment
@@ -189,6 +267,8 @@ class _CashPageState extends State<CashPage> {
             amount: loss ? -effect : delta,
             rows: {
               if (loss) 'Quantity': R.pieces(quantity),
+              if (loss && selectedUnits.isNotEmpty)
+                'IMEI': selectedUnits.map((u) => u.imei1).join(', '),
               if (isExpense) 'Category': effectiveCategory,
               'Reason': reason.text,
               if (widget.kind == CashKind.adjustment)
@@ -225,6 +305,7 @@ class _CashPageState extends State<CashPage> {
                       productId: product!,
                       quantity: quantity,
                       reason: reason.text,
+                      imeiUnitIds: selectedImeiIds,
                     )
                   : await widget.db.postCash(
                       operationId: operation,
@@ -344,6 +425,7 @@ class _CashPageState extends State<CashPage> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.khata;
     final lossProducts = loss ? _availableLossProducts : const <QueryRow>[];
     final enteredCount = widget.kind == CashKind.adjustment
         ? _parsedAdjustmentCount()
@@ -366,16 +448,12 @@ class _CashPageState extends State<CashPage> {
                 ),
               )
             : FormList(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsetsDirectional.all(AppTokens.gap),
                 children: [
                   if (widget.kind == CashKind.adjustment &&
                       availableCash != null) ...[
                     const Text('Recorded cash'),
-                    MoneyText(
-                      availableCash!,
-                      size: 32,
-                      color: context.khata.violet,
-                    ),
+                    MoneyText(availableCash!, size: 32, color: p.violet),
                     const SizedBox(height: 16),
                   ],
                   Text(
@@ -401,38 +479,111 @@ class _CashPageState extends State<CashPage> {
                       initialValue: product,
                       decoration: const InputDecoration(labelText: 'Product'),
                       items: [
-                        for (final p in lossProducts)
+                        for (final item in lossProducts)
                           DropdownMenuItem(
-                            value: p.read<String>('id'),
+                            value: item.read<String>('id'),
                             child: Text(
-                              '${p.read<String>('name')} (${R.inStock(p.read<int>('quantity'))})',
+                              '${item.read<String>('name')} (${R.inStock(item.read<int>('quantity'))})',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                       ],
                       onChanged: saving
                           ? null
-                          : (v) => setState(() => product = v),
+                          : (v) {
+                              setState(() {
+                                product = v;
+                                _selectedImeiIds.clear();
+                                _inStockImeis = const [];
+                              });
+                              if (v != null && _isSelectedProductImei) {
+                                _loadImeisFor(v);
+                              }
+                            },
                     ),
                   const SizedBox(height: 12),
-                  TextField(
-                    controller: amount,
-                    onChanged: (_) => setState(() {}),
-                    enabled: !saving,
-                    keyboardType: TextInputType.numberWithOptions(
-                      decimal: !loss,
+                  if (loss && _isSelectedProductImei) ...[
+                    Text(
+                      '${R.selectImeisToLose} (${_selectedImeiIds.length}/${_inStockImeis.length})',
+                      style: VisualTokens.title15.copyWith(color: p.ink),
                     ),
-                    inputFormatters: loss
-                        ? [FilteringTextInputFormatter.digitsOnly]
-                        : const [MoneyInputFormatter()],
-                    decoration: InputDecoration(
-                      labelText: loss
-                          ? 'Quantity (pieces)'
-                          : widget.kind == CashKind.adjustment
-                          ? 'Actual counted cash (PKR)'
-                          : 'Amount (PKR)',
+                    const SizedBox(height: AppTokens.innerGap),
+                    if (_loadingImeis)
+                      const Padding(
+                        padding: EdgeInsetsDirectional.symmetric(
+                          vertical: AppTokens.innerGap,
+                        ),
+                        child: LinearProgressIndicator(),
+                      )
+                    else if (_inStockImeis.isEmpty)
+                      Text(
+                        R.noInStockImeis,
+                        style: TextStyle(
+                          fontSize: AppTokens.caption,
+                          color: p.grey,
+                        ),
+                      )
+                    else
+                      Wrap(
+                        spacing: AppTokens.innerGap,
+                        runSpacing: AppTokens.fieldInset,
+                        children: [
+                          for (final u in _inStockImeis)
+                            FilterChip(
+                              selected: _selectedImeiIds.contains(u.id),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.padded,
+                              selectedColor: p.errorTint,
+                              checkmarkColor: p.error,
+                              label: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  u.condition == ImeiCondition.used
+                                      ? '${u.imei1} · ${u.conditionBadge} · ${money(u.costPaisa)}'
+                                      : '${u.imei1} · ${money(u.costPaisa)}',
+                                  softWrap: false,
+                                  style: VisualTokens.numRow.copyWith(
+                                    fontSize: AppTokens.caption,
+                                    color: _selectedImeiIds.contains(u.id)
+                                        ? p.error
+                                        : p.ink,
+                                  ),
+                                ),
+                              ),
+                              onSelected: saving
+                                  ? null
+                                  : (selected) {
+                                      setState(() {
+                                        if (selected) {
+                                          _selectedImeiIds.add(u.id);
+                                        } else {
+                                          _selectedImeiIds.remove(u.id);
+                                        }
+                                      });
+                                    },
+                            ),
+                        ],
+                      ),
+                  ] else
+                    TextField(
+                      controller: amount,
+                      onChanged: (_) => setState(() {}),
+                      enabled: !saving,
+                      keyboardType: TextInputType.numberWithOptions(
+                        decimal: !loss,
+                      ),
+                      inputFormatters: loss
+                          ? [FilteringTextInputFormatter.digitsOnly]
+                          : const [MoneyInputFormatter()],
+                      decoration: InputDecoration(
+                        labelText: loss
+                            ? 'Quantity (pieces)'
+                            : widget.kind == CashKind.adjustment
+                            ? 'Actual counted cash (PKR)'
+                            : 'Amount (PKR)',
+                      ),
                     ),
-                  ),
                   if (widget.kind == CashKind.adjustment &&
                       availableCash != null &&
                       enteredCount != null) ...[

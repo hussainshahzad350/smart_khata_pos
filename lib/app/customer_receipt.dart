@@ -215,45 +215,89 @@ class _ReceiptLineView extends StatelessWidget {
   final ReceiptLine item;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.baseline,
-    textBaseline: TextBaseline.alphabetic,
-    children: [
-      Expanded(
-        flex: VisualTokens.receiptNameFlex,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              item.name,
-              style: VisualTokens.title15.copyWith(color: context.khata.ink),
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final header = Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(
+          flex: VisualTokens.receiptNameFlex,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.name,
+                style: VisualTokens.title15.copyWith(color: p.ink),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  '${item.quantity} × ${money(item.unitPrice)}',
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: AppTokens.caption,
+                    color: p.grey,
+                    fontWeight: AppTokens.weightRegular,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: AmountText(
+            item.amount,
+            numberStyle: VisualTokens.numRow,
+            rowCurrency: true,
+          ),
+        ),
+      ],
+    );
+    if (item.imeiUnits.isEmpty) return header;
+    final imeiStyle = TextStyle(
+      fontSize: AppTokens.caption,
+      color: p.grey,
+      fontWeight: AppTokens.weightRegular,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        const SizedBox(height: AppTokens.fieldInset),
+        for (var i = 0; i < item.imeiUnits.length; i++) ...[
+          if (i > 0) const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              'IMEI: ${item.imeiUnits[i].imei1}',
+              softWrap: false,
+              style: imeiStyle.copyWith(color: p.ink),
             ),
+          ),
+          if (item.imeiUnits[i].imei2 != null)
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerStart,
               child: Text(
-                '${item.quantity} × ${money(item.unitPrice)}',
+                'IMEI 2: ${item.imeiUnits[i].imei2}',
                 softWrap: false,
-                style: TextStyle(
-                  fontSize: AppTokens.caption,
-                  color: context.khata.grey,
-                  fontWeight: AppTokens.weightRegular,
-                ),
+                style: imeiStyle,
               ),
             ),
-          ],
-        ),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: AmountText(
-          item.amount,
-          numberStyle: VisualTokens.numRow,
-          rowCurrency: true,
-        ),
-      ),
-    ],
-  );
+          if (item.imeiUnits[i].usedPtaLabel != null)
+            Text(
+              item.imeiUnits[i].usedPtaLabel!,
+              style: imeiStyle.copyWith(fontWeight: AppTokens.weightMedium),
+            ),
+        ],
+      ],
+    );
+  }
 }
 
 class _ReceiptPreview extends StatelessWidget {
