@@ -481,7 +481,7 @@ class RedesignQueries {
     args.addAll([Variable(limit), Variable(offset)]);
     final rows = await db
         .customSelect(
-          'SELECT t.*,o.type original_type,o.posted_at_utc original_time, EXISTS(SELECT 1 FROM transactions r WHERE r.reverses_id=t.id) cancelled, (SELECT c.category FROM cash_movements c WHERE c.transaction_id=t.id LIMIT 1) cash_category, (SELECT SUM(c.signed_amount_paisa) FROM cash_movements c WHERE c.transaction_id=t.id) cash FROM transactions t LEFT JOIN transactions o ON o.id=t.reverses_id ${conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}'} ORDER BY t.sequence DESC LIMIT ? OFFSET ?',
+          'SELECT t.*,o.type original_type,o.posted_at_utc original_time, EXISTS(SELECT 1 FROM transactions r WHERE r.reverses_id=t.id) cancelled, EXISTS(SELECT 1 FROM transaction_lines l WHERE l.transaction_id=t.reverses_id) original_has_lines, (SELECT c.category FROM cash_movements c WHERE c.transaction_id=t.id LIMIT 1) cash_category, (SELECT SUM(c.signed_amount_paisa) FROM cash_movements c WHERE c.transaction_id=t.id) cash FROM transactions t LEFT JOIN transactions o ON o.id=t.reverses_id ${conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}'} ORDER BY t.sequence DESC LIMIT ? OFFSET ?',
           variables: args,
         )
         .get();
@@ -489,9 +489,16 @@ class RedesignQueries {
     for (final h in rows) {
       final id = h.read<String>('id'), type = h.read<String>('type');
       final ls = await lines(id);
+      final cash = h.readNullable<int>('cash');
+      final existingStock =
+          (type == 'INVESTMENT' && ls.isNotEmpty && cash == null) ||
+          (type == 'REVERSAL' &&
+              h.read<String>('original_type') == 'INVESTMENT' &&
+              h.read<int>('original_has_lines') != 0 &&
+              cash == null);
       final label = recordLabel(
         type == 'REVERSAL' ? h.read<String>('original_type') : type,
-        existingStock: ls.isNotEmpty && h.readNullable<int>('cash') == null,
+        existingStock: existingStock,
       );
       final time = postingTime(h.read<String>('posted_at_utc'));
       final note = h.readNullable<String>('note')?.trim() ?? '';
@@ -504,7 +511,7 @@ class RedesignQueries {
               postingTime(h.read<String>('original_time')),
               label.toLowerCase(),
             )
-          : type == 'SALE' && ls.isNotEmpty
+          : (type == 'SALE' || existingStock) && ls.isNotEmpty
           ? '${ls.first.name}${ls.length == 1 ? ' × ${ls.first.quantity}' : ' + ${ls.length - 1} more'}, $time'
           : ls.isNotEmpty
           ? R.itemTime(R.items(ls.length), time)

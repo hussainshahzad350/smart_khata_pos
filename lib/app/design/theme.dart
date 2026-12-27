@@ -137,7 +137,7 @@ ThemeData khataTheme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(AppTokens.touch, AppTokens.touch),
-        backgroundColor: AppTokens.primary,
+        backgroundColor: p.primaryButton,
         foregroundColor: VisualTokens.onHero,
         padding: const EdgeInsetsDirectional.symmetric(
           horizontal: AppTokens.gap,
