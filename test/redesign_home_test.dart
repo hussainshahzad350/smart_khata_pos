@@ -222,4 +222,165 @@ void main() {
       semantics.dispose();
     }
   });
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'home hero uses Deep Navy gradient and palette-aware Sell fill (dark: $dark)',
+      (t) async {
+        final palette = KhataPalette(dark: dark);
+        await t.pumpWidget(
+          ProviderScope(
+            overrides: [
+              profitVisibilityStoreProvider.overrideWithValue(
+                MemoryVisibility(),
+              ),
+            ],
+            child: MaterialApp(
+              theme: dark ? khataDarkTheme() : khataLightTheme(),
+              home: Scaffold(
+                body: HomeRedesign(
+                  business: 'Al-Fajar Mobiles',
+                  now: DateTime.utc(2026, 12, 27, 9),
+                  snapshot: HomeSnapshot(
+                    cash: 12500000,
+                    stock: 8500000,
+                    sales: 3200000,
+                    profit: 450000,
+                    activity: [],
+                  ),
+                  onReports: () {},
+                  onSell: () {},
+                  onBuy: () {},
+                  onHistory: () {},
+                  onEntry: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+
+        final heroInk = t.widget<Ink>(
+          find.ancestor(
+            of: find.text('Al-Fajar Mobiles'),
+            matching: find.byType(Ink),
+          ),
+        );
+        final decoration = heroInk.decoration! as BoxDecoration;
+        expect(decoration.gradient, palette.heroGradient);
+
+        final sellButton = t.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Sell'),
+        );
+        expect(
+          sellButton.style?.backgroundColor?.resolve({}),
+          palette.primaryButton,
+        );
+        expect(
+          sellButton.style?.foregroundColor?.resolve({}),
+          VisualTokens.onHero,
+        );
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  for (final width in [320.0, 360.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets(
+        'home hero header aligns flush-right and eye clears STOCK AT COST at ${width.toInt()}dp scale $scale',
+        (t) async {
+          t.view.physicalSize = Size(width, 800);
+          t.view.devicePixelRatio = 1;
+          t.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(t.view.resetPhysicalSize);
+          addTearDown(t.view.resetDevicePixelRatio);
+          addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+
+          final store = MemoryVisibility();
+          await t.pumpWidget(
+            ProviderScope(
+              overrides: [
+                profitVisibilityStoreProvider.overrideWithValue(store),
+              ],
+              child: MaterialApp(
+                theme: khataLightTheme(),
+                home: Scaffold(
+                  body: HomeRedesign(
+                    business: 'Al-Fajar Mobiles',
+                    now: DateTime.utc(2026, 12, 27, 9),
+                    snapshot: HomeSnapshot(
+                      cash: 12500000,
+                      stock: 8500000,
+                      sales: 3200000,
+                      profit: 450000,
+                      activity: [],
+                    ),
+                    onReports: () {},
+                    onSell: () {},
+                    onBuy: () {},
+                    onHistory: () {},
+                    onEntry: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await t.pumpAndSettle();
+
+          final heroRect = t.getRect(
+            find.ancestor(
+              of: find.text('Al-Fajar Mobiles'),
+              matching: find.byType(Ink),
+            ),
+          );
+          final businessRect = t.getRect(find.text('Al-Fajar Mobiles'));
+          final dateRect = t.getRect(find.text('Sun, 27 Dec 2026'));
+          final chevronRect = t.getRect(find.byIcon(Icons.chevron_right));
+          expect(chevronRect.right, closeTo(heroRect.right - 16, 0.5));
+          expect(dateRect.right, lessThanOrEqualTo(chevronRect.left + 0.5));
+
+          final eyeButton = find.byWidgetPredicate(
+            (w) => w is IconButton && w.tooltip == 'Hide profit',
+          );
+          expect(
+            t.getSize(eyeButton).width,
+            greaterThanOrEqualTo(AppTokens.touch),
+          );
+          expect(
+            t.getSize(eyeButton).height,
+            greaterThanOrEqualTo(AppTokens.touch),
+          );
+
+          if (scale == 1.0) {
+            expect(
+              (businessRect.center.dy - dateRect.center.dy).abs(),
+              lessThanOrEqualTo(2.5),
+            );
+            expect(
+              (businessRect.center.dy - chevronRect.center.dy).abs(),
+              lessThanOrEqualTo(2.5),
+            );
+            expect(businessRect.right, lessThanOrEqualTo(dateRect.left));
+
+            final eyeIconRect = t.getRect(
+              find.byIcon(Icons.visibility_outlined),
+            );
+            final stockLabelRect = t.getRect(find.text('STOCK AT COST'));
+            expect(
+              stockLabelRect.left - eyeIconRect.right,
+              greaterThanOrEqualTo(VisualTokens.statGap),
+            );
+          }
+
+          await t.tap(eyeButton);
+          await t.pumpAndSettle();
+          expect(find.text('••••'), findsOneWidget);
+          expect(t.takeException(), isNull);
+          await t.pumpWidget(const SizedBox());
+        },
+      );
+    }
+  }
 }

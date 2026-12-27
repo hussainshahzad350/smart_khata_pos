@@ -13,7 +13,7 @@ abstract final class VisualTokens {
     color: Color(0xe0ffffff),
   );
   static const receiptShadow = 0.1;
-  static const receiptExportBackground = Color(0xfff4f5fa);
+  static const receiptExportBackground = Color(0xfff4f6fa);
   static const receiptNameFlex = 3;
   static const receiptBusiness = TextStyle(
     fontSize: 22,
@@ -44,7 +44,7 @@ abstract final class VisualTokens {
     fontWeight: AppTokens.weightBold,
   );
   static const receiptBandInset = 6.0;
-  static const splashFill = Color(0xff4b3fc9);
+  static const splashFill = Color(0xff1b365d);
   static const onHero = Colors.white;
   static const onHeroMuted = Color(0xccffffff);
   static const onHeroStatLabel = Color(0xf2ffffff);
@@ -63,7 +63,8 @@ abstract final class VisualTokens {
     fontWeight: AppTokens.weightMedium,
     fontFamily: AppTokens.fontFamily,
   );
-  static const statColumns = 3, eyeLeading = 36.0;
+  static const statColumns = 3, statGap = 12.0, eyeLeading = 36.0;
+  static const profitEyeReserve = 22.0, eyeIconSize = 14.0, eyeGap = 4.0;
   static const compactBackShift = -8.0;
   static const brandArtboard = 128.0;
   static const brandStrokeStart = Offset(39, 34),
@@ -114,12 +115,12 @@ abstract final class AppTokens {
   static const largeTextThreshold = 1.3, sheetFraction = .85;
   static const compactFieldWidth = 80.0;
   static const fontFamily = 'Roboto';
-  static const primary = Color(0xff5a4bda), primaryDeep = Color(0xff3f34a8);
-  static const ink = Color(0xff1f2a44), muted = Color(0xff5f6b85);
-  static const canvas = Color(0xfff5f6fa), surface = Colors.white;
-  static const border = Color(0xffdde1ec), positive = Color(0xff1f7a4d);
+  static const primary = Color(0xff1b365d), primaryDeep = Color(0xff152b4c);
+  static const ink = Color(0xff121a28), muted = Color(0xff5b657a);
+  static const canvas = Color(0xfff4f6fa), surface = Colors.white;
+  static const border = Color(0xffe1e6ef), positive = Color(0xff1f7a4d);
   static const caution = Color(0xffb45309), danger = Color(0xffbb263d);
-  static const accentTint = Color(0xffeeebff), positiveTint = Color(0xffe6f3ec);
+  static const accentTint = Color(0xffe6ecf5), positiveTint = Color(0xffe6f3ec);
   static const cautionTint = Color(0xfffff2e5), dangerTint = Color(0xfffde8eb);
   static const gap = 16.0, sectionGap = 24.0, innerGap = 8.0;
   static const radius = 12.0, appBar = 56.0, input = 52.0, touch = 48.0;
@@ -151,9 +152,10 @@ class KhataTokens extends ThemeExtension<KhataTokens> {
       small = AppTokens.innerGap,
       radius = AppTokens.radius;
   static const fieldRadius = AppTokens.radius, touch = AppTokens.touch;
-  // Kept for source compatibility; no page or action paints a gradient in Phase A.
   static const gradient = LinearGradient(
-    colors: [AppTokens.primaryDeep, AppTokens.primaryDeep],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [AppTokens.primary, Color(0xff24477a)],
   );
   @override
   KhataTokens copyWith() => this;
@@ -165,20 +167,30 @@ class KhataTokens extends ThemeExtension<KhataTokens> {
 class KhataPalette extends ThemeExtension<KhataPalette> {
   const KhataPalette({required this.dark});
   final bool dark;
-  Color get heroFill => dark ? AppTokens.primaryDeep : VisualTokens.splashFill;
+  Color get primaryButton => dark ? const Color(0xff2e5b9a) : AppTokens.primary;
+  LinearGradient get heroGradient => dark
+      ? const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xff1d3b66), AppTokens.primaryDeep],
+        )
+      : KhataTokens.gradient;
+  Color get heroFill =>
+      dark ? const Color(0xff1d3b66) : VisualTokens.splashFill;
   Color get bandFill => dark
       ? Color.lerp(surface, divider, VisualTokens.bandBlend)!
       : VisualTokens.lightBand;
-  Color get canvas => dark ? const Color(0xff141722) : AppTokens.canvas;
-  Color get surface => dark ? const Color(0xff202535) : AppTokens.surface;
-  Color get ink => dark ? const Color(0xffedf0fa) : AppTokens.ink;
-  Color get grey => dark ? const Color(0xffb8c1d5) : AppTokens.muted;
-  Color get violet => dark ? const Color(0xffbdb2ff) : AppTokens.primary;
-  Color get divider => dark ? const Color(0xff41495e) : AppTokens.border;
+  Color get canvas => dark ? const Color(0xff0d131d) : AppTokens.canvas;
+  Color get surface => dark ? const Color(0xff151e2d) : AppTokens.surface;
+  Color get ink => dark ? const Color(0xfff1f5fa) : AppTokens.ink;
+  Color get grey => dark ? const Color(0xff95a3ba) : AppTokens.muted;
+  Color get violet => dark ? const Color(0xff8bb6f0) : AppTokens.primary;
+  Color get brandText => violet;
+  Color get divider => dark ? const Color(0xff253248) : AppTokens.border;
   Color get field => divider;
   Color get border => divider;
-  Color get avatar => dark ? const Color(0xff2c3245) : AppTokens.canvas;
-  Color get info => dark ? const Color(0xff302a4c) : AppTokens.accentTint;
+  Color get avatar => dark ? const Color(0xff1e2a3d) : AppTokens.canvas;
+  Color get info => dark ? const Color(0xff1e304b) : AppTokens.accentTint;
   Color get green => dark ? const Color(0xff83daad) : AppTokens.positive;
   Color get greenTint =>
       dark ? const Color(0xff193f2e) : AppTokens.positiveTint;
@@ -188,7 +200,7 @@ class KhataPalette extends ThemeExtension<KhataPalette> {
   Color get errorTint => dark ? const Color(0xff492332) : AppTokens.dangerTint;
   Color get disabledControl =>
       dark ? const Color(0xff535b73) : VisualTokens.disabledControl;
-  LinearGradient get gradient => KhataTokens.gradient;
+  LinearGradient get gradient => heroGradient;
   @override
   KhataPalette copyWith({bool? dark}) => KhataPalette(dark: dark ?? this.dark);
   @override

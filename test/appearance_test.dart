@@ -212,4 +212,78 @@ void main() {
       expect(contrast(Colors.white, background), greaterThanOrEqualTo(4.5));
     }
   });
+
+  test('Deep Navy light and dark tokens meet WCAG AA contrast', () {
+    double ratio(Color fg, Color bg) {
+      final a = Color.alphaBlend(fg, bg).computeLuminance();
+      final b = bg.computeLuminance();
+      return a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+    }
+
+    const light = KhataPalette(dark: false);
+    const dark = KhataPalette(dark: true);
+
+    expect(VisualTokens.splashFill, const Color(0xff1b365d));
+    expect(light.primaryButton, const Color(0xff1b365d));
+    expect(dark.primaryButton, const Color(0xff2e5b9a));
+    expect(light.heroGradient.colors, const [
+      Color(0xff1b365d),
+      Color(0xff24477a),
+    ]);
+    expect(dark.heroGradient.colors, const [
+      Color(0xff1d3b66),
+      Color(0xff152b4c),
+    ]);
+
+    for (final p in [light, dark]) {
+      expect(
+        ratio(VisualTokens.onHero, p.primaryButton),
+        greaterThanOrEqualTo(4.5),
+      );
+      for (final stop in p.heroGradient.colors) {
+        final panel = Color.alphaBlend(VisualTokens.heroPanel, stop);
+        for (final (fg, bg) in [
+          (VisualTokens.onHero, stop),
+          (VisualTokens.onHeroMuted, stop),
+          (VisualTokens.onHero, panel),
+          (VisualTokens.onHeroStatLabel, panel),
+        ]) {
+          expect(ratio(fg, bg), greaterThanOrEqualTo(4.5));
+        }
+      }
+      for (final (fg, bg) in [
+        (p.ink, p.surface),
+        (p.ink, p.canvas),
+        (p.ink, p.info),
+        (p.grey, p.surface),
+        (p.grey, p.canvas),
+        (p.grey, p.bandFill),
+        (p.violet, p.surface),
+        (p.violet, p.info),
+        (p.green, p.surface),
+        (p.green, p.greenTint),
+        (p.amber, p.surface),
+        (p.amber, p.amberTint),
+        (p.error, p.surface),
+        (p.error, p.errorTint),
+      ]) {
+        expect(ratio(fg, bg), greaterThanOrEqualTo(4.5));
+      }
+    }
+  });
+
+  test('FilledButton theme uses palette-aware Deep Navy fills', () {
+    final lightStyle = khataLightTheme().filledButtonTheme.style!;
+    final darkStyle = khataDarkTheme().filledButtonTheme.style!;
+    expect(
+      lightStyle.backgroundColor?.resolve({}),
+      const KhataPalette(dark: false).primaryButton,
+    );
+    expect(
+      darkStyle.backgroundColor?.resolve({}),
+      const KhataPalette(dark: true).primaryButton,
+    );
+    expect(lightStyle.foregroundColor?.resolve({}), VisualTokens.onHero);
+    expect(darkStyle.foregroundColor?.resolve({}), VisualTokens.onHero);
+  });
 }
