@@ -22,6 +22,29 @@ final transactionDetailProvider = FutureProvider.autoDispose
       return ref.watch(redesignQueriesProvider(key.db)).detail(key.id);
     });
 
+final productInStockImeisProvider = FutureProvider.autoDispose
+    .family<List<ImeiUnitView>, RecordKey>((ref, key) {
+      void changed() => ref.invalidateSelf();
+      ledgerRevision.addListener(changed);
+      ref.onDispose(() => ledgerRevision.removeListener(changed));
+      return ref
+          .watch(redesignQueriesProvider(key.db))
+          .inStockImeiUnits(key.id);
+    });
+
+final allInStockImeisProvider = FutureProvider.autoDispose
+    .family<List<ImeiUnitView>, ShopDatabase>((ref, db) {
+      void changed() => ref.invalidateSelf();
+      ledgerRevision.addListener(changed);
+      ref.onDispose(() => ledgerRevision.removeListener(changed));
+      return ref.watch(redesignQueriesProvider(db)).allInStockImeiUnits();
+    });
+
+final tradeApplicationProvider =
+    Provider.family<TradeApplication, ShopDatabase>(
+      (ref, db) => TradeApplication(db),
+    );
+
 final cancellationApplicationProvider =
     Provider.family<CancellationApplication, ShopDatabase>(
       (ref, db) => CancellationApplication(db),
