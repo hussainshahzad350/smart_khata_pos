@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'backup_service.dart';
 import '../core/finance.dart';
+import '../core/imei.dart';
 import 'trade.dart';
 part 'shop_database.g.dart';
 part 'ledger_commands.dart';
@@ -241,10 +242,19 @@ class ShopDatabase extends _$ShopDatabase {
       if (old != null && old.price != line.price) {
         throw ArgumentError('Use one price for each product.');
       }
+      final mergedUnits = (old?.imeiUnits != null || line.imeiUnits != null)
+          ? <ImeiUnitInput>[...?old?.imeiUnits, ...?line.imeiUnits]
+          : null;
+      final mergedUnitIds =
+          (old?.imeiUnitIds != null || line.imeiUnitIds != null)
+          ? <String>[...?old?.imeiUnitIds, ...?line.imeiUnitIds]
+          : null;
       merged[line.productId] = TradeLine(
         line.productId,
         checked(BigInt.from(old?.quantity ?? 0) + BigInt.from(line.quantity)),
         line.price,
+        imeiUnits: mergedUnits,
+        imeiUnitIds: mergedUnitIds,
       );
     }
     final entries = merged.values.toList()
@@ -266,27 +276,114 @@ class ShopDatabase extends _$ShopDatabase {
     };
     final costs = <int>[];
     final warnings = <String>[];
+
+    // Collect IMEI inputs across all purchase lines to validate batch-wide uniqueness.
+    final rawPurchaseImeiUnits = <ImeiUnitInput>[];
+    final purchaseImeiRanges = <int, ({int start, int count})>{};
+    final saleSelectedUnitIds = <int, List<String>>{};
+    final allSaleUnitIds = <String>{};
+
     for (var i = 0; i < entries.length; i++) {
       final line = entries[i];
       final p = catalogue[line.productId];
       if (p == null || p.read<int>('active') != 1) {
         throw StateError('Select an active product.');
       }
+      final name = p.read<String>('name');
+      final mode = TrackingMode.fromSql(p.read<String>('tracking_mode'));
       if (sale && line.quantity > p.read<int>('quantity')) {
-        throw StateError('Not enough stock: ${p.read<String>('name')}.');
+        throw StateError('Not enough stock: $name.');
       }
-      final cost = sale
-          ? stockCost(
-              p.read<int>('value_paisa'),
-              p.read<int>('quantity'),
-              line.quantity,
-            )
-          : checked(BigInt.from(amounts[i]) + BigInt.from(allocations[i]));
-      costs.add(cost);
-      if (sale && (amounts[i] == 0 || amounts[i] < cost)) {
-        warnings.add(p.read<String>('name'));
+
+      if (mode == TrackingMode.quantity) {
+        if ((line.imeiUnits?.isNotEmpty ?? false) ||
+            (line.imeiUnitIds?.isNotEmpty ?? false)) {
+          throw ArgumentError(
+            'IMEI details are only allowed for IMEI-tracked products.',
+          );
+        }
+        final cost = sale
+            ? stockCost(
+                p.read<int>('value_paisa'),
+                p.read<int>('quantity'),
+                line.quantity,
+              )
+            : checked(BigInt.from(amounts[i]) + BigInt.from(allocations[i]));
+        costs.add(cost);
+        if (sale && (amounts[i] == 0 || amounts[i] < cost)) {
+          warnings.add(name);
+        }
+      } else if (!sale) {
+        // IMEI Purchase
+        if (line.imeiUnitIds?.isNotEmpty ?? false) {
+          throw ArgumentError('Do not pass IMEI unit IDs on a purchase.');
+        }
+        final units = line.imeiUnits;
+        if (units == null || units.length != line.quantity) {
+          throw ArgumentError(
+            'Provide ${line.quantity} IMEI ${line.quantity == 1 ? 'unit' : 'units'} for $name.',
+          );
+        }
+        purchaseImeiRanges[i] = (
+          start: rawPurchaseImeiUnits.length,
+          count: units.length,
+        );
+        rawPurchaseImeiUnits.addAll(units);
+        final cost = checked(
+          BigInt.from(amounts[i]) + BigInt.from(allocations[i]),
+        );
+        costs.add(cost);
+      } else {
+        // IMEI Sale
+        if (line.imeiUnits?.isNotEmpty ?? false) {
+          throw ArgumentError('Pass IMEI unit IDs when selling IMEI stock.');
+        }
+        final unitIds = line.imeiUnitIds;
+        if (unitIds == null || unitIds.length != line.quantity) {
+          throw ArgumentError(
+            'Select ${line.quantity} IMEI ${line.quantity == 1 ? 'unit' : 'units'} for $name.',
+          );
+        }
+        for (final unitId in unitIds) {
+          if (!allSaleUnitIds.add(unitId)) {
+            throw ArgumentError('Each selected IMEI unit must be unique.');
+          }
+        }
+        final rows = await _loadImeiUnitsByIds(unitIds);
+        if (rows.length != unitIds.length) {
+          throw StateError('Selected IMEI unit is not available for $name.');
+        }
+        var lineCostBig = BigInt.zero;
+        for (final unitId in unitIds) {
+          final row = rows[unitId]!;
+          if (row.read<String>('product_id') != line.productId) {
+            throw StateError('Selected IMEI unit does not belong to $name.');
+          }
+          if (row.read<String>('status') != ImeiUnitStatus.inStock.sqlValue) {
+            throw StateError('Selected IMEI unit is no longer in stock.');
+          }
+          lineCostBig += BigInt.from(row.read<int>('cost_paisa'));
+        }
+        final cost = checked(lineCostBig);
+        costs.add(cost);
+        saleSelectedUnitIds[i] = unitIds;
+        if (amounts[i] == 0 || amounts[i] < cost) {
+          warnings.add(name);
+        }
       }
     }
+
+    List<ImeiUnitInput> validatedPurchaseImeis = const [];
+    if (!sale && rawPurchaseImeiUnits.isNotEmpty) {
+      validatedPurchaseImeis = validateImeiBatch(rawPurchaseImeiUnits);
+      await _assertImeisAvailableForInStock([
+        for (final u in validatedPurchaseImeis) ...[
+          u.imei1,
+          if (u.imei2 != null) u.imei2!,
+        ],
+      ]);
+    }
+
     if (warnings.isNotEmpty && !acknowledgeLowPrice) {
       throw SalePriceWarning(warnings);
     }
@@ -298,6 +395,7 @@ class ShopDatabase extends _$ShopDatabase {
     ).getSingle()).read<int>('n');
     final id = const Uuid().v4();
     final now = DateTime.now().toUtc();
+    final nowIso = now.toIso8601String();
     final type = sale ? 'SALE' : 'PURCHASE';
     await customStatement(
       'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,sales_paisa,cogs_paisa) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
@@ -306,7 +404,7 @@ class ShopDatabase extends _$ShopDatabase {
         operationId,
         checked(BigInt.from(last) + BigInt.one),
         type,
-        now.toIso8601String(),
+        nowIso,
         now.add(const Duration(hours: 5)).toIso8601String().substring(0, 10),
         total,
         note.trim(),
@@ -356,6 +454,61 @@ class ShopDatabase extends _$ShopDatabase {
         'INSERT INTO product_balances VALUES (?,?,?) ON CONFLICT(product_id) DO UPDATE SET quantity=excluded.quantity,value_paisa=excluded.value_paisa',
         [line.productId, quantity, value],
       );
+
+      final purchaseRange = purchaseImeiRanges[i];
+      if (purchaseRange != null) {
+        final lineUnits = validatedPurchaseImeis.sublist(
+          purchaseRange.start,
+          purchaseRange.start + purchaseRange.count,
+        );
+        final unitFreights = allocations[i] == 0
+            ? List.filled(line.quantity, 0)
+            : allocateFreight(
+                List.filled(line.quantity, line.price),
+                allocations[i],
+              );
+        for (var u = 0; u < lineUnits.length; u++) {
+          final unit = lineUnits[u];
+          final unitId = const Uuid().v4();
+          final unitCost = checked(
+            BigInt.from(line.price) + BigInt.from(unitFreights[u]),
+          );
+          await customStatement(
+            'INSERT INTO imei_units (id,product_id,imei1,imei2,cost_paisa,condition,pta_status,status,purchase_tx_id,sale_tx_id,notes,created_at_utc) VALUES (?,?,?,?,?,?,?,?,?,NULL,?,?)',
+            [
+              unitId,
+              line.productId,
+              unit.imei1,
+              unit.imei2,
+              unitCost,
+              unit.condition.sqlValue,
+              unit.ptaStatus?.sqlValue,
+              ImeiUnitStatus.inStock.sqlValue,
+              id,
+              unit.notes,
+              nowIso,
+            ],
+          );
+          await customStatement(
+            'INSERT INTO transaction_imei_links (id,transaction_id,line_id,imei_unit_id,event) VALUES (?,?,?,?,?)',
+            [const Uuid().v4(), id, lineId, unitId, 'IN'],
+          );
+        }
+      }
+
+      final soldIds = saleSelectedUnitIds[i];
+      if (soldIds != null) {
+        for (final unitId in soldIds) {
+          await customStatement(
+            "UPDATE imei_units SET status='SOLD',sale_tx_id=? WHERE id=?",
+            [id, unitId],
+          );
+          await customStatement(
+            'INSERT INTO transaction_imei_links (id,transaction_id,line_id,imei_unit_id,event) VALUES (?,?,?,?,?)',
+            [const Uuid().v4(), id, lineId, unitId, 'OUT'],
+          );
+        }
+      }
     }
     if (total != 0) {
       await customStatement('INSERT INTO cash_movements VALUES (?,?,?,?,?)', [
@@ -370,9 +523,136 @@ class ShopDatabase extends _$ShopDatabase {
     return id;
   });
 
+  /// Loads `imei_units` rows keyed by ID in chunks safe for unlimited batches.
+  Future<Map<String, QueryRow>> _loadImeiUnitsByIds(List<String> ids) async {
+    if (ids.isEmpty) return const {};
+    final result = <String, QueryRow>{};
+    const chunkSize = 400;
+    for (var start = 0; start < ids.length; start += chunkSize) {
+      final end = start + chunkSize > ids.length
+          ? ids.length
+          : start + chunkSize;
+      final chunk = ids.sublist(start, end);
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await customSelect(
+        'SELECT * FROM imei_units WHERE id IN ($placeholders)',
+        variables: chunk.map(Variable.new).toList(),
+      ).get();
+      for (final row in rows) {
+        result[row.read<String>('id')] = row;
+      }
+    }
+    return result;
+  }
+
+  /// Ensures none of [imeis] collide with any currently `IN_STOCK` row's
+  /// `imei1` OR `imei2`, or duplicate within [imeis] itself.
+  Future<void> _assertImeisAvailableForInStock(
+    Iterable<String> imeis, {
+    Set<String> ignoreUnitIds = const {},
+  }) async {
+    final seen = <String>{};
+    for (final imei in imeis) {
+      if (!seen.add(imei)) {
+        throw StateError('Duplicate IMEI in entry: $imei.');
+      }
+    }
+    if (seen.isEmpty) return;
+    final list = seen.toList();
+    const chunkSize = 400;
+    for (var start = 0; start < list.length; start += chunkSize) {
+      final end = start + chunkSize > list.length
+          ? list.length
+          : start + chunkSize;
+      final chunk = list.sublist(start, end);
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await customSelect(
+        "SELECT id,imei1,imei2 FROM imei_units "
+        "WHERE status='IN_STOCK' AND (imei1 IN ($placeholders) OR imei2 IN ($placeholders))",
+        variables: [...chunk.map(Variable.new), ...chunk.map(Variable.new)],
+      ).get();
+      for (final row in rows) {
+        if (ignoreUnitIds.contains(row.read<String>('id'))) continue;
+        final i1 = row.read<String>('imei1');
+        final i2 = row.readNullable<String>('imei2');
+        final conflict = seen.contains(i1) ? i1 : (i2 ?? i1);
+        throw StateError('IMEI $conflict is already in stock.');
+      }
+    }
+  }
+
+  /// Active `IN_STOCK` IMEI units for a single product, oldest first.
+  Future<List<QueryRow>> inStockImeiUnits(String productId) => customSelect(
+    "SELECT u.*, p.name AS product_name, p.default_sale_price_paisa "
+    "FROM imei_units u "
+    "JOIN products p ON p.id=u.product_id "
+    "WHERE u.product_id=? AND u.status='IN_STOCK' "
+    "ORDER BY u.created_at_utc ASC, u.imei1 ASC",
+    variables: [Variable(productId)],
+  ).get();
+
+  /// All active `IN_STOCK` IMEI units across the shop.
+  Future<List<QueryRow>> allInStockImeiUnits() => customSelect(
+    "SELECT u.*, p.name AS product_name, p.default_sale_price_paisa "
+    "FROM imei_units u "
+    "JOIN products p ON p.id=u.product_id "
+    "WHERE u.status='IN_STOCK' "
+    "ORDER BY p.normalized_name ASC, u.created_at_utc ASC, u.imei1 ASC",
+  ).get();
+
+  /// Finds the active `IN_STOCK` unit matching a full 15-digit [imei15] on
+  /// either `imei1` or `imei2`.
+  Future<QueryRow?> findActiveImeiUnit(String imei15) async {
+    final normalized = normalizeImei(imei15);
+    if (!isValidImeiDigits(normalized)) return null;
+    return customSelect(
+      "SELECT u.*, p.name AS product_name, p.default_sale_price_paisa "
+      "FROM imei_units u "
+      "JOIN products p ON p.id=u.product_id "
+      "WHERE u.status='IN_STOCK' AND (u.imei1=? OR u.imei2=?) "
+      "LIMIT 1",
+      variables: [Variable(normalized), Variable(normalized)],
+    ).getSingleOrNull();
+  }
+
+  /// Product IDs that have at least one `IN_STOCK` IMEI unit whose `imei1` or
+  /// `imei2` contains the digits in [digitsQuery] (partial or full match).
+  Future<Set<String>> searchProductIdsMatchingImei(String digitsQuery) async {
+    final digits = normalizeImei(digitsQuery);
+    if (digits.isEmpty || !RegExp(r'^[0-9]+$').hasMatch(digits)) {
+      return const {};
+    }
+    final pattern = '%$digits%';
+    final rows = await customSelect(
+      "SELECT DISTINCT product_id FROM imei_units "
+      "WHERE status='IN_STOCK' AND (imei1 LIKE ? OR (imei2 IS NOT NULL AND imei2 LIKE ?))",
+      variables: [Variable(pattern), Variable(pattern)],
+    ).get();
+    return {for (final r in rows) r.read<String>('product_id')};
+  }
+
+  /// Immutable IMEI audit links for [transactionId], optionally filtered by [event].
+  Future<List<QueryRow>> transactionImeiUnits(
+    String transactionId, {
+    String? event,
+  }) => customSelect(
+    'SELECT u.*, p.name AS product_name, p.default_sale_price_paisa, '
+    'l.line_id AS link_line_id, l.event AS link_event '
+    'FROM transaction_imei_links l '
+    'JOIN imei_units u ON u.id=l.imei_unit_id '
+    'JOIN products p ON p.id=u.product_id '
+    'WHERE l.transaction_id=? AND (? IS NULL OR l.event=?) '
+    'ORDER BY l.rowid ASC',
+    variables: [
+      Variable(transactionId),
+      Variable<String>(event),
+      Variable<String>(event),
+    ],
+  ).get();
+
   /// Historical lines retain the cost calculated when the transaction posted.
   Future<List<QueryRow>> transactionLines(String id) => customSelect(
-    'SELECT l.*,p.name FROM transaction_lines l JOIN products p ON p.id=l.product_id WHERE transaction_id=?',
+    'SELECT l.*,p.name,p.tracking_mode FROM transaction_lines l JOIN products p ON p.id=l.product_id WHERE transaction_id=?',
     variables: [Variable(id)],
   ).get();
 
@@ -382,14 +662,29 @@ class ShopDatabase extends _$ShopDatabase {
     variables: [Variable(id)],
   ).get();
 
+  /// True if the product has any stock movements or IMEI unit history.
+  Future<bool> hasProductMovements(String productId) async {
+    final mov = await customSelect(
+      'SELECT 1 FROM stock_movements WHERE product_id=? LIMIT 1',
+      variables: [Variable(productId)],
+    ).get();
+    if (mov.isNotEmpty) return true;
+    final units = await customSelect(
+      'SELECT 1 FROM imei_units WHERE product_id=? LIMIT 1',
+      variables: [Variable(productId)],
+    ).get();
+    return units.isNotEmpty;
+  }
+
   /// Creates a zero-stock product; catalogue edits never introduce stock or cash.
   Future<void> addProduct(
     String name,
     String code,
     String category,
     int price,
-    int? threshold,
-  ) async {
+    int? threshold, {
+    TrackingMode trackingMode = TrackingMode.quantity,
+  }) async {
     _assertWritable();
     if (name.trim().isEmpty ||
         price < 0 ||
@@ -408,12 +703,15 @@ class ShopDatabase extends _$ShopDatabase {
         threshold,
         1,
         DateTime.now().toUtc().toIso8601String(),
-        'QUANTITY',
+        trackingMode.sqlValue,
       ],
     );
   }
 
   /// Changes catalogue details only; stock and posted financial values stay intact.
+  ///
+  /// Switching [trackingMode] is permitted only before the product has any
+  /// `stock_movements` or `imei_units`.
   Future<void> updateProduct({
     required String id,
     required String name,
@@ -421,6 +719,7 @@ class ShopDatabase extends _$ShopDatabase {
     required String category,
     required int price,
     required int? threshold,
+    TrackingMode? trackingMode,
   }) => transaction(() async {
     _assertWritable();
     if (name.trim().isEmpty ||
@@ -429,12 +728,21 @@ class ShopDatabase extends _$ShopDatabase {
       throw ArgumentError('Check product details.');
     }
     final found = await customSelect(
-      'SELECT id FROM products WHERE id=?',
+      'SELECT id,tracking_mode FROM products WHERE id=?',
       variables: [Variable(id)],
     ).getSingleOrNull();
     if (found == null) throw StateError('Product no longer exists.');
+    final currentMode = TrackingMode.fromSql(
+      found.read<String>('tracking_mode'),
+    );
+    final nextMode = trackingMode ?? currentMode;
+    if (nextMode != currentMode && await hasProductMovements(id)) {
+      throw StateError(
+        'Tracking mode cannot be changed after stock movements.',
+      );
+    }
     await customStatement(
-      'UPDATE products SET name=?,normalized_name=?,code=?,category=?,default_sale_price_paisa=?,low_stock_threshold=? WHERE id=?',
+      'UPDATE products SET name=?,normalized_name=?,code=?,category=?,default_sale_price_paisa=?,low_stock_threshold=?,tracking_mode=? WHERE id=?',
       [
         name.trim(),
         normalize(name),
@@ -442,6 +750,7 @@ class ShopDatabase extends _$ShopDatabase {
         category.trim().isEmpty ? null : category.trim(),
         price,
         threshold,
+        nextMode.sqlValue,
         id,
       ],
     );
@@ -495,11 +804,17 @@ class ShopDatabase extends _$ShopDatabase {
         throw ArgumentError('Check opening quantities and costs.');
       }
       final product = await customSelect(
-        'SELECT id FROM products WHERE id=? AND active=1',
+        'SELECT id,tracking_mode FROM products WHERE id=? AND active=1',
         variables: [Variable(line.productId)],
       ).get();
       if (product.isEmpty) {
         throw StateError('Select an active product.');
+      }
+      if (product.single.read<String>('tracking_mode') ==
+          TrackingMode.imei.sqlValue) {
+        throw StateError(
+          'Add IMEI stock via Existing stock or Purchase after opening setup.',
+        );
       }
       capital += BigInt.from(line.quantity) * BigInt.from(line.cost);
     }
