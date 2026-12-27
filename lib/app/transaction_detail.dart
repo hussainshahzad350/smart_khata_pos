@@ -6,12 +6,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../data/shop_database.dart';
 import '../data/trade.dart';
+import 'customer_receipt.dart';
 import 'design.dart';
+import 'home_redesign.dart' show profitVisibilityProvider;
+import 'ledger_events.dart';
 import 'redesign_models.dart';
 import 'redesign_providers.dart';
 import 'redesign_widgets.dart';
-import 'customer_receipt.dart';
-import 'ledger_events.dart';
+
+/// Standard return reason dropdown options for [ReturnOrReverseSheet].
+const kReturnReasonOptions = [
+  'Defective / faulty',
+  'Wrong item',
+  'Changed mind',
+  'Mistake / typo',
+  'Other',
+];
 
 class TransactionDetailScreen extends StatelessWidget {
   const TransactionDetailScreen({
@@ -34,6 +44,7 @@ class _TransactionDetail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final key = (db: db, id: id);
+    final profitVisible = ref.watch(profitVisibilityProvider);
     void open(String other) => Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -99,6 +110,7 @@ class _TransactionDetail extends ConsumerWidget {
               ),
             ),
             data: (d) {
+              final p = context.khata;
               final large =
                   MediaQuery.textScalerOf(context).scale(1) >
                   AppTokens.largeTextThreshold;
@@ -165,9 +177,7 @@ class _TransactionDetail extends ConsumerWidget {
                 children: [
                   Text(
                     '${d.title} ${d.number}',
-                    style: VisualTokens.tradeTitle.copyWith(
-                      color: context.khata.ink,
-                    ),
+                    style: VisualTokens.tradeTitle.copyWith(color: p.ink),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -213,13 +223,14 @@ class _TransactionDetail extends ConsumerWidget {
                 if (d.canCancel)
                   TextButton(
                     style: TextButton.styleFrom(
-                      foregroundColor: context.khata.error,
+                      foregroundColor: p.error,
                       minimumSize: const Size(0, AppTokens.touch),
                     ),
                     onPressed: () => cancel(d),
                     child: const Text(R.cancelEntry),
                   ),
               ];
+              final saleProfit = d.saleProfitPaisa;
               return ListView(
                 padding: const EdgeInsetsDirectional.all(AppTokens.gap),
                 children: [
@@ -303,9 +314,52 @@ class _TransactionDetail extends ConsumerWidget {
                                   d.items[i].quantity,
                                 ),
                                 style: VisualTokens.title15.copyWith(
-                                  color: context.khata.ink,
+                                  color: p.ink,
                                 ),
                               ),
+                            if (i < d.itemImeiUnits.length &&
+                                d.itemImeiUnits[i].isNotEmpty) ...[
+                              const SizedBox(height: AppTokens.fieldInset),
+                              for (final u in d.itemImeiUnits[i])
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    top: 2,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child: Text(
+                                          'IMEI: ${u.imei1} · ${u.conditionBadge}',
+                                          softWrap: false,
+                                          style: VisualTokens.numRow.copyWith(
+                                            fontSize: AppTokens.caption,
+                                            color: p.ink,
+                                          ),
+                                        ),
+                                      ),
+                                      if (u.imei2 != null)
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment:
+                                              AlignmentDirectional.centerStart,
+                                          child: Text(
+                                            'IMEI 2: ${u.imei2}',
+                                            softWrap: false,
+                                            style: VisualTokens.numRow.copyWith(
+                                              fontSize: AppTokens.caption,
+                                              color: p.grey,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
                           ],
                           if (showFreight) ...[
                             if (d.items.isNotEmpty)
@@ -328,6 +382,43 @@ class _TransactionDetail extends ConsumerWidget {
                               ),
                               rowCurrency: true,
                             ),
+                            if (d.type == 'SALE' &&
+                                !d.cancelled &&
+                                saleProfit != null) ...[
+                              const SizedBox(height: 2),
+                              if (profitVisible)
+                                MoneyRow(
+                                  label: R.saleProfitLabel,
+                                  amount: saleProfit,
+                                  signed: true,
+                                  color: saleProfit > 0
+                                      ? p.green
+                                      : saleProfit < 0
+                                      ? p.error
+                                      : p.grey,
+                                  numberStyle: VisualTokens.numRow,
+                                  rowCurrency: true,
+                                )
+                              else
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        R.saleProfitLabel,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodySmall,
+                                      ),
+                                    ),
+                                    Text(
+                                      R.hiddenProfit,
+                                      style: VisualTokens.numRow.copyWith(
+                                        color: p.grey,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
                             const SizedBox(height: 4),
                             Text(
                               isReturnType ? R.cashRefund : R.paymentCash,
@@ -670,7 +761,9 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
   final _reason = TextEditingController();
   final _operation = const Uuid().v4();
   late final Map<String, int> _quantities;
+  late final Map<String, Set<String>> _selectedImeiIds;
   late final Map<String, bool> _damaged;
+  String? _selectedReturnReason;
   bool _busy = false;
   String? _error;
 
@@ -684,6 +777,9 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
     _quantities = {
       for (final line in widget.detail.returnableLines) line.lineId: 0,
     };
+    _selectedImeiIds = {
+      for (final line in widget.detail.returnableLines) line.lineId: <String>{},
+    };
     _damaged = {
       for (final line in widget.detail.returnableLines) line.lineId: false,
     };
@@ -695,10 +791,16 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
     super.dispose();
   }
 
-  int _maxFor(ReturnableLine line) =>
-      _isPurchase ? line.maxPurchaseReturnQty : line.remainingReturnableQty;
+  int _maxFor(ReturnableLine line) => line.isImeiTracked
+      ? line.returnableImeiUnits.length
+      : (_isPurchase ? line.maxPurchaseReturnQty : line.remainingReturnableQty);
 
-  int get _selectedQty => _quantities.values.fold(0, (a, b) => a + b);
+  int _qtyFor(ReturnableLine line) => line.isImeiTracked
+      ? (_selectedImeiIds[line.lineId]?.length ?? 0)
+      : (_quantities[line.lineId] ?? 0);
+
+  int get _selectedQty =>
+      widget.detail.returnableLines.fold(0, (sum, line) => sum + _qtyFor(line));
 
   int get _totalAvailableToSelect =>
       widget.detail.returnableLines.fold(0, (sum, line) => sum + _maxFor(line));
@@ -706,7 +808,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
   int get _refundTotal {
     var sum = BigInt.zero;
     for (final line in widget.detail.returnableLines) {
-      final qty = _quantities[line.lineId] ?? 0;
+      final qty = _qtyFor(line);
       if (qty > 0) {
         sum += BigInt.from(qty) * BigInt.from(line.unitPricePaisa);
       }
@@ -717,8 +819,16 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
   bool get _saleCashInsufficient =>
       _isSale && _refundTotal > widget.detail.availableCash;
 
+  String get _effectiveReason {
+    if (_isTradeReturn) {
+      if (_selectedReturnReason == 'Other') return _reason.text.trim();
+      return _selectedReturnReason ?? '';
+    }
+    return _reason.text.trim();
+  }
+
   bool get _canSubmit {
-    if (_busy || _reason.text.trim().isEmpty) return false;
+    if (_busy || _effectiveReason.isEmpty) return false;
     if (_isTradeReturn) {
       return _selectedQty > 0 && !_saleCashInsufficient;
     }
@@ -732,6 +842,16 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
     });
   }
 
+  void _toggleImei(String lineId, String unitId) {
+    setState(() {
+      final set = _selectedImeiIds.putIfAbsent(lineId, () => <String>{});
+      if (!set.add(unitId)) {
+        set.remove(unitId);
+      }
+      _error = null;
+    });
+  }
+
   void _setDamaged(String lineId, bool damaged) {
     setState(() {
       _damaged[lineId] = damaged;
@@ -741,7 +861,13 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
   void _selectAll() {
     setState(() {
       for (final line in widget.detail.returnableLines) {
-        _quantities[line.lineId] = _maxFor(line);
+        if (line.isImeiTracked) {
+          _selectedImeiIds[line.lineId] = {
+            for (final u in line.returnableImeiUnits) u.id,
+          };
+        } else {
+          _quantities[line.lineId] = _maxFor(line);
+        }
       }
       _error = null;
     });
@@ -751,6 +877,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
     setState(() {
       for (final line in widget.detail.returnableLines) {
         _quantities[line.lineId] = 0;
+        _selectedImeiIds[line.lineId]?.clear();
       }
       _error = null;
     });
@@ -764,15 +891,18 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
     });
     try {
       final app = ref.read(returnApplicationProvider(widget.db));
-      final reasonText = _reason.text.trim();
+      final reasonText = _effectiveReason;
       if (_isSale) {
         final lines = [
           for (final line in widget.detail.returnableLines)
-            if ((_quantities[line.lineId] ?? 0) > 0)
+            if (_qtyFor(line) > 0)
               SaleReturnLineInput(
                 originalLineId: line.lineId,
-                quantity: _quantities[line.lineId]!,
+                quantity: _qtyFor(line),
                 damagedLoss: _damaged[line.lineId] ?? false,
+                imeiUnitIds: line.isImeiTracked
+                    ? _selectedImeiIds[line.lineId]!.toList()
+                    : null,
               ),
         ];
         await app.postSaleReturn(
@@ -784,10 +914,13 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
       } else if (_isPurchase) {
         final lines = [
           for (final line in widget.detail.returnableLines)
-            if ((_quantities[line.lineId] ?? 0) > 0)
+            if (_qtyFor(line) > 0)
               PurchaseReturnLineInput(
                 originalLineId: line.lineId,
-                quantity: _quantities[line.lineId]!,
+                quantity: _qtyFor(line),
+                imeiUnitIds: line.isImeiTracked
+                    ? _selectedImeiIds[line.lineId]!.toList()
+                    : null,
               ),
         ];
         await app.postPurchaseReturn(
@@ -915,13 +1048,17 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
               _ReturnLineCard(
                 line: d.returnableLines[i],
                 isSale: _isSale,
-                quantity: _quantities[d.returnableLines[i].lineId] ?? 0,
+                quantity: _qtyFor(d.returnableLines[i]),
                 maxQuantity: _maxFor(d.returnableLines[i]),
+                selectedImeiIds:
+                    _selectedImeiIds[d.returnableLines[i].lineId] ?? const {},
                 damaged: _damaged[d.returnableLines[i].lineId] ?? false,
                 busy: _busy,
                 large: large,
                 onQuantityChanged: (q) =>
                     _setQty(d.returnableLines[i].lineId, q),
+                onToggleImei: (unitId) =>
+                    _toggleImei(d.returnableLines[i].lineId, unitId),
                 onDamagedChanged: (v) =>
                     _setDamaged(d.returnableLines[i].lineId, v),
               ),
@@ -999,16 +1136,53 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
             ],
           ],
           const SizedBox(height: AppTokens.compactGap),
-          TextField(
-            controller: _reason,
-            enabled:
-                !_busy && (_isTradeReturn || d.reverseBlockedReason == null),
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: _isTradeReturn ? R.returnReason : R.reversalReason,
-              helperText: R.required,
+          if (_isTradeReturn) ...[
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: _selectedReturnReason,
+              decoration: const InputDecoration(
+                labelText: R.returnReason,
+                helperText: R.required,
+              ),
+              items: [
+                for (final option in kReturnReasonOptions)
+                  DropdownMenuItem(
+                    value: option,
+                    child: Text(option, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() {
+                      _selectedReturnReason = value;
+                      if (value != 'Other') {
+                        _reason.clear();
+                      }
+                      _error = null;
+                    }),
             ),
-          ),
+            if (_selectedReturnReason == 'Other') ...[
+              const SizedBox(height: AppTokens.compactGap),
+              TextField(
+                controller: _reason,
+                enabled: !_busy,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: R.returnReasonOther,
+                  helperText: R.required,
+                ),
+              ),
+            ],
+          ] else
+            TextField(
+              controller: _reason,
+              enabled: !_busy && d.reverseBlockedReason == null,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: R.reversalReason,
+                helperText: R.required,
+              ),
+            ),
           if (_error != null) ...[
             const SizedBox(height: AppTokens.compactGap),
             InfoBanner(_error!, error: true),
@@ -1089,20 +1263,24 @@ class _ReturnLineCard extends StatelessWidget {
     required this.isSale,
     required this.quantity,
     required this.maxQuantity,
+    required this.selectedImeiIds,
     required this.damaged,
     required this.busy,
     required this.large,
     required this.onQuantityChanged,
+    required this.onToggleImei,
     required this.onDamagedChanged,
   });
   final ReturnableLine line;
   final bool isSale;
   final int quantity;
   final int maxQuantity;
+  final Set<String> selectedImeiIds;
   final bool damaged;
   final bool busy;
   final bool large;
   final ValueChanged<int> onQuantityChanged;
+  final ValueChanged<String> onToggleImei;
   final ValueChanged<bool> onDamagedChanged;
 
   @override
@@ -1132,15 +1310,18 @@ class _ReturnLineCard extends StatelessWidget {
                   line.originalQty,
                   line.remainingReturnableQty.toString(),
                 ));
+    final availableForPurchase = line.isImeiTracked
+        ? line.returnableImeiUnits.length
+        : line.currentStockQty;
     final showStockCap =
         !isSale &&
         line.remainingReturnableQty > 0 &&
-        line.currentStockQty < line.remainingReturnableQty;
-    final stockCapText = line.currentStockQty <= 0
+        availableForPurchase < line.remainingReturnableQty;
+    final stockCapText = availableForPurchase <= 0
         ? R.purchaseReturnNoneInStock
         : R.purchaseReturnCappedStock(
-            line.currentStockQty,
-            (line.remainingReturnableQty - line.currentStockQty).toString(),
+            availableForPurchase,
+            (line.remainingReturnableQty - availableForPurchase).toString(),
           );
     final stepper = Row(
       mainAxisSize: MainAxisSize.min,
@@ -1189,7 +1370,7 @@ class _ReturnLineCard extends StatelessWidget {
       rowCurrency: true,
       numberStyle: VisualTokens.numRow,
       color: quantity > 0 ? p.ink : p.grey,
-      textAlign: large ? TextAlign.start : TextAlign.end,
+      textAlign: large || line.isImeiTracked ? TextAlign.start : TextAlign.end,
     );
     return Container(
       padding: const EdgeInsetsDirectional.all(AppTokens.compactGap),
@@ -1244,10 +1425,10 @@ class _ReturnLineCard extends StatelessWidget {
               alignment: AlignmentDirectional.centerStart,
               child: StatusChip(
                 label: stockCapText,
-                icon: line.currentStockQty <= 0
+                icon: availableForPurchase <= 0
                     ? Icons.block_outlined
                     : Icons.warning_amber_rounded,
-                tone: line.currentStockQty <= 0
+                tone: availableForPurchase <= 0
                     ? StatusTone.error
                     : StatusTone.caution,
               ),
@@ -1263,7 +1444,42 @@ class _ReturnLineCard extends StatelessWidget {
                 tone: StatusTone.neutral,
               ),
             )
-          else if (large) ...[
+          else if (line.isImeiTracked) ...[
+            if (line.returnableImeiUnits.isNotEmpty) ...[
+              Wrap(
+                spacing: AppTokens.innerGap,
+                runSpacing: AppTokens.fieldInset,
+                children: [
+                  for (final u in line.returnableImeiUnits)
+                    FilterChip(
+                      selected: selectedImeiIds.contains(u.id),
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      selectedColor: p.info,
+                      checkmarkColor: p.brandText,
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          u.condition == ImeiCondition.used
+                              ? '${u.imei1} · ${u.conditionBadge}'
+                              : u.imei1,
+                          softWrap: false,
+                          style: VisualTokens.numRow.copyWith(
+                            fontSize: AppTokens.caption,
+                            color: selectedImeiIds.contains(u.id)
+                                ? p.brandText
+                                : p.ink,
+                          ),
+                        ),
+                      ),
+                      onSelected: busy ? null : (_) => onToggleImei(u.id),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              refundAmount,
+            ],
+          ] else if (large) ...[
             stepper,
             const SizedBox(height: 4),
             refundAmount,
