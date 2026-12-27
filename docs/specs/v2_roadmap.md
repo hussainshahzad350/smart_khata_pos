@@ -333,11 +333,13 @@ Post-DDL checks inside `onUpgrade`: assert `PRAGMA foreign_key_check` is empty, 
 
 ---
 
-## 7. Open Edge Cases & Decisions to Confirm Before Implementation
+## 7. Confirmed Owner Decisions
 
-1. **Single `1 → 2` Migration vs. Split `1 → 2 → 3`:** Recommend consolidating Phase B + Phase C DDL into a **single `1 → 2` migration** at Phase B (only one production migration on the shop phone) while keeping IMEI UI/scanner off until Phase C. Confirm preference.
-2. **Luhn Strictness on `Used` / `Patch` Phones:** Some patched or non-standard phones in local markets carry 15-digit IMEIs that fail Luhn. Should Luhn failure be a **hard block** everywhere, or **hard block on `Box Pack` + explicit "Use anyway" override on `Used / Patch`**?
-3. **`PURCHASE_RETURN` Cost/Freight Variance Bucket:** When returning a `QUANTITY` item whose original purchase had freight (or whose weighted-average cost changed due to a later purchase at a different price), supplier cash refund (`q × unit_price`) can differ slightly from `stockCost()` removed from inventory. Booking that variance to `cogs_paisa` (cost adjustment) keeps `verifyLedger()` exact — confirm whether `cogs_paisa` or `expense_paisa` / `stock_loss_paisa` is preferred on Reports.
-4. **Reversing Older Stock-Only `INVESTMENT` (`Existing stock added`):** Cash-only `INVESTMENT` reverses anytime if `cash >= 0`. For older stock-only `Existing stock added`, should reversal be allowed when `currentQty >= addedQty`, or restricted to latest-only?
-5. **IMEI Batch Buy with Mixed Costs:** In `+ Buy`, entering cost **once** for a batch of identical `Box Pack` phones is fastest during rush hour; for buying multiple `Used` phones of the same model at different negotiated prices, should the user add a separate line / tap an optional per-unit cost override, or post separate buys?
-6. **Android Launcher Icon & Splash Update in Phase A:** Confirm whether Phase A should also update the Android app icon & native launch splash from indigo (`#5A4BDA`/`#4B3FC9`) to Deep Navy (`#1B365D`) via `scripts/generate-branding.cjs`.
+All open design questions were resolved prior to Phase A implementation:
+
+1. **Single `1 → 2` Migration at Phase B:** Consolidate Phase B (linked returns) and Phase C (dormant `tracking_mode` + `imei_units` + `transaction_imei_links`) DDL into a **single `schemaVersion: 1 → 2` migration** at Phase B so the shop phone undergoes only one production DB migration.
+2. **Luhn Strictness:** Hard block on invalid Luhn for `Box Pack` phones; warning with explicit owner override on `Used / Patch` phones.
+3. **`PURCHASE_RETURN` Cost/Freight Variance:** Book any difference between `stockCost()` removed from inventory and supplier cash refund to `cogs_paisa` so `verifyLedger()` stays exact.
+4. **Reversing Older `Existing stock added` (`INVESTMENT` without cash):** Allowed when `currentQty >= addedQty` (with stock-value safety guard).
+5. **Single Cost per `+ Buy` Entry:** Keep `+ Buy` single-cost per entry (used phones are bought one piece at a time).
+6. **Android Branding Sync in Phase A:** Recolor Android launcher icon, native launch splash, and `assets/branding/*.png` from indigo to Deep Navy `#1B365D`.
