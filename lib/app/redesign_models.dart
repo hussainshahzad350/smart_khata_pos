@@ -1,5 +1,19 @@
 import '../core/display_dates.dart';
 export '../core/display_dates.dart' show karachiDay, postingTime;
+export '../core/imei.dart'
+    show
+        TrackingMode,
+        ImeiCondition,
+        PtaStatus,
+        ImeiUnitStatus,
+        ImeiUnitInput,
+        ImeiLuhnWarning,
+        normalizeImei,
+        isValidImeiDigits,
+        isValidLuhn,
+        inspectImei,
+        validateImeiInput,
+        validateImeiBatch;
 import '../l10n/redesign_strings.dart';
 import 'package:drift/drift.dart' show QueryRow, Variable;
 import '../core/finance.dart';
@@ -9,6 +23,144 @@ import 'design.dart' show roundedRupees;
 
 int wholeRupees(int paisa) => roundedRupees(paisa);
 
+/// Customer-safe IMEI detail printed on a sale receipt.
+///
+/// Strictly excludes cost, profit, freight, internal unit IDs, and private notes.
+class ReceiptImeiDetail {
+  const ReceiptImeiDetail({
+    required this.imei1,
+    this.imei2,
+    required this.condition,
+    this.ptaStatus,
+  });
+
+  final String imei1;
+  final String? imei2;
+  final ImeiCondition condition;
+  final PtaStatus? ptaStatus;
+
+  /// Non-null ONLY when `condition == ImeiCondition.used` and `ptaStatus != null`.
+  String? get usedPtaLabel =>
+      condition == ImeiCondition.used && ptaStatus != null
+      ? '${condition.label} · ${ptaStatus!.label}'
+      : null;
+}
+
+/// Owner-only projection of a serialized IMEI unit (includes landed cost & notes).
+///
+/// Never embed directly in [ReceiptData]; convert via [toReceiptDetail].
+class ImeiUnitView {
+  const ImeiUnitView({
+    required this.id,
+    required this.productId,
+    required this.productName,
+    required this.imei1,
+    this.imei2,
+    required this.costPaisa,
+    required this.condition,
+    this.ptaStatus,
+    required this.status,
+    required this.purchaseTxId,
+    this.saleTxId,
+    this.notes,
+    required this.createdAtUtc,
+    this.defaultSalePricePaisa = 0,
+    this.lineId,
+    this.linkEvent,
+  });
+
+  final String id;
+  final String productId;
+  final String productName;
+  final String imei1;
+  final String? imei2;
+  final int costPaisa;
+  final ImeiCondition condition;
+  final PtaStatus? ptaStatus;
+  final ImeiUnitStatus status;
+  final String purchaseTxId;
+  final String? saleTxId;
+  final String? notes;
+  final String createdAtUtc;
+  final int defaultSalePricePaisa;
+  final String? lineId;
+  final String? linkEvent;
+
+  String get conditionBadge =>
+      condition == ImeiCondition.used && ptaStatus != null
+      ? '${condition.label} · ${ptaStatus!.label}'
+      : condition.label;
+
+  /// Exact owner profit for selling this unit at [salePricePaisa].
+  int profitForPrice(int salePricePaisa) =>
+      checkedSigned(BigInt.from(salePricePaisa) - BigInt.from(costPaisa));
+
+  /// Converts to a strictly customer-safe receipt detail.
+  ReceiptImeiDetail toReceiptDetail() => ReceiptImeiDetail(
+    imei1: imei1,
+    imei2: imei2,
+    condition: condition,
+    ptaStatus: ptaStatus,
+  );
+
+  factory ImeiUnitView.fromRow(QueryRow row) => ImeiUnitView(
+    id: row.read<String>('id'),
+    productId: row.read<String>('product_id'),
+    productName: row.read<String>('product_name'),
+    imei1: row.read<String>('imei1'),
+    imei2: row.readNullable<String>('imei2'),
+    costPaisa: row.read<int>('cost_paisa'),
+    condition: ImeiCondition.fromSql(row.read<String>('condition')),
+    ptaStatus: PtaStatus.tryFromSql(row.readNullable<String>('pta_status')),
+    status: ImeiUnitStatus.fromSql(row.read<String>('status')),
+    purchaseTxId: row.read<String>('purchase_tx_id'),
+    saleTxId: row.readNullable<String>('sale_tx_id'),
+    notes: row.readNullable<String>('notes'),
+    createdAtUtc: row.read<String>('created_at_utc'),
+    defaultSalePricePaisa: row.data.containsKey('default_sale_price_paisa')
+        ? row.read<int>('default_sale_price_paisa')
+        : 0,
+    lineId: row.data.containsKey('link_line_id')
+        ? row.readNullable<String>('link_line_id')
+        : null,
+    linkEvent: row.data.containsKey('link_event')
+        ? row.readNullable<String>('link_event')
+        : null,
+  );
+}
+
+/// Owner-only exact cost and profit summary for selected IMEI units on a sale.
+class ImeiLineProfitSummary {
+  const ImeiLineProfitSummary({
+    required this.totalCostPaisa,
+    required this.totalRevenuePaisa,
+    required this.profitPaisa,
+  });
+
+  final int totalCostPaisa;
+  final int totalRevenuePaisa;
+  final int profitPaisa;
+
+  bool get isBelowCost => totalRevenuePaisa < totalCostPaisa;
+
+  static ImeiLineProfitSummary compute({
+    required List<ImeiUnitView> units,
+    required int unitSalePricePaisa,
+  }) {
+    final cost = checked(
+      units.fold(BigInt.zero, (sum, u) => sum + BigInt.from(u.costPaisa)),
+    );
+    final revenue = checked(
+      BigInt.from(units.length) * BigInt.from(unitSalePricePaisa),
+    );
+    return ImeiLineProfitSummary(
+      totalCostPaisa: cost,
+      totalRevenuePaisa: revenue,
+      profitPaisa: checkedSigned(BigInt.from(revenue) - BigInt.from(cost)),
+    );
+  }
+}
+
 /// Customer-facing immutable line: no accounting or inventory fields.
 class ReceiptLine {
   const ReceiptLine({
@@ -16,9 +168,11 @@ class ReceiptLine {
     required this.quantity,
     required this.unitPrice,
     required this.amount,
+    this.imeiUnits = const [],
   });
   final String name;
   final int quantity, unitPrice, amount;
+  final List<ReceiptImeiDetail> imeiUnits;
 }
 
 /// Customer-safe return status badge for a sale receipt (no accounting fields).
@@ -45,8 +199,14 @@ class ReceiptData {
     shop,
     R.receiptTitle(number),
     '${readableDate(date)} · $time',
-    for (final l in items)
+    for (final l in items) ...[
       '${l.name}\n${l.quantity} × ${money(l.unitPrice)}  ${money(l.amount)}',
+      for (final u in l.imeiUnits) ...[
+        'IMEI: ${u.imei1}',
+        if (u.imei2 != null) 'IMEI 2: ${u.imei2}',
+        if (u.usedPtaLabel != null) u.usedPtaLabel!,
+      ],
+    ],
     R.totalText(money(total)),
     R.paidInCash,
     R.thankYou,
@@ -151,9 +311,22 @@ class SaleDraftView {
 }
 
 class DraftInput {
-  const DraftInput(this.id, this.name, this.quantity, this.price, this.stock);
+  const DraftInput(
+    this.id,
+    this.name,
+    this.quantity,
+    this.price,
+    this.stock, {
+    this.trackingMode = TrackingMode.quantity,
+    this.imeiUnits,
+    this.imeiUnitIds,
+  });
   final String id, name, quantity, price;
   final int stock;
+  final TrackingMode trackingMode;
+  final List<ImeiUnitInput>? imeiUnits;
+  final List<String>? imeiUnitIds;
+  bool get isImei => trackingMode == TrackingMode.imei;
 }
 
 SaleDraftView mapDraft({
@@ -192,6 +365,24 @@ SaleDraftView _mapDraft({
         lines: lines,
         issue: R.stockError(R.pieces(l.stock)),
       );
+    }
+    if (l.isImei) {
+      if (!sale && (l.imeiUnits == null || l.imeiUnits!.length != qty)) {
+        return SaleDraftView(
+          total: 0,
+          lines: lines,
+          issue:
+              'Add $qty IMEI ${qty == 1 ? 'number' : 'numbers'} for ${l.name}.',
+        );
+      }
+      if (sale && (l.imeiUnitIds == null || l.imeiUnitIds!.length != qty)) {
+        return SaleDraftView(
+          total: 0,
+          lines: lines,
+          issue:
+              'Select $qty IMEI ${qty == 1 ? 'unit' : 'units'} for ${l.name}.',
+        );
+      }
     }
     int price;
     try {
@@ -256,6 +447,8 @@ class ReturnableLine {
     required this.currentStockQty,
     required this.unitPricePaisa,
     required this.remainingCostPaisa,
+    this.trackingMode = TrackingMode.quantity,
+    this.returnableImeiUnits = const [],
   });
 
   final String lineId;
@@ -267,9 +460,15 @@ class ReturnableLine {
   final int currentStockQty;
   final int unitPricePaisa;
   final int remainingCostPaisa;
+  final TrackingMode trackingMode;
+  final List<ImeiUnitView> returnableImeiUnits;
+
+  bool get isImeiTracked => trackingMode == TrackingMode.imei;
 
   /// Purchase return cap: cannot return more than unsold stock or remaining purchase qty.
-  int get maxPurchaseReturnQty => remainingReturnableQty < currentStockQty
+  int get maxPurchaseReturnQty => isImeiTracked
+      ? returnableImeiUnits.length
+      : remainingReturnableQty < currentStockQty
       ? remainingReturnableQty
       : currentStockQty;
 }
@@ -323,10 +522,17 @@ class TransactionDetail {
     this.returnStatus = ReceiptReturnStatus.none,
     this.reason,
     List<String?> itemDispositions = const [],
+    List<List<ImeiUnitView>> itemImeiUnits = const [],
+    List<int> itemCosts = const [],
   }) : items = List.unmodifiable(items),
        linkedReturns = List.unmodifiable(linkedReturns),
        returnableLines = List.unmodifiable(returnableLines),
-       itemDispositions = List.unmodifiable(itemDispositions);
+       itemDispositions = List.unmodifiable(itemDispositions),
+       itemImeiUnits = List.unmodifiable([
+         for (final list in itemImeiUnits)
+           List<ImeiUnitView>.unmodifiable(list),
+       ]),
+       itemCosts = List.unmodifiable(itemCosts);
   final String id, type, number, day, time;
   final int total, freight, availableCash, reversalCashImpact;
   final List<ReceiptLine> items;
@@ -345,6 +551,19 @@ class TransactionDetail {
   final List<ReturnableLine> returnableLines;
   final ReceiptReturnStatus returnStatus;
   final List<String?> itemDispositions;
+
+  /// Owner-only per-line IMEI units (parallel to [items]), including unit cost & notes.
+  final List<List<ImeiUnitView>> itemImeiUnits;
+
+  /// Owner-only per-line cost in paisa (parallel to [items]).
+  final List<int> itemCosts;
+
+  /// Owner-only exact profit for a sale (`null` for non-sales).
+  int? get saleProfitPaisa {
+    if (type != 'SALE' || itemCosts.length != items.length) return null;
+    final cost = itemCosts.fold(BigInt.zero, (s, c) => s + BigInt.from(c));
+    return checkedSigned(BigInt.from(total) - cost);
+  }
 
   String get title => recordLabel(type, existingStock: stockOnly);
   bool get hasActiveLinkedReturns => linkedReturns.any((r) => !r.cancelled);
@@ -369,6 +588,57 @@ class RedesignQueries {
   const RedesignQueries(this.db);
   final ShopDatabase db;
   Future<List<QueryRow>> products() => db.products();
+  Future<bool> hasProductMovements(String productId) =>
+      db.hasProductMovements(productId);
+
+  /// Active `IN_STOCK` IMEI units for [productId], oldest first.
+  Future<List<ImeiUnitView>> inStockImeiUnits(String productId) async => [
+    for (final row in await db.inStockImeiUnits(productId))
+      ImeiUnitView.fromRow(row),
+  ];
+
+  /// All active `IN_STOCK` IMEI units across the shop.
+  Future<List<ImeiUnitView>> allInStockImeiUnits() async => [
+    for (final row in await db.allInStockImeiUnits()) ImeiUnitView.fromRow(row),
+  ];
+
+  /// Finds the active `IN_STOCK` unit matching full 15-digit [imei15] on `imei1` or `imei2`.
+  Future<ImeiUnitView?> findActiveImeiUnit(String imei15) async {
+    final row = await db.findActiveImeiUnit(imei15);
+    return row == null ? null : ImeiUnitView.fromRow(row);
+  }
+
+  /// Product IDs matching any partial or full `imei1` or `imei2` on `IN_STOCK` units.
+  Future<Set<String>> searchProductIdsMatchingImei(String digitsQuery) =>
+      db.searchProductIdsMatchingImei(digitsQuery);
+
+  /// Searches products by model name, code, OR active `imei1`/`imei2` substring.
+  Future<List<QueryRow>> searchProducts(
+    String query, {
+    bool activeOnly = false,
+  }) async {
+    final all = await db.products();
+    final filtered = activeOnly
+        ? all.where((p) => p.read<int>('active') == 1).toList()
+        : all;
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return filtered;
+    final needle = normalize(trimmed);
+    final codeNeedle = trimmed.toUpperCase();
+    final imeiMatchedIds = await db.searchProductIdsMatchingImei(trimmed);
+    return [
+      for (final p in filtered)
+        if (p.read<String>('normalized_name').contains(needle) ||
+            (p
+                    .readNullable<String>('code')
+                    ?.toUpperCase()
+                    .contains(codeNeedle) ??
+                false) ||
+            imeiMatchedIds.contains(p.read<String>('id')))
+          p,
+    ];
+  }
+
   Future<({int? cash, List<String> recent, Map<String, String> lastCosts})>
   draftStart({required bool sale}) async {
     final cash = sale ? null : await db.cash();
@@ -447,18 +717,33 @@ class RedesignQueries {
     }}${count.toString().padLeft(3, '0')}';
   }
 
-  Future<List<ReceiptLine>> lines(String id) async => [
-    for (final l in await db.transactionLines(id))
-      ReceiptLine(
-        name: l.read<String>('name'),
-        quantity: l.read<int>('quantity'),
-        unitPrice: l.read<int>('unit_price_paisa'),
-        amount: checked(
-          BigInt.from(l.read<int>('quantity')) *
-              BigInt.from(l.read<int>('unit_price_paisa')),
+  Future<List<ReceiptLine>> lines(String id, {String? imeiEvent}) async {
+    final rawLines = await db.transactionLines(id);
+    final imeiByLine = <String, List<ReceiptImeiDetail>>{};
+    if (imeiEvent != null) {
+      for (final row in await db.transactionImeiUnits(id, event: imeiEvent)) {
+        final lineId = row.read<String>('link_line_id');
+        imeiByLine
+            .putIfAbsent(lineId, () => [])
+            .add(ImeiUnitView.fromRow(row).toReceiptDetail());
+      }
+    }
+    return [
+      for (final l in rawLines)
+        ReceiptLine(
+          name: l.read<String>('name'),
+          quantity: l.read<int>('quantity'),
+          unitPrice: l.read<int>('unit_price_paisa'),
+          amount: checked(
+            BigInt.from(l.read<int>('quantity')) *
+                BigInt.from(l.read<int>('unit_price_paisa')),
+          ),
+          imeiUnits: List.unmodifiable(
+            imeiByLine[l.read<String>('id')] ?? const <ReceiptImeiDetail>[],
+          ),
         ),
-      ),
-  ];
+    ];
+  }
 
   /// Computes returnable line breakdown for a SALE or PURCHASE transaction.
   Future<List<ReturnableLine>> returnableLines(String transactionId) async {
@@ -479,7 +764,7 @@ class RedesignQueries {
     );
     final rawLines = await db
         .customSelect(
-          'SELECT l.*, p.name, COALESCE(b.quantity, 0) AS current_stock '
+          'SELECT l.*, p.name, p.tracking_mode, COALESCE(b.quantity, 0) AS current_stock '
           'FROM transaction_lines l '
           'JOIN products p ON p.id=l.product_id '
           'LEFT JOIN product_balances b ON b.product_id=l.product_id '
@@ -487,12 +772,32 @@ class RedesignQueries {
           variables: [Variable(transactionId)],
         )
         .get();
+
+    final returnableImeiByLine = <String, List<ImeiUnitView>>{};
+    final linkEvent = type == 'SALE' ? 'OUT' : 'IN';
+    for (final row in await db.transactionImeiUnits(
+      transactionId,
+      event: linkEvent,
+    )) {
+      final status = row.read<String>('status');
+      final eligible = type == 'SALE'
+          ? status == ImeiUnitStatus.sold.sqlValue &&
+                row.readNullable<String>('sale_tx_id') == transactionId
+          : status == ImeiUnitStatus.inStock.sqlValue;
+      if (!eligible) continue;
+      final lineId = row.read<String>('link_line_id');
+      returnableImeiByLine
+          .putIfAbsent(lineId, () => [])
+          .add(ImeiUnitView.fromRow(row));
+    }
+
     return [
       for (final l in rawLines)
         () {
           final lineId = l.read<String>('id');
           final origQty = l.read<int>('quantity');
           final origCost = l.read<int>('cost_paisa');
+          final mode = TrackingMode.fromSql(l.read<String>('tracking_mode'));
           final prior = returned[lineId];
           final retQty = prior?.qty ?? 0;
           final retCost = prior?.cost ?? 0;
@@ -508,6 +813,10 @@ class RedesignQueries {
             currentStockQty: l.read<int>('current_stock'),
             unitPricePaisa: l.read<int>('unit_price_paisa'),
             remainingCostPaisa: remCost < 0 ? 0 : remCost,
+            trackingMode: mode,
+            returnableImeiUnits: List.unmodifiable(
+              returnableImeiByLine[lineId] ?? const <ImeiUnitView>[],
+            ),
           );
         }(),
     ];
@@ -553,7 +862,7 @@ class RedesignQueries {
       number: await number(h),
       date: h.read<String>('local_day'),
       time: postingTime(h.read<String>('posted_at_utc')),
-      items: await lines(id),
+      items: await lines(id, imeiEvent: 'OUT'),
       total: h.read<int>('total_paisa'),
       cancelled: cancelled,
       returnStatus: _returnStatusForLines(returnable, cancelled: cancelled),
@@ -572,6 +881,11 @@ class RedesignQueries {
         .where((row) => row.readNullable<String>('reverses_id') == id)
         .firstOrNull;
     final rawLines = await db.transactionLines(id);
+    final txImeiByLine = <String, List<ImeiUnitView>>{};
+    for (final row in await db.transactionImeiUnits(id)) {
+      final lineId = row.read<String>('link_line_id');
+      txImeiByLine.putIfAbsent(lineId, () => []).add(ImeiUnitView.fromRow(row));
+    }
     final detailItems = [
       for (final l in rawLines)
         ReceiptLine(
@@ -582,8 +896,17 @@ class RedesignQueries {
             BigInt.from(l.read<int>('quantity')) *
                 BigInt.from(l.read<int>('unit_price_paisa')),
           ),
+          imeiUnits: List.unmodifiable([
+            for (final u in txImeiByLine[l.read<String>('id')] ?? const [])
+              u.toReceiptDetail(),
+          ]),
         ),
     ];
+    final itemImeiUnits = [
+      for (final l in rawLines)
+        txImeiByLine[l.read<String>('id')] ?? const <ImeiUnitView>[],
+    ];
+    final itemCosts = [for (final l in rawLines) l.read<int>('cost_paisa')];
     final itemDispositions = [
       for (final l in rawLines) l.readNullable<String>('return_disposition'),
     ];
@@ -665,7 +988,7 @@ class RedesignQueries {
       } else if (type == 'INVESTMENT' && rawLines.isNotEmpty) {
         final stockRows = await db
             .customSelect(
-              'SELECT m.product_id, m.quantity_delta, p.name, COALESCE(b.quantity, 0) AS current_qty '
+              'SELECT m.product_id, m.source_line_id, m.quantity_delta, p.name, p.tracking_mode, COALESCE(b.quantity, 0) AS current_qty '
               'FROM stock_movements m '
               'JOIN products p ON p.id=m.product_id '
               'LEFT JOIN product_balances b ON b.product_id=m.product_id '
@@ -676,7 +999,19 @@ class RedesignQueries {
         for (final row in stockRows) {
           final need = row.read<int>('quantity_delta');
           final cur = row.read<int>('current_qty');
-          if (cur < need) {
+          final mode = TrackingMode.fromSql(row.read<String>('tracking_mode'));
+          if (mode == TrackingMode.imei) {
+            final units =
+                txImeiByLine[row.read<String>('source_line_id')] ?? const [];
+            final inStockCount = units
+                .where((u) => u.status == ImeiUnitStatus.inStock)
+                .length;
+            if (units.length != need || inStockCount != need) {
+              reverseBlockedReason =
+                  'Only $inStockCount ${inStockCount == 1 ? 'unit' : 'units'} of ${row.read<String>('name')} from this entry currently in stock.';
+              break;
+            }
+          } else if (cur < need) {
             reverseBlockedReason =
                 'Only $cur ${cur == 1 ? 'piece' : 'pieces'} of ${row.read<String>('name')} currently in stock.';
             break;
@@ -712,6 +1047,8 @@ class RedesignQueries {
       returnStatus: returnStatus,
       reason: h.readNullable<String>('reversal_reason'),
       itemDispositions: itemDispositions,
+      itemImeiUnits: itemImeiUnits,
+      itemCosts: itemCosts,
     );
   }
 
@@ -851,6 +1188,7 @@ class TradeApplication {
     required String code,
     required String category,
     required String price,
+    TrackingMode trackingMode = TrackingMode.quantity,
   }) async {
     if (name.trim().isEmpty) throw const FormatException(R.nameRequired);
     final before = (await db.products())
@@ -864,6 +1202,7 @@ class TradeApplication {
         price.replaceAll(',', '').isEmpty ? '0' : price.replaceAll(',', ''),
       ),
       null,
+      trackingMode: trackingMode,
     );
     return (await db.products()).singleWhere(
       (p) => !before.contains(p.read<String>('id')),
@@ -902,6 +1241,8 @@ class TradeApplication {
             inputs[i].id,
             draft.lines[i].quantity,
             draft.lines[i].unitPrice,
+            imeiUnits: inputs[i].imeiUnits,
+            imeiUnitIds: inputs[i].imeiUnitIds,
           ),
       ],
       freight: sale

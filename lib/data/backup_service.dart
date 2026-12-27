@@ -685,7 +685,7 @@ class BackupService {
       throw const FormatException('Returned quantity exceeds original line.');
     }
 
-    // Dormant Phase C IMEI product balance consistency invariant.
+    // Phase C IMEI product balance consistency invariant.
     final imeiMismatch = raw.select(
       "SELECT p.id FROM products p "
       "LEFT JOIN product_balances b ON b.product_id=p.id "
@@ -698,6 +698,57 @@ class BackupService {
       throw const FormatException(
         'IMEI unit inventory does not match product balances.',
       );
+    }
+
+    final strayImeiUnits = raw.select(
+      "SELECT u.id FROM imei_units u "
+      "JOIN products p ON p.id=u.product_id "
+      "WHERE p.tracking_mode!='IMEI' LIMIT 1",
+    );
+    if (strayImeiUnits.isNotEmpty) {
+      throw const FormatException('IMEI units found for non-IMEI product.');
+    }
+
+    final crossSlotCollision = raw.select(
+      "SELECT a.id FROM imei_units a "
+      "JOIN imei_units b ON a.id != b.id "
+      "WHERE a.status='IN_STOCK' AND b.status='IN_STOCK' "
+      "AND (a.imei1 = b.imei2 OR (a.imei2 IS NOT NULL AND a.imei2 = b.imei1)) "
+      "LIMIT 1",
+    );
+    if (crossSlotCollision.isNotEmpty) {
+      throw const FormatException(
+        'Duplicate active IMEI detected across SIM slots.',
+      );
+    }
+
+    final invalidUnitTxLinks = raw.select(
+      "SELECT u.id FROM imei_units u "
+      "JOIN transactions pt ON pt.id=u.purchase_tx_id "
+      "LEFT JOIN transactions st ON st.id=u.sale_tx_id "
+      "WHERE pt.type NOT IN ('PURCHASE','INVESTMENT') "
+      "OR (u.status='SOLD' AND (u.sale_tx_id IS NULL OR st.type!='SALE')) "
+      "OR (u.status!='SOLD' AND u.sale_tx_id IS NOT NULL) "
+      "LIMIT 1",
+    );
+    if (invalidUnitTxLinks.isNotEmpty) {
+      throw const FormatException(
+        'IMEI unit status or transaction link is invalid.',
+      );
+    }
+
+    final invalidImeiAuditLinks = raw.select(
+      "SELECT k.id FROM transaction_imei_links k "
+      "JOIN transactions t ON t.id=k.transaction_id "
+      "JOIN transaction_lines l ON l.id=k.line_id "
+      "JOIN imei_units u ON u.id=k.imei_unit_id "
+      "WHERE u.product_id!=l.product_id "
+      "OR (t.type!='REVERSAL' AND l.transaction_id!=t.id) "
+      "OR (t.type='REVERSAL' AND (l.transaction_id!=t.reverses_id OR k.event!='REVERSAL')) "
+      "LIMIT 1",
+    );
+    if (invalidImeiAuditLinks.isNotEmpty) {
+      throw const FormatException('IMEI audit link relationships are invalid.');
     }
   }
 

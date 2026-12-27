@@ -15,6 +15,7 @@ import 'existing_stock_page.dart';
 import 'feedback_navigation.dart';
 import 'history_redesign.dart';
 import 'home_redesign.dart';
+import 'imei_scanner_sheet.dart';
 import 'ledger_events.dart';
 import 'more_tab.dart';
 import 'opening_page.dart';
@@ -105,6 +106,58 @@ class _ShopHomeState extends ConsumerState<ShopHome>
   String search = '';
   int stockFilter = 0;
   String welcomeName = '';
+  Set<String> _stockImeiMatchIds = const {};
+  int _imeiSearchSeq = 0;
+
+  void _updateStockSearch(String value, ShopDatabase db) {
+    setState(() {
+      search = value;
+      if (value.trim().isEmpty) {
+        _stockImeiMatchIds = const {};
+      }
+    });
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return;
+    final seq = ++_imeiSearchSeq;
+    db.searchProductIdsMatchingImei(trimmed).then((ids) {
+      if (mounted && seq == _imeiSearchSeq) {
+        setState(() => _stockImeiMatchIds = ids);
+      }
+    });
+  }
+
+  Future<void> _scanStockImei(ShopDatabase db, List products) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final scanned = await ImeiScannerSheet.scanSingle(
+      context,
+      allowLookupAny15Digit: true,
+    );
+    if (scanned == null || !mounted) return;
+    searchController.text = scanned;
+    final unit = await RedesignQueries(db).findActiveImeiUnit(scanned);
+    if (!mounted) return;
+    if (unit == null) {
+      _updateStockSearch(scanned, db);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(R.imeiNotFound)));
+      return;
+    }
+    setState(() {
+      search = scanned;
+      _stockImeiMatchIds = {unit.productId};
+    });
+    final allProducts = await db.products();
+    if (!mounted) return;
+    final matched = allProducts
+        .where((p) => p.read<String>('id') == unit.productId)
+        .firstOrNull;
+    if (matched != null) {
+      await _push(
+        ProductDetailPage(db: db, product: matched, products: allProducts),
+      );
+    }
+  }
 
   void scheduleRollover() {
     rollover?.cancel();
@@ -340,11 +393,17 @@ class _ShopHomeState extends ConsumerState<ShopHome>
               search: search,
               searchController: searchController,
               clockWarning: s.clockWarning,
-              onSearchChanged: (v) => setState(() => search = v),
+              imeiMatchedProductIds: _stockImeiMatchIds,
+              onSearchChanged: (v) => _updateStockSearch(v, db),
               onClearSearch: () {
                 searchController.clear();
-                setState(() => search = '');
+                _imeiSearchSeq++;
+                setState(() {
+                  search = '';
+                  _stockImeiMatchIds = const {};
+                });
               },
+              onScanImei: () => _scanStockImei(db, s.products),
               onAddProduct: () => _push(ProductPage(existing: s.products)),
               onOpenProduct: (p) => _push(
                 ProductDetailPage(db: db, product: p, products: s.products),

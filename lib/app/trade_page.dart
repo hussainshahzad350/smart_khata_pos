@@ -1,16 +1,19 @@
 import '../l10n/redesign_strings.dart';
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../core/finance.dart';
 import '../data/shop_database.dart';
-import 'design.dart';
-import 'redesign_models.dart';
 import 'customer_receipt.dart';
+import 'design.dart';
+import 'home_redesign.dart' show profitVisibilityProvider;
+import 'imei_scanner_sheet.dart';
+import 'ledger_events.dart';
+import 'redesign_models.dart';
 import 'redesign_providers.dart';
 import 'redesign_widgets.dart';
-import 'ledger_events.dart';
 import 'trade_review_sheet.dart';
 export 'trade_legacy.dart' show LedgerDetailPage;
 
@@ -18,6 +21,11 @@ final tradeApplicationProvider =
     Provider.family<TradeApplication, ShopDatabase>(
       (ref, db) => TradeApplication(db),
     );
+
+TrackingMode _productTrackingMode(QueryRow product) =>
+    product.data.containsKey('tracking_mode')
+    ? TrackingMode.tryFromSql(product.readNullable<String>('tracking_mode'))
+    : TrackingMode.quantity;
 
 class TradePage extends StatelessWidget {
   const TradePage({
@@ -43,8 +51,9 @@ class TradePage extends StatelessWidget {
 }
 
 class _DraftEntry {
-  _DraftEntry(this.product, bool sale)
-    : price = TextEditingController(
+  _DraftEntry(this.product, this.sale)
+    : trackingMode = _productTrackingMode(product),
+      price = TextEditingController(
         text: sale
             ? money(
                 product.read<int>('default_sale_price_paisa'),
@@ -52,15 +61,53 @@ class _DraftEntry {
             : '',
       );
   final QueryRow product;
+  final bool sale;
+  final TrackingMode trackingMode;
   final quantity = TextEditingController(text: '1');
   final TextEditingController price;
+
+  // Buy-mode IMEI state
+  ImeiCondition condition = ImeiCondition.boxPack;
+  PtaStatus? ptaStatus;
+  final List<ImeiUnitInput> imeiUnits = [];
+
+  // Sell-mode IMEI state
+  final List<String> selectedUnitIds = [];
+
+  bool get isImei => trackingMode == TrackingMode.imei;
+
+  bool get hasInvalidBoxPackLuhn =>
+      isImei &&
+      !sale &&
+      condition == ImeiCondition.boxPack &&
+      imeiUnits.any(
+        (u) =>
+            !isValidLuhn(u.imei1) ||
+            (u.imei2 != null && !isValidLuhn(u.imei2!)),
+      );
+
+  List<ImeiUnitInput> get effectiveImeiUnits => [
+    for (final u in imeiUnits)
+      u.copyWith(
+        condition: condition,
+        ptaStatus: condition == ImeiCondition.used ? ptaStatus : null,
+        clearPtaStatus: condition == ImeiCondition.boxPack,
+      ),
+  ];
+
   DraftInput get input => DraftInput(
     product.read<String>('id'),
     product.read<String>('name'),
-    quantity.text,
+    isImei
+        ? (sale ? '${selectedUnitIds.length}' : '${imeiUnits.length}')
+        : quantity.text,
     price.text,
     product.read<int>('quantity'),
+    trackingMode: trackingMode,
+    imeiUnits: isImei && !sale ? effectiveImeiUnits : null,
+    imeiUnitIds: isImei && sale ? List.unmodifiable(selectedUnitIds) : null,
   );
+
   void dispose() {
     quantity.dispose();
     price.dispose();
@@ -97,6 +144,8 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
   int? cash;
   List<String> recent = [];
   Map<String, String> lastCosts = {};
+  Map<String, List<ImeiUnitView>> inStockByProduct = {};
+
   @override
   void initState() {
     super.initState();
@@ -108,14 +157,29 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
 
   Future<void> load() async {
     try {
-      final initial = await ref
-          .read(redesignQueriesProvider(widget.db))
-          .draftStart(sale: widget.sale);
+      final queries = ref.read(redesignQueriesProvider(widget.db));
+      final initial = await queries.draftStart(sale: widget.sale);
+      final allImeis = await queries.allInStockImeiUnits();
+      final grouped = <String, List<ImeiUnitView>>{};
+      for (final unit in allImeis) {
+        grouped.putIfAbsent(unit.productId, () => []).add(unit);
+      }
       if (mounted) {
         setState(() {
           lastCosts = initial.lastCosts;
           cash = initial.cash;
           recent = initial.recent;
+          inStockByProduct = grouped;
+          if (widget.sale) {
+            for (final e in entries) {
+              if (e.isImei && e.selectedUnitIds.isEmpty) {
+                final available = grouped[e.input.id] ?? const <ImeiUnitView>[];
+                if (available.length == 1) {
+                  e.selectedUnitIds.add(available.single.id);
+                }
+              }
+            }
+          }
           loading = false;
           error = null;
         });
@@ -142,15 +206,51 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
   }
 
   List<DraftInput> get inputs => entries.map((e) => e.input).toList();
-  void select(QueryRow product) {
-    if (saving ||
-        entries.any((e) => e.input.id == product.read<String>('id')) ||
-        (widget.sale && product.read<int>('quantity') <= 0)) {
+
+  Set<String> _allSessionBuyImeis({_DraftEntry? excludingEntry}) {
+    final result = <String>{};
+    for (final e in entries) {
+      if (e == excludingEntry) continue;
+      for (final u in e.imeiUnits) {
+        result.add(u.imei1);
+        if (u.imei2 != null) result.add(u.imei2!);
+      }
+    }
+    return result;
+  }
+
+  void select(QueryRow product, {String? preselectImeiUnitId}) {
+    final id = product.read<String>('id');
+    if (saving || (widget.sale && product.read<int>('quantity') <= 0)) {
+      return;
+    }
+    final existing = entries.where((e) => e.input.id == id).firstOrNull;
+    if (existing != null) {
+      if (widget.sale &&
+          existing.isImei &&
+          preselectImeiUnitId != null &&
+          !existing.selectedUnitIds.contains(preselectImeiUnitId)) {
+        setState(() {
+          existing.selectedUnitIds.add(preselectImeiUnitId);
+          search.clear();
+        });
+        FocusScope.of(context).unfocus();
+      }
       return;
     }
     ScaffoldMessenger.of(context).clearSnackBars();
+    final entry = _DraftEntry(product, widget.sale);
+    if (widget.sale && entry.isImei) {
+      final units = inStockByProduct[id] ?? const <ImeiUnitView>[];
+      if (preselectImeiUnitId != null &&
+          units.any((u) => u.id == preselectImeiUnitId)) {
+        entry.selectedUnitIds.add(preselectImeiUnitId);
+      } else if (units.length == 1) {
+        entry.selectedUnitIds.add(units.single.id);
+      }
+    }
     setState(() {
-      entries.add(_DraftEntry(product, widget.sale));
+      entries.add(entry);
       search.clear();
     });
     FocusScope.of(context).unfocus();
@@ -181,6 +281,224 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
     );
   }
 
+  Future<bool> _isImeiInStock(String imei15) async =>
+      (await ref
+          .read(redesignQueriesProvider(widget.db))
+          .findActiveImeiUnit(imei15)) !=
+      null;
+
+  Future<void> _scanFromSearchBar() async {
+    if (saving) return;
+    FocusScope.of(context).unfocus();
+    final scanned = await ImeiScannerSheet.scanSingle(
+      context,
+      allowLookupAny15Digit: true,
+    );
+    if (scanned == null || !mounted) return;
+    final queries = ref.read(redesignQueriesProvider(widget.db));
+    final unit = await queries.findActiveImeiUnit(scanned);
+    if (!mounted) return;
+    if (widget.sale) {
+      if (unit == null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text(R.imeiNotFound)));
+        return;
+      }
+      var matchedProduct = products
+          .where((p) => p.read<String>('id') == unit.productId)
+          .firstOrNull;
+      if (matchedProduct == null) {
+        final refreshed = await queries.products();
+        if (!mounted) return;
+        setState(() => products = refreshed);
+        matchedProduct = refreshed
+            .where((p) => p.read<String>('id') == unit.productId)
+            .firstOrNull;
+      }
+      if (matchedProduct == null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text(R.imeiNotFound)));
+        return;
+      }
+      final units = inStockByProduct.putIfAbsent(unit.productId, () => []);
+      if (!units.any((u) => u.id == unit.id)) {
+        units.add(unit);
+      }
+      select(matchedProduct, preselectImeiUnitId: unit.id);
+    } else {
+      if (unit != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text(R.duplicateImeiInStock)));
+        return;
+      }
+      setState(() => search.text = scanned);
+    }
+  }
+
+  Future<void> _scanForSellEntry(_DraftEntry entry) async {
+    if (saving) return;
+    FocusScope.of(context).unfocus();
+    final scanned = await ImeiScannerSheet.scanSingle(
+      context,
+      allowLookupAny15Digit: true,
+      title: '${R.scanImei} · ${entry.input.name}',
+    );
+    if (scanned == null || !mounted) return;
+    final unit = await ref
+        .read(redesignQueriesProvider(widget.db))
+        .findActiveImeiUnit(scanned);
+    if (!mounted) return;
+    if (unit == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(R.imeiNotFound)));
+      return;
+    }
+    if (unit.productId != entry.input.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'That IMEI belongs to ${unit.productName}, not ${entry.input.name}.',
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      final units = inStockByProduct.putIfAbsent(unit.productId, () => []);
+      if (!units.any((u) => u.id == unit.id)) {
+        units.add(unit);
+      }
+      if (!entry.selectedUnitIds.contains(unit.id)) {
+        entry.selectedUnitIds.add(unit.id);
+      }
+    });
+  }
+
+  Future<void> _scanForBuyEntry(_DraftEntry entry) async {
+    if (saving) return;
+    FocusScope.of(context).unfocus();
+    final existingImeis = _allSessionBuyImeis();
+    final scanned = await ImeiScannerSheet.scanMultiple(
+      context,
+      condition: entry.condition,
+      initialImeis: existingImeis,
+      isInStockChecker: _isImeiInStock,
+      title: '${R.scanImei} · ${entry.input.name}',
+    );
+    if (scanned == null || scanned.isEmpty || !mounted) return;
+    setState(() {
+      final currentSet = _allSessionBuyImeis();
+      for (final item in scanned) {
+        if (currentSet.add(item.imei)) {
+          entry.imeiUnits.add(
+            ImeiUnitInput(
+              imei1: item.imei,
+              condition: entry.condition,
+              ptaStatus: entry.condition == ImeiCondition.used
+                  ? entry.ptaStatus
+                  : null,
+              allowLuhnOverride: item.luhnOverridden,
+            ),
+          );
+        }
+      }
+    });
+  }
+
+  Future<void> _addManualImeiForBuyEntry(_DraftEntry entry) async {
+    if (saving) return;
+    FocusScope.of(context).unfocus();
+    final added = await showDialog<ScannedImei>(
+      context: context,
+      builder: (_) => _ManualImeiDialog(
+        title: entry.imeiUnits.isEmpty ? R.addImei : R.addMoreImeis,
+        condition: entry.condition,
+        existingImeis: _allSessionBuyImeis(),
+        isInStockChecker: _isImeiInStock,
+      ),
+    );
+    if (added == null || !mounted) return;
+    setState(() {
+      entry.imeiUnits.add(
+        ImeiUnitInput(
+          imei1: added.imei,
+          condition: entry.condition,
+          ptaStatus: entry.condition == ImeiCondition.used
+              ? entry.ptaStatus
+              : null,
+          allowLuhnOverride: added.luhnOverridden,
+        ),
+      );
+    });
+  }
+
+  Future<void> _editImei2(_DraftEntry entry, int unitIndex) async {
+    if (saving) return;
+    FocusScope.of(context).unfocus();
+    final unit = entry.imeiUnits[unitIndex];
+    final existing = _allSessionBuyImeis();
+    if (unit.imei2 != null) existing.remove(unit.imei2);
+    final result = await showDialog<({String? imei2, bool luhnOverridden})>(
+      context: context,
+      builder: (_) => _Imei2Dialog(
+        imei1: unit.imei1,
+        initialImei2: unit.imei2,
+        condition: entry.condition,
+        existingImeis: existing,
+        isInStockChecker: _isImeiInStock,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      entry.imeiUnits[unitIndex] = unit.copyWith(
+        imei2: result.imei2,
+        clearImei2: result.imei2 == null,
+        allowLuhnOverride: unit.allowLuhnOverride || result.luhnOverridden,
+      );
+    });
+  }
+
+  ImeiLineProfitSummary? _sellProfitSummary(_DraftEntry entry) {
+    if (!widget.sale || !entry.isImei || entry.selectedUnitIds.isEmpty) {
+      return null;
+    }
+    int unitPrice;
+    try {
+      unitPrice = editableMoney(entry.price.text);
+    } catch (_) {
+      return null;
+    }
+    final available = inStockByProduct[entry.input.id] ?? const [];
+    final byId = {for (final u in available) u.id: u};
+    final selected = [for (final id in entry.selectedUnitIds) ?byId[id]];
+    if (selected.length != entry.selectedUnitIds.length) return null;
+    return ImeiLineProfitSummary.compute(
+      units: selected,
+      unitSalePricePaisa: unitPrice,
+    );
+  }
+
+  String? _draftHelper(SaleDraftView draft) {
+    for (final e in entries) {
+      if (e.isImei && !widget.sale) {
+        if (e.imeiUnits.isEmpty) {
+          return 'Add at least 1 IMEI for ${e.input.name}';
+        }
+        if (e.hasInvalidBoxPackLuhn) {
+          return R.imeiInvalidBoxPack;
+        }
+      }
+      if (e.isImei && widget.sale && e.selectedUnitIds.isEmpty) {
+        return 'Select at least 1 IMEI for ${e.input.name}';
+      }
+    }
+    return draft.issue;
+  }
+
   Future<void> review() async {
     if (saving) return;
     final draft = mapDraft(
@@ -189,10 +507,54 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
       freight: freight.text,
       cash: cash,
     );
-    if (draft.issue != null) return;
+    final issue = _draftHelper(draft);
+    if (issue != null) return;
     FocusScope.of(context).unfocus();
     setState(() => saving = true);
     final frozen = inputs;
+    final profitVisible = ref.read(profitVisibilityProvider);
+
+    final reviewItems = <ReceiptLine>[];
+    final itemProfits = <int, ImeiLineProfitSummary>{};
+    for (var i = 0; i < draft.lines.length; i++) {
+      final base = draft.lines[i];
+      final entry = entries[i];
+      List<ReceiptImeiDetail> imeiDetails = const [];
+      if (entry.isImei) {
+        if (widget.sale) {
+          final available = inStockByProduct[entry.input.id] ?? const [];
+          final byId = {for (final u in available) u.id: u};
+          final selected = [for (final id in entry.selectedUnitIds) ?byId[id]];
+          imeiDetails = [for (final u in selected) u.toReceiptDetail()];
+          if (selected.isNotEmpty) {
+            itemProfits[i] = ImeiLineProfitSummary.compute(
+              units: selected,
+              unitSalePricePaisa: base.unitPrice,
+            );
+          }
+        } else {
+          imeiDetails = [
+            for (final u in entry.effectiveImeiUnits)
+              ReceiptImeiDetail(
+                imei1: u.imei1,
+                imei2: u.imei2,
+                condition: u.condition,
+                ptaStatus: u.ptaStatus,
+              ),
+          ];
+        }
+      }
+      reviewItems.add(
+        ReceiptLine(
+          name: base.name,
+          quantity: base.quantity,
+          unitPrice: base.unitPrice,
+          amount: base.amount,
+          imeiUnits: imeiDetails,
+        ),
+      );
+    }
+
     try {
       final id = await showModalBottomSheet<String>(
         context: context,
@@ -203,7 +565,9 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
         builder: (_) => TradeReviewSheet(
           sale: widget.sale,
           total: draft.total,
-          items: draft.lines,
+          items: reviewItems,
+          itemProfits: itemProfits,
+          showProfit: profitVisible,
           freight: widget.sale
               ? 0
               : editableMoney(freight.text.isEmpty ? '0' : freight.text),
@@ -274,26 +638,38 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.khata;
+    final profitVisible = ref.watch(profitVisibilityProvider);
     final draft = mapDraft(
       inputs: inputs,
       sale: widget.sale,
       freight: freight.text,
       cash: cash,
     );
+    final draftIssue = _draftHelper(draft);
     final query = search.text.trim().toLowerCase();
+    final digitsQuery = normalizeImei(query);
     final addedIds = {for (final e in entries) e.input.id};
     final active = products.where((p) => p.read<int>('active') == 1).toList();
     final available = active
         .where((p) => !addedIds.contains(p.read<String>('id')))
         .toList();
-    final results = active
-        .where(
-          (p) =>
-              '${p.read<String>('name')} ${p.readNullable<String>('code') ?? ''} ${p.readNullable<String>('category') ?? ''}'
-                  .toLowerCase()
-                  .contains(query),
-        )
-        .toList();
+    final results = active.where((prod) {
+      final id = prod.read<String>('id');
+      final textMatch =
+          '${prod.read<String>('name')} ${prod.readNullable<String>('code') ?? ''} ${prod.readNullable<String>('category') ?? ''}'
+              .toLowerCase()
+              .contains(query);
+      if (textMatch) return true;
+      if (digitsQuery.isEmpty) return false;
+      final units = inStockByProduct[id];
+      if (units == null) return false;
+      return units.any(
+        (u) =>
+            u.imei1.contains(digitsQuery) ||
+            (u.imei2?.contains(digitsQuery) ?? false),
+      );
+    }).toList();
     final recents = recent
         .map(
           (id) =>
@@ -312,6 +688,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
     if (reference.text.trim().isNotEmpty) filledExtras++;
     if (note.text.trim().isNotEmpty) filledExtras++;
     final extrasTitle = widget.sale ? R.moreDetails : R.extras;
+
     return PopScope(
       canPop: !saving,
       child: KhataScaffold(
@@ -326,9 +703,9 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
             : StickyTotalBar(
                 compact: true,
                 total: draft.total,
-                onReview: saving || draft.issue != null ? null : review,
+                onReview: saving || draftIssue != null ? null : review,
                 reviewLabel: widget.sale ? R.reviewSale : R.reviewPurchase,
-                helper: draft.issue,
+                helper: draftIssue,
               ),
         body: loading
             ? const LoadingSkeleton()
@@ -342,32 +719,60 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                       child: const Text(R.retry),
                     ),
                   ],
-                  AppSearchField(
-                    compact: true,
-                    controller: search,
-                    onChanged: (_) => setState(() {}),
-                    enabled: !saving,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: AppSearchField(
+                          compact: true,
+                          controller: search,
+                          onChanged: (_) => setState(() {}),
+                          enabled: !saving,
+                        ),
+                      ),
+                      const SizedBox(width: AppTokens.innerGap),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: p.surface,
+                          borderRadius: BorderRadius.circular(AppTokens.radius),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: IconButton(
+                          tooltip: R.scanImei,
+                          constraints: const BoxConstraints.tightFor(
+                            width: AppTokens.touch,
+                            height: AppTokens.touch,
+                          ),
+                          color: p.brandText,
+                          onPressed: saving ? null : _scanFromSearchBar,
+                          icon: const Icon(Icons.qr_code_scanner),
+                        ),
+                      ),
+                    ],
                   ),
                   if (query.isNotEmpty) ...[
                     if (results.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       ActivityCard(
                         children: [
-                          for (final p in results)
+                          for (final prod in results)
                             ProductResultTile(
                               compact: true,
-                              name: p.read<String>('name'),
-                              price: p.read<int>('default_sale_price_paisa'),
-                              stock: p.read<int>('quantity'),
-                              added: addedIds.contains(p.read<String>('id')),
+                              name: prod.read<String>('name'),
+                              price: prod.read<int>('default_sale_price_paisa'),
+                              stock: prod.read<int>('quantity'),
+                              added: addedIds.contains(prod.read<String>('id')),
                               disabled:
-                                  widget.sale && p.read<int>('quantity') <= 0,
+                                  widget.sale &&
+                                  prod.read<int>('quantity') <= 0,
                               low:
-                                  p.readNullable<int>('low_stock_threshold') !=
+                                  prod.readNullable<int>(
+                                        'low_stock_threshold',
+                                      ) !=
                                       null &&
-                                  p.read<int>('quantity') <=
-                                      p.read<int>('low_stock_threshold'),
-                              onTap: () => select(p),
+                                  prod.read<int>('quantity') <=
+                                      prod.read<int>('low_stock_threshold'),
+                              onTap: () => select(prod),
                             ),
                         ],
                       ),
@@ -387,14 +792,14 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            for (final p in recents)
+                            for (final prod in recents)
                               Padding(
                                 padding: const EdgeInsetsDirectional.only(
                                   end: AppTokens.innerGap,
                                 ),
                                 child: ActionChip(
-                                  backgroundColor: context.khata.surface,
-                                  side: BorderSide(color: context.khata.border),
+                                  backgroundColor: p.surface,
+                                  side: BorderSide(color: p.border),
                                   shape: const StadiumBorder(),
                                   labelStyle: const TextStyle(
                                     fontSize: AppTokens.body,
@@ -403,13 +808,13 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                                       const EdgeInsetsDirectional.symmetric(
                                         vertical: 8,
                                       ),
-                                  label: Text(p.read<String>('name')),
+                                  label: Text(prod.read<String>('name')),
                                   onPressed:
                                       saving ||
                                           (widget.sale &&
-                                              p.read<int>('quantity') <= 0)
+                                              prod.read<int>('quantity') <= 0)
                                       ? null
-                                      : () => select(p),
+                                      : () => select(prod),
                                 ),
                               ),
                           ],
@@ -424,7 +829,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                         R.searchHint,
                         style: TextStyle(
                           fontSize: AppTokens.body,
-                          color: context.khata.grey,
+                          color: p.grey,
                         ),
                       ),
                     ),
@@ -433,9 +838,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                     const SizedBox(height: 16),
                     Text(
                       'ITEMS · ${entries.length}',
-                      style: VisualTokens.micro.copyWith(
-                        color: context.khata.grey,
-                      ),
+                      style: VisualTokens.micro.copyWith(color: p.grey),
                     ),
                     const SizedBox(height: 8),
                     ActivityCard(
@@ -443,50 +846,103 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                         for (final e in entries) ...[
                           if (e != entries.first)
                             const Divider(height: VisualTokens.hairline),
-                          LineItemCard(
-                            compact: true,
-                            key: ValueKey(e.input.id),
-                            name: e.input.name,
-                            stock: e.input.stock,
-                            sale: widget.sale,
-                            lastCost: widget.sale
-                                ? null
-                                : lastCosts[e.input.id],
-                            onRemove: saving ? null : () => remove(e),
-                            total: lineAmount(e),
-                            quantity: QuantityStepper(
-                              compact: true,
-                              controller: e.quantity,
-                              enabled: !saving,
-                              onChanged: (_) => setState(() {}),
-                              atLimit:
-                                  widget.sale &&
-                                  (int.tryParse(e.quantity.text) ?? 0) >=
-                                      e.input.stock,
-                              error:
-                                  widget.sale &&
-                                      (int.tryParse(e.quantity.text) ?? 0) >
-                                          e.input.stock
-                                  ? RedesignStrings.stockError(e.input.stock)
-                                  : null,
-                              onStep: (delta) {
-                                final next =
-                                    (int.tryParse(e.quantity.text) ?? 1) +
-                                    delta;
-                                if (next > 0 &&
-                                    (!widget.sale || next <= e.input.stock)) {
-                                  setState(() => e.quantity.text = '$next');
-                                }
+                          if (e.isImei && !widget.sale)
+                            _ImeiBuyLineCard(
+                              key: ValueKey(e.input.id),
+                              entry: e,
+                              saving: saving,
+                              lastCost: lastCosts[e.input.id],
+                              total: lineAmount(e),
+                              onChanged: () => setState(() {}),
+                              onConditionChanged: (next) {
+                                setState(() {
+                                  e.condition = next;
+                                  if (next == ImeiCondition.boxPack) {
+                                    e.ptaStatus = null;
+                                  }
+                                });
                               },
+                              onPtaChanged: (next) {
+                                setState(() {
+                                  e.ptaStatus = e.ptaStatus == next
+                                      ? null
+                                      : next;
+                                });
+                              },
+                              onAddManual: () => _addManualImeiForBuyEntry(e),
+                              onScan: () => _scanForBuyEntry(e),
+                              onEditImei2: (idx) => _editImei2(e, idx),
+                              onRemoveImei: (idx) =>
+                                  setState(() => e.imeiUnits.removeAt(idx)),
+                              onRemoveEntry: saving ? null : () => remove(e),
+                            )
+                          else if (e.isImei && widget.sale)
+                            _ImeiSellLineCard(
+                              key: ValueKey(e.input.id),
+                              entry: e,
+                              saving: saving,
+                              units: inStockByProduct[e.input.id] ?? const [],
+                              total: lineAmount(e),
+                              profitSummary: _sellProfitSummary(e),
+                              profitVisible: profitVisible,
+                              onChanged: () => setState(() {}),
+                              onToggleUnit: (unitId) {
+                                setState(() {
+                                  if (e.selectedUnitIds.contains(unitId)) {
+                                    e.selectedUnitIds.remove(unitId);
+                                  } else {
+                                    e.selectedUnitIds.add(unitId);
+                                  }
+                                });
+                              },
+                              onScan: () => _scanForSellEntry(e),
+                              onRemoveEntry: saving ? null : () => remove(e),
+                            )
+                          else
+                            LineItemCard(
+                              compact: true,
+                              key: ValueKey(e.input.id),
+                              name: e.input.name,
+                              stock: e.input.stock,
+                              sale: widget.sale,
+                              lastCost: widget.sale
+                                  ? null
+                                  : lastCosts[e.input.id],
+                              onRemove: saving ? null : () => remove(e),
+                              total: lineAmount(e),
+                              quantity: QuantityStepper(
+                                compact: true,
+                                controller: e.quantity,
+                                enabled: !saving,
+                                onChanged: (_) => setState(() {}),
+                                atLimit:
+                                    widget.sale &&
+                                    (int.tryParse(e.quantity.text) ?? 0) >=
+                                        e.input.stock,
+                                error:
+                                    widget.sale &&
+                                        (int.tryParse(e.quantity.text) ?? 0) >
+                                            e.input.stock
+                                    ? RedesignStrings.stockError(e.input.stock)
+                                    : null,
+                                onStep: (delta) {
+                                  final next =
+                                      (int.tryParse(e.quantity.text) ?? 1) +
+                                      delta;
+                                  if (next > 0 &&
+                                      (!widget.sale || next <= e.input.stock)) {
+                                    setState(() => e.quantity.text = '$next');
+                                  }
+                                },
+                              ),
+                              price: TradePriceField(
+                                controller: e.price,
+                                enabled: !saving,
+                                onChanged: (_) => setState(() {}),
+                                label: widget.sale ? R.price : R.costPerPiece,
+                                formatter: const MoneyInputFormatter(),
+                              ),
                             ),
-                            price: TradePriceField(
-                              controller: e.price,
-                              enabled: !saving,
-                              onChanged: (_) => setState(() {}),
-                              label: widget.sale ? R.price : R.costPerPiece,
-                              formatter: const MoneyInputFormatter(),
-                            ),
-                          ),
                         ],
                       ],
                     ),
@@ -497,8 +953,8 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                     tilePadding: const EdgeInsetsDirectional.symmetric(
                       horizontal: 4,
                     ),
-                    iconColor: context.khata.grey,
-                    collapsedIconColor: context.khata.grey,
+                    iconColor: p.grey,
+                    collapsedIconColor: p.grey,
                     title: Wrap(
                       spacing: AppTokens.innerGap,
                       runSpacing: 4,
@@ -508,7 +964,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                           extrasTitle,
                           style: TextStyle(
                             fontSize: AppTokens.body,
-                            color: context.khata.grey,
+                            color: p.grey,
                           ),
                         ),
                         if (filledExtras > 0)
@@ -518,7 +974,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: context.khata.info,
+                              color: p.info,
                               borderRadius: BorderRadius.circular(
                                 AppTokens.radius,
                               ),
@@ -530,7 +986,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                                   width: 6,
                                   height: 6,
                                   decoration: BoxDecoration(
-                                    color: context.khata.violet,
+                                    color: p.violet,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -540,7 +996,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                                   style: TextStyle(
                                     fontSize: AppTokens.caption,
                                     fontWeight: AppTokens.weightMedium,
-                                    color: context.khata.violet,
+                                    color: p.violet,
                                   ),
                                 ),
                               ],
@@ -591,6 +1047,926 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                 ],
               ),
       ),
+    );
+  }
+}
+
+class _ImeiBuyLineCard extends StatelessWidget {
+  const _ImeiBuyLineCard({
+    super.key,
+    required this.entry,
+    required this.saving,
+    required this.lastCost,
+    required this.total,
+    required this.onChanged,
+    required this.onConditionChanged,
+    required this.onPtaChanged,
+    required this.onAddManual,
+    required this.onScan,
+    required this.onEditImei2,
+    required this.onRemoveImei,
+    required this.onRemoveEntry,
+  });
+
+  final _DraftEntry entry;
+  final bool saving;
+  final String? lastCost;
+  final int? total;
+  final VoidCallback onChanged;
+  final ValueChanged<ImeiCondition> onConditionChanged;
+  final ValueChanged<PtaStatus> onPtaChanged;
+  final VoidCallback onAddManual;
+  final VoidCallback onScan;
+  final ValueChanged<int> onEditImei2;
+  final ValueChanged<int> onRemoveImei;
+  final VoidCallback? onRemoveEntry;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final large =
+        MediaQuery.textScalerOf(context).scale(1) >
+        AppTokens.largeTextThreshold;
+    final conditionSummary =
+        entry.condition == ImeiCondition.used && entry.ptaStatus != null
+        ? '${entry.condition.label} · ${entry.ptaStatus!.label}'
+        : entry.condition.label;
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  entry.input.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: VisualTokens.title15.copyWith(color: p.ink),
+                ),
+              ),
+              if (!large) ...[
+                const SizedBox(width: AppTokens.innerGap),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width / 3,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: StockTag(R.inStock(entry.input.stock)),
+                  ),
+                ),
+              ],
+              IconButton(
+                constraints: const BoxConstraints.tightFor(
+                  width: AppTokens.touch,
+                  height: AppTokens.touch,
+                ),
+                padding: EdgeInsets.zero,
+                iconSize: 20,
+                color: p.grey,
+                tooltip: R.remove(entry.input.name),
+                onPressed: onRemoveEntry,
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+          if (large) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: StockTag(R.inStock(entry.input.stock)),
+              ),
+            ),
+            const SizedBox(height: AppTokens.fieldInset),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${R.unitsCount(entry.imeiUnits.length)} · $conditionSummary',
+                  style: TextStyle(
+                    fontSize: AppTokens.caption,
+                    color: p.grey,
+                    fontWeight: AppTokens.weightMedium,
+                  ),
+                ),
+              ),
+              if (total != null) ...[
+                const SizedBox(width: AppTokens.innerGap),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppTokens.activityAmountWidth,
+                  ),
+                  child: AmountText(
+                    total!,
+                    numberStyle: VisualTokens.numRow,
+                    rowCurrency: true,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppTokens.innerGap),
+          Wrap(
+            spacing: AppTokens.innerGap,
+            runSpacing: AppTokens.fieldInset,
+            children: [
+              for (final cond in ImeiCondition.values)
+                ChoiceChip(
+                  label: Text(cond.label),
+                  selected: entry.condition == cond,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  selectedColor: p.info,
+                  checkmarkColor: p.brandText,
+                  labelStyle: TextStyle(
+                    fontSize: AppTokens.caption,
+                    fontWeight: AppTokens.weightMedium,
+                    color: entry.condition == cond ? p.brandText : p.ink,
+                  ),
+                  onSelected: saving ? null : (_) => onConditionChanged(cond),
+                ),
+            ],
+          ),
+          if (entry.condition == ImeiCondition.used) ...[
+            const SizedBox(height: AppTokens.fieldInset),
+            Wrap(
+              spacing: AppTokens.innerGap,
+              runSpacing: AppTokens.fieldInset,
+              children: [
+                for (final status in PtaStatus.values)
+                  ChoiceChip(
+                    label: Text(status.label),
+                    selected: entry.ptaStatus == status,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    selectedColor: p.amberTint,
+                    checkmarkColor: p.amber,
+                    labelStyle: TextStyle(
+                      fontSize: AppTokens.caption,
+                      fontWeight: AppTokens.weightMedium,
+                      color: entry.ptaStatus == status ? p.amber : p.ink,
+                    ),
+                    onSelected: saving ? null : (_) => onPtaChanged(status),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: AppTokens.innerGap),
+          TradePriceField(
+            controller: entry.price,
+            enabled: !saving,
+            onChanged: (_) => onChanged(),
+            label: R.costPerPiece,
+            formatter: const MoneyInputFormatter(),
+          ),
+          if (lastCost != null) ...[
+            const SizedBox(height: AppTokens.fieldInset),
+            Text(
+              R.lastCost(lastCost!),
+              style: TextStyle(fontSize: AppTokens.caption, color: p.grey),
+            ),
+          ],
+          const SizedBox(height: AppTokens.innerGap),
+          Row(
+            children: [
+              Expanded(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: AppTokens.touch),
+                  child: OutlinedButton.icon(
+                    onPressed: saving ? null : onAddManual,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: Text(
+                      entry.imeiUnits.isEmpty ? R.addImei : R.addMoreImeis,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppTokens.innerGap),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: p.info,
+                  borderRadius: BorderRadius.circular(AppTokens.radius),
+                ),
+                child: IconButton(
+                  tooltip: R.scanImei,
+                  constraints: const BoxConstraints.tightFor(
+                    width: AppTokens.touch,
+                    height: AppTokens.touch,
+                  ),
+                  color: p.brandText,
+                  onPressed: saving ? null : onScan,
+                  icon: const Icon(Icons.qr_code_scanner),
+                ),
+              ),
+            ],
+          ),
+          if (entry.hasInvalidBoxPackLuhn) ...[
+            const SizedBox(height: AppTokens.innerGap),
+            const InfoBanner(R.imeiInvalidBoxPack, error: true),
+          ],
+          if (entry.imeiUnits.isNotEmpty) ...[
+            const SizedBox(height: AppTokens.innerGap),
+            Container(
+              decoration: BoxDecoration(
+                color: p.canvas,
+                borderRadius: BorderRadius.circular(AppTokens.radius),
+                border: Border.all(color: p.border),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: AppTokens.innerGap,
+                    vertical: AppTokens.fieldInset,
+                  ),
+                  itemCount: entry.imeiUnits.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: VisualTokens.hairline),
+                  itemBuilder: (context, index) {
+                    final u = entry.imeiUnits[index];
+                    final valid1 = isValidLuhn(u.imei1);
+                    final valid2 = u.imei2 == null || isValidLuhn(u.imei2!);
+                    final allValid = valid1 && valid2;
+                    final badgeColor = allValid
+                        ? p.green
+                        : entry.condition == ImeiCondition.boxPack
+                        ? p.error
+                        : p.amber;
+                    final badgeIcon = allValid
+                        ? Icons.check_circle_outline
+                        : entry.condition == ImeiCondition.boxPack
+                        ? Icons.error_outline
+                        : Icons.warning_amber_rounded;
+                    final imeiText = Text(
+                      '${index + 1}. ${u.imei1}',
+                      softWrap: false,
+                      style: VisualTokens.numRow.copyWith(
+                        fontSize: AppTokens.body,
+                        color: p.ink,
+                      ),
+                    );
+                    final actions = Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(
+                              AppTokens.touch,
+                              AppTokens.touch,
+                            ),
+                            padding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: AppTokens.innerGap,
+                            ),
+                          ),
+                          onPressed: saving ? null : () => onEditImei2(index),
+                          child: Text(
+                            u.imei2 == null ? R.addImei2 : R.editImei2,
+                            style: const TextStyle(fontSize: AppTokens.caption),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Remove IMEI ${u.imei1}',
+                          constraints: const BoxConstraints.tightFor(
+                            width: AppTokens.touch,
+                            height: AppTokens.touch,
+                          ),
+                          iconSize: 18,
+                          color: p.grey,
+                          onPressed: saving ? null : () => onRemoveImei(index),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    );
+                    return Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        vertical: 2,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (large) ...[
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: imeiText,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(badgeIcon, size: 16, color: badgeColor),
+                              ],
+                            ),
+                            if (u.imei2 != null)
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  'IMEI 2: ${u.imei2}',
+                                  style: VisualTokens.numRow.copyWith(
+                                    fontSize: AppTokens.caption,
+                                    color: p.grey,
+                                  ),
+                                ),
+                              ),
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: actions,
+                            ),
+                          ] else
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: AlignmentDirectional
+                                                  .centerStart,
+                                              child: imeiText,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Icon(
+                                            badgeIcon,
+                                            size: 16,
+                                            color: badgeColor,
+                                          ),
+                                        ],
+                                      ),
+                                      if (u.imei2 != null)
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment:
+                                              AlignmentDirectional.centerStart,
+                                          child: Text(
+                                            'IMEI 2: ${u.imei2}',
+                                            style: VisualTokens.numRow.copyWith(
+                                              fontSize: AppTokens.caption,
+                                              color: p.grey,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                actions,
+                              ],
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ImeiSellLineCard extends StatelessWidget {
+  const _ImeiSellLineCard({
+    super.key,
+    required this.entry,
+    required this.saving,
+    required this.units,
+    required this.total,
+    required this.profitSummary,
+    required this.profitVisible,
+    required this.onChanged,
+    required this.onToggleUnit,
+    required this.onScan,
+    required this.onRemoveEntry,
+  });
+
+  final _DraftEntry entry;
+  final bool saving;
+  final List<ImeiUnitView> units;
+  final int? total;
+  final ImeiLineProfitSummary? profitSummary;
+  final bool profitVisible;
+  final VoidCallback onChanged;
+  final ValueChanged<String> onToggleUnit;
+  final VoidCallback onScan;
+  final VoidCallback? onRemoveEntry;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final large =
+        MediaQuery.textScalerOf(context).scale(1) >
+        AppTokens.largeTextThreshold;
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  entry.input.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: VisualTokens.title15.copyWith(color: p.ink),
+                ),
+              ),
+              if (!large) ...[
+                const SizedBox(width: AppTokens.fieldInset),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width / 3,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: StockTag(R.inStock(units.length)),
+                  ),
+                ),
+              ],
+              IconButton(
+                tooltip: R.scanImei,
+                constraints: const BoxConstraints.tightFor(
+                  width: AppTokens.touch,
+                  height: AppTokens.touch,
+                ),
+                padding: EdgeInsets.zero,
+                iconSize: 20,
+                color: p.brandText,
+                onPressed: saving ? null : onScan,
+                icon: const Icon(Icons.qr_code_scanner),
+              ),
+              IconButton(
+                constraints: const BoxConstraints.tightFor(
+                  width: AppTokens.touch,
+                  height: AppTokens.touch,
+                ),
+                padding: EdgeInsets.zero,
+                iconSize: 20,
+                color: p.grey,
+                tooltip: R.remove(entry.input.name),
+                onPressed: onRemoveEntry,
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+          if (large) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: StockTag(R.inStock(units.length)),
+              ),
+            ),
+          ],
+          const SizedBox(height: AppTokens.fieldInset),
+          if (large) ...[
+            TradePriceField(
+              controller: entry.price,
+              enabled: !saving,
+              onChanged: (_) => onChanged(),
+              label: R.price,
+              formatter: const MoneyInputFormatter(),
+            ),
+            if (total != null) ...[
+              const SizedBox(height: AppTokens.fieldInset),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: AmountText(
+                  total!,
+                  numberStyle: VisualTokens.numRow,
+                  rowCurrency: true,
+                ),
+              ),
+            ],
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: TradePriceField(
+                    controller: entry.price,
+                    enabled: !saving,
+                    onChanged: (_) => onChanged(),
+                    label: R.price,
+                    formatter: const MoneyInputFormatter(),
+                  ),
+                ),
+                if (total != null) ...[
+                  const SizedBox(width: AppTokens.compactGap),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 64,
+                      maxWidth: AppTokens.activityAmountWidth,
+                    ),
+                    child: AmountText(
+                      total!,
+                      numberStyle: VisualTokens.numRow,
+                      rowCurrency: true,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          const SizedBox(height: AppTokens.innerGap),
+          Text(
+            '${R.selectImeisToSell} (${entry.selectedUnitIds.length}/${units.length})',
+            style: TextStyle(
+              fontSize: AppTokens.caption,
+              color: p.grey,
+              fontWeight: AppTokens.weightMedium,
+            ),
+          ),
+          const SizedBox(height: AppTokens.fieldInset),
+          if (units.isEmpty)
+            Text(
+              R.noInStockImeis,
+              style: TextStyle(fontSize: AppTokens.caption, color: p.error),
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 180),
+              child: SingleChildScrollView(
+                child: Wrap(
+                  spacing: AppTokens.innerGap,
+                  runSpacing: AppTokens.fieldInset,
+                  children: [
+                    for (final u in units)
+                      FilterChip(
+                        selected: entry.selectedUnitIds.contains(u.id),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        selectedColor: p.info,
+                        checkmarkColor: p.brandText,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            u.condition == ImeiCondition.used
+                                ? '${u.imei1} · ${u.conditionBadge}'
+                                : u.imei1,
+                            softWrap: false,
+                            style: VisualTokens.numRow.copyWith(
+                              fontSize: AppTokens.caption,
+                              color: entry.selectedUnitIds.contains(u.id)
+                                  ? p.brandText
+                                  : p.ink,
+                            ),
+                          ),
+                        ),
+                        onSelected: saving ? null : (_) => onToggleUnit(u.id),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          if (profitSummary case final summary?) ...[
+            const SizedBox(height: AppTokens.fieldInset),
+            Text(
+              profitVisible
+                  ? '${R.saleCostLabel} ${money(summary.totalCostPaisa)} · ${R.saleProfitLabel} ${summary.profitPaisa >= 0 ? '+' : ''}${money(summary.profitPaisa)}'
+                  : '${R.saleCostLabel} ${R.hiddenProfit} · ${R.saleProfitLabel} ${R.hiddenProfit}',
+              style: TextStyle(
+                fontSize: AppTokens.caption,
+                color: !profitVisible
+                    ? p.grey
+                    : summary.profitPaisa > 0
+                    ? p.green
+                    : summary.profitPaisa < 0
+                    ? p.error
+                    : p.grey,
+                fontWeight: AppTokens.weightMedium,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ManualImeiDialog extends StatefulWidget {
+  const _ManualImeiDialog({
+    required this.title,
+    required this.condition,
+    required this.existingImeis,
+    required this.isInStockChecker,
+  });
+
+  final String title;
+  final ImeiCondition condition;
+  final Set<String> existingImeis;
+  final Future<bool> Function(String imei15) isInStockChecker;
+
+  @override
+  State<_ManualImeiDialog> createState() => _ManualImeiDialogState();
+}
+
+class _ManualImeiDialogState extends State<_ManualImeiDialog> {
+  final _controller = TextEditingController();
+  bool _checking = false;
+  String? _error;
+  bool _canOverrideLuhn = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit({bool overrideLuhn = false}) async {
+    if (_checking) return;
+    final inspected = inspectImei(_controller.text);
+    if (!inspected.validDigits) {
+      setState(() {
+        _error = R.enterImeiManual;
+        _canOverrideLuhn = false;
+      });
+      return;
+    }
+    if (widget.existingImeis.contains(inspected.normalized)) {
+      setState(() {
+        _error = R.duplicateImeiSession;
+        _canOverrideLuhn = false;
+      });
+      return;
+    }
+    setState(() {
+      _checking = true;
+      _error = null;
+      _canOverrideLuhn = false;
+    });
+    try {
+      final inStock = await widget.isInStockChecker(inspected.normalized);
+      if (!mounted) return;
+      if (inStock) {
+        setState(() => _error = R.duplicateImeiInStock);
+        return;
+      }
+      if (!inspected.validLuhn) {
+        if (widget.condition == ImeiCondition.boxPack) {
+          setState(() => _error = R.imeiInvalidBoxPack);
+          return;
+        }
+        if (!overrideLuhn) {
+          setState(() {
+            _error = R.imeiInvalidUsedWarning;
+            _canOverrideLuhn = true;
+          });
+          return;
+        }
+      }
+      Navigator.pop(
+        context,
+        ScannedImei(
+          imei: inspected.normalized,
+          luhnOverridden: !inspected.validLuhn,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final inspected = inspectImei(_controller.text);
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              enabled: !_checking,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(15),
+              ],
+              onChanged: (_) => setState(() {
+                _error = null;
+                _canOverrideLuhn = false;
+              }),
+              onSubmitted: (_) => _submit(),
+              style: VisualTokens.numRow.copyWith(color: p.ink),
+              decoration: InputDecoration(
+                labelText: R.enterImeiManual,
+                helperText: R.imeiDigitsCount(inspected.normalized.length),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppTokens.innerGap),
+              InfoBanner(
+                _error!,
+                warning: _canOverrideLuhn,
+                error: !_canOverrideLuhn,
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _checking ? null : () => Navigator.pop(context),
+          child: const Text(R.backToEdit),
+        ),
+        if (_canOverrideLuhn)
+          FilledButton(
+            onPressed: _checking ? null : () => _submit(overrideLuhn: true),
+            child: const Text(R.useAnyway),
+          )
+        else
+          FilledButton(
+            onPressed: _checking || !inspected.validDigits ? null : _submit,
+            child: const Text(R.addImei),
+          ),
+      ],
+    );
+  }
+}
+
+class _Imei2Dialog extends StatefulWidget {
+  const _Imei2Dialog({
+    required this.imei1,
+    required this.initialImei2,
+    required this.condition,
+    required this.existingImeis,
+    required this.isInStockChecker,
+  });
+
+  final String imei1;
+  final String? initialImei2;
+  final ImeiCondition condition;
+  final Set<String> existingImeis;
+  final Future<bool> Function(String imei15) isInStockChecker;
+
+  @override
+  State<_Imei2Dialog> createState() => _Imei2DialogState();
+}
+
+class _Imei2DialogState extends State<_Imei2Dialog> {
+  late final _controller = TextEditingController(
+    text: widget.initialImei2 ?? '',
+  );
+  bool _checking = false;
+  String? _error;
+  bool _canOverrideLuhn = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit({bool overrideLuhn = false}) async {
+    if (_checking) return;
+    final cleaned = normalizeImei(_controller.text);
+    if (cleaned.isEmpty) {
+      Navigator.pop(context, (imei2: null, luhnOverridden: false));
+      return;
+    }
+    final inspected = inspectImei(cleaned);
+    if (!inspected.validDigits) {
+      setState(() {
+        _error = 'IMEI 2 must be exactly 15 digits.';
+        _canOverrideLuhn = false;
+      });
+      return;
+    }
+    if (inspected.normalized == widget.imei1) {
+      setState(() {
+        _error = 'IMEI 2 must be different from IMEI 1.';
+        _canOverrideLuhn = false;
+      });
+      return;
+    }
+    if (widget.existingImeis.contains(inspected.normalized)) {
+      setState(() {
+        _error = R.duplicateImeiSession;
+        _canOverrideLuhn = false;
+      });
+      return;
+    }
+    setState(() {
+      _checking = true;
+      _error = null;
+      _canOverrideLuhn = false;
+    });
+    try {
+      final inStock = await widget.isInStockChecker(inspected.normalized);
+      if (!mounted) return;
+      if (inStock) {
+        setState(() => _error = R.duplicateImeiInStock);
+        return;
+      }
+      if (!inspected.validLuhn) {
+        if (widget.condition == ImeiCondition.boxPack) {
+          setState(() => _error = R.imeiInvalidBoxPack);
+          return;
+        }
+        if (!overrideLuhn) {
+          setState(() {
+            _error = R.imeiInvalidUsedWarning;
+            _canOverrideLuhn = true;
+          });
+          return;
+        }
+      }
+      Navigator.pop(context, (
+        imei2: inspected.normalized,
+        luhnOverridden: !inspected.validLuhn,
+      ));
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final digits = normalizeImei(_controller.text).length;
+    return AlertDialog(
+      title: const Text(R.imei2Label),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'IMEI 1: ${widget.imei1}',
+              style: VisualTokens.numRow.copyWith(
+                fontSize: AppTokens.caption,
+                color: p.grey,
+              ),
+            ),
+            const SizedBox(height: AppTokens.innerGap),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              enabled: !_checking,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(15),
+              ],
+              onChanged: (_) => setState(() {
+                _error = null;
+                _canOverrideLuhn = false;
+              }),
+              onSubmitted: (_) => _submit(),
+              style: VisualTokens.numRow.copyWith(color: p.ink),
+              decoration: InputDecoration(
+                labelText: R.imei2Label,
+                helperText: R.imeiDigitsCount(digits),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppTokens.innerGap),
+              InfoBanner(
+                _error!,
+                warning: _canOverrideLuhn,
+                error: !_canOverrideLuhn,
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _checking ? null : () => Navigator.pop(context),
+          child: const Text(R.backToEdit),
+        ),
+        if (_canOverrideLuhn)
+          FilledButton(
+            onPressed: _checking ? null : () => _submit(overrideLuhn: true),
+            child: const Text(R.useAnyway),
+          )
+        else
+          FilledButton(
+            onPressed: _checking ? null : _submit,
+            child: const Text(R.done),
+          ),
+      ],
     );
   }
 }
@@ -769,6 +2145,7 @@ class _NewTradeProductSheetState extends ConsumerState<NewTradeProductSheet> {
   final code = TextEditingController(),
       category = TextEditingController(),
       price = TextEditingController();
+  TrackingMode trackingMode = TrackingMode.quantity;
   bool saving = false;
   String? error;
   @override
@@ -793,6 +2170,7 @@ class _NewTradeProductSheetState extends ConsumerState<NewTradeProductSheet> {
             code: code.text,
             category: category.text,
             price: price.text,
+            trackingMode: trackingMode,
           );
       if (mounted) Navigator.pop(context, product);
     } catch (e) {
@@ -807,49 +2185,83 @@ class _NewTradeProductSheetState extends ConsumerState<NewTradeProductSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !saving,
-    child: ConfirmSheet(
-      title: R.addProduct,
-      actions: [
-        FilledButton(
-          onPressed: saving ? null : save,
-          child: Text(saving ? R.saving : R.addProduct),
-        ),
-        TextButton(
-          onPressed: saving ? null : () => Navigator.pop(context),
-          child: const Text(R.backToEdit),
-        ),
-      ],
-      children: [
-        TextField(
-          controller: name,
-          enabled: !saving,
-          decoration: const InputDecoration(labelText: R.productName),
-        ),
-        const SizedBox(height: AppTokens.compactGap),
-        TextField(
-          controller: code,
-          enabled: !saving,
-          decoration: const InputDecoration(labelText: R.codeOptional),
-        ),
-        const SizedBox(height: AppTokens.compactGap),
-        TextField(
-          controller: category,
-          enabled: !saving,
-          decoration: const InputDecoration(labelText: R.categoryOptional),
-        ),
-        const SizedBox(height: AppTokens.compactGap),
-        TextField(
-          controller: price,
-          enabled: !saving,
-          inputFormatters: const [MoneyInputFormatter()],
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: R.defaultSalePrice),
-        ),
-        if (error != null) InfoBanner(error!, error: true),
-        const SizedBox(height: AppTokens.compactGap),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    return PopScope(
+      canPop: !saving,
+      child: ConfirmSheet(
+        title: R.addProduct,
+        actions: [
+          FilledButton(
+            onPressed: saving ? null : save,
+            child: Text(saving ? R.saving : R.addProduct),
+          ),
+          TextButton(
+            onPressed: saving ? null : () => Navigator.pop(context),
+            child: const Text(R.backToEdit),
+          ),
+        ],
+        children: [
+          TextField(
+            controller: name,
+            enabled: !saving,
+            decoration: const InputDecoration(labelText: R.productName),
+          ),
+          const SizedBox(height: AppTokens.compactGap),
+          TextField(
+            controller: code,
+            enabled: !saving,
+            decoration: const InputDecoration(labelText: R.codeOptional),
+          ),
+          const SizedBox(height: AppTokens.compactGap),
+          TextField(
+            controller: category,
+            enabled: !saving,
+            decoration: const InputDecoration(labelText: R.categoryOptional),
+          ),
+          const SizedBox(height: AppTokens.compactGap),
+          TextField(
+            controller: price,
+            enabled: !saving,
+            inputFormatters: const [MoneyInputFormatter()],
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: R.defaultSalePrice),
+          ),
+          const SizedBox(height: AppTokens.compactGap),
+          Text(
+            R.trackingMode,
+            style: VisualTokens.title15.copyWith(color: p.ink),
+          ),
+          const SizedBox(height: AppTokens.innerGap),
+          Wrap(
+            spacing: AppTokens.innerGap,
+            runSpacing: AppTokens.innerGap,
+            children: [
+              for (final mode in TrackingMode.values)
+                ChoiceChip(
+                  label: Text(mode.label),
+                  selected: trackingMode == mode,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  selectedColor: p.info,
+                  checkmarkColor: p.brandText,
+                  labelStyle: TextStyle(
+                    fontSize: AppTokens.body,
+                    fontWeight: AppTokens.weightMedium,
+                    color: trackingMode == mode ? p.brandText : p.ink,
+                  ),
+                  onSelected: saving
+                      ? null
+                      : (_) => setState(() => trackingMode = mode),
+                ),
+            ],
+          ),
+          if (error != null) ...[
+            const SizedBox(height: AppTokens.compactGap),
+            InfoBanner(error!, error: true),
+          ],
+          const SizedBox(height: AppTokens.compactGap),
+        ],
+      ),
+    );
+  }
 }

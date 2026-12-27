@@ -27,6 +27,36 @@ Future<int> _productQty(ShopDatabase db, String productId) async {
   return row.read<int>('quantity');
 }
 
+Future<void> _selectReturnReason(
+  WidgetTester t,
+  String option, {
+  String? otherText,
+}) async {
+  final dropdown = find.byType(DropdownButtonFormField<String>);
+  await t.scrollUntilVisible(
+    dropdown,
+    200,
+    scrollable: find.byType(Scrollable).last,
+  );
+  await t.tap(dropdown);
+  await t.pumpAndSettle();
+  await t.tap(find.text(option).last);
+  await t.pumpAndSettle();
+  if (option == 'Other') {
+    final otherField = find.widgetWithText(TextField, 'Specify return reason');
+    expect(otherField, findsOneWidget);
+    if (otherText != null) {
+      await t.enterText(otherField, otherText);
+      await t.pumpAndSettle();
+    }
+  } else {
+    expect(
+      find.widgetWithText(TextField, 'Specify return reason'),
+      findsNothing,
+    );
+  }
+}
+
 void main() {
   testWidgets(
     'older SALE supports partial restock return, damaged/loss completion, bidirectional links, and latest sale offers both Cancel entry and Return items',
@@ -110,16 +140,8 @@ void main() {
       );
       expect(refundRow.amount, 50000);
 
-      await t.scrollUntilVisible(
-        find.widgetWithText(TextField, 'Return reason'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await t.enterText(
-        find.widgetWithText(TextField, 'Return reason'),
-        'Wrong cable length',
-      );
-      await t.pumpAndSettle();
+      // Select preset reason 'Wrong item' (custom text field stays hidden).
+      await _selectReturnReason(t, 'Wrong item');
       await t.scrollUntilVisible(
         confirmBtn,
         200,
@@ -149,7 +171,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Sale return SR001'), findsOneWidget);
       expect(find.text('Returned to stock'), findsOneWidget);
-      expect(find.text('Reason: Wrong cable length'), findsOneWidget);
+      expect(find.text('Reason: Wrong item'), findsOneWidget);
       expect(find.text('View original S001'), findsOneWidget);
 
       // Navigate back to original S001 via bidirectional link.
@@ -160,7 +182,11 @@ void main() {
       // Let the first-return SnackBar dismiss, then perform second return as Damaged / Loss.
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('Return / Reverse'));
+      await t.scrollUntilVisible(
+        find.text('Return / Reverse'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await t.pumpAndSettle();
       await t.tap(find.text('Return / Reverse'));
       await t.pumpAndSettle();
@@ -182,16 +208,8 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      await t.scrollUntilVisible(
-        find.widgetWithText(TextField, 'Return reason'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await t.enterText(
-        find.widgetWithText(TextField, 'Return reason'),
-        'Defective items',
-      );
-      await t.pumpAndSettle();
+      // Select 'Defective / faulty' preset reason.
+      await _selectReturnReason(t, 'Defective / faulty');
       await t.scrollUntilVisible(
         confirmBtn,
         200,
@@ -211,12 +229,16 @@ void main() {
       expect(find.text('Return / Reverse'), findsNothing);
 
       // Open SR002 and check Damaged / Loss disposition chips.
-      await t.ensureVisible(find.textContaining('SR002'));
+      await t.scrollUntilVisible(
+        find.textContaining('SR002'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await t.pumpAndSettle();
       await t.tap(find.textContaining('SR002'));
       await t.pumpAndSettle();
       expect(find.text('Damaged / Loss'), findsNWidgets(2));
-      expect(find.text('Reason: Defective items'), findsOneWidget);
+      expect(find.text('Reason: Defective / faulty'), findsOneWidget);
 
       await t.pumpWidget(const SizedBox());
     },
@@ -260,11 +282,7 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.text('Not enough cash. Available PKR 200'), findsOneWidget);
-      await t.enterText(
-        find.widgetWithText(TextField, 'Return reason'),
-        'Customer return',
-      );
-      await t.pumpAndSettle();
+      await _selectReturnReason(t, 'Changed mind');
       final confirmBtn = find.widgetWithText(FilledButton, 'Confirm return');
       expect(t.widget<FilledButton>(confirmBtn).onPressed, isNull);
       await t.pumpWidget(const SizedBox());
@@ -332,16 +350,8 @@ void main() {
       await t.pumpAndSettle();
       expect(t.widget<IconButton>(pbPlus).onPressed, isNull);
 
-      await t.scrollUntilVisible(
-        find.widgetWithText(TextField, 'Return reason'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await t.enterText(
-        find.widgetWithText(TextField, 'Return reason'),
-        'Unsold batch return',
-      );
-      await t.pumpAndSettle();
+      // Select 'Other' to verify the custom text box appears and submits custom text.
+      await _selectReturnReason(t, 'Other', otherText: 'Unsold batch return');
       final confirmBtn = find.widgetWithText(FilledButton, 'Confirm return');
       await t.scrollUntilVisible(
         confirmBtn,

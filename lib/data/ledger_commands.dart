@@ -166,6 +166,7 @@ extension LedgerCommands on ShopDatabase {
     required int quantity,
     required int unitCost,
     String note = '',
+    List<ImeiUnitInput>? imeiUnits,
   }) => transaction(() async {
     final prior = await _priorOperation(operationId);
     if (prior != null) return prior;
@@ -179,6 +180,29 @@ extension LedgerCommands on ShopDatabase {
         .firstOrNull;
     if (p == null || p.read<int>('active') != 1) {
       throw StateError('Select an active product.');
+    }
+    final mode = TrackingMode.fromSql(p.read<String>('tracking_mode'));
+    final name = p.read<String>('name');
+    List<ImeiUnitInput> validatedImeis = const [];
+    if (mode == TrackingMode.quantity) {
+      if (imeiUnits != null && imeiUnits.isNotEmpty) {
+        throw ArgumentError(
+          'IMEI units are only allowed for IMEI-tracked products.',
+        );
+      }
+    } else {
+      if (imeiUnits == null || imeiUnits.length != quantity) {
+        throw ArgumentError(
+          'Provide $quantity IMEI ${quantity == 1 ? 'unit' : 'units'} for $name.',
+        );
+      }
+      validatedImeis = validateImeiBatch(imeiUnits);
+      await _assertImeisAvailableForInStock([
+        for (final u in validatedImeis) ...[
+          u.imei1,
+          if (u.imei2 != null) u.imei2!,
+        ],
+      ]);
     }
     final value = checked(BigInt.from(quantity) * BigInt.from(unitCost));
     final nextQuantity = checked(
@@ -211,16 +235,44 @@ extension LedgerCommands on ShopDatabase {
       'INSERT INTO product_balances VALUES (?,?,?) ON CONFLICT(product_id) DO UPDATE SET quantity=excluded.quantity,value_paisa=excluded.value_paisa',
       [productId, nextQuantity, nextValue],
     );
+    if (validatedImeis.isNotEmpty) {
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      for (final unit in validatedImeis) {
+        final unitId = const Uuid().v4();
+        await customStatement(
+          'INSERT INTO imei_units (id,product_id,imei1,imei2,cost_paisa,condition,pta_status,status,purchase_tx_id,sale_tx_id,notes,created_at_utc) VALUES (?,?,?,?,?,?,?,?,?,NULL,?,?)',
+          [
+            unitId,
+            productId,
+            unit.imei1,
+            unit.imei2,
+            unitCost,
+            unit.condition.sqlValue,
+            unit.ptaStatus?.sqlValue,
+            ImeiUnitStatus.inStock.sqlValue,
+            id,
+            unit.notes,
+            nowIso,
+          ],
+        );
+        await customStatement(
+          'INSERT INTO transaction_imei_links (id,transaction_id,line_id,imei_unit_id,event) VALUES (?,?,?,?,?)',
+          [const Uuid().v4(), id, line, unitId, 'IN'],
+        );
+      }
+    }
     await verifyLedger();
     return id;
   });
 
-  /// Removes damaged or missing pieces at their current weighted cost.
+  /// Removes damaged or missing pieces at their current weighted cost, or exact
+  /// per-unit cost for IMEI-tracked products.
   Future<String> postStockLoss({
     required String operationId,
     required String productId,
     required int quantity,
     required String reason,
+    List<String>? imeiUnitIds,
   }) => transaction(() async {
     final prior = await _priorOperation(operationId);
     if (prior != null) return prior;
@@ -237,7 +289,44 @@ extension LedgerCommands on ShopDatabase {
     if (quantity > available) {
       throw StateError('Only $available pieces available.');
     }
-    final cost = stockCost(p.read<int>('value_paisa'), available, quantity);
+    final mode = TrackingMode.fromSql(p.read<String>('tracking_mode'));
+    final name = p.read<String>('name');
+    final int cost;
+    List<String> lostUnitIds = const [];
+    if (mode == TrackingMode.quantity) {
+      if (imeiUnitIds != null && imeiUnitIds.isNotEmpty) {
+        throw ArgumentError(
+          'IMEI unit IDs are only allowed for IMEI-tracked products.',
+        );
+      }
+      cost = stockCost(p.read<int>('value_paisa'), available, quantity);
+    } else {
+      if (imeiUnitIds == null || imeiUnitIds.length != quantity) {
+        throw ArgumentError(
+          'Select $quantity IMEI ${quantity == 1 ? 'unit' : 'units'} for $name.',
+        );
+      }
+      if (imeiUnitIds.toSet().length != imeiUnitIds.length) {
+        throw ArgumentError('Each selected IMEI unit must be unique.');
+      }
+      final units = await _loadImeiUnitsByIds(imeiUnitIds);
+      if (units.length != imeiUnitIds.length) {
+        throw StateError('Selected IMEI unit is not available for $name.');
+      }
+      var costBig = BigInt.zero;
+      for (final unitId in imeiUnitIds) {
+        final row = units[unitId]!;
+        if (row.read<String>('product_id') != productId) {
+          throw StateError('Selected IMEI unit does not belong to $name.');
+        }
+        if (row.read<String>('status') != ImeiUnitStatus.inStock.sqlValue) {
+          throw StateError('Selected IMEI unit is no longer in stock.');
+        }
+        costBig += BigInt.from(row.read<int>('cost_paisa'));
+      }
+      cost = checked(costBig);
+      lostUnitIds = imeiUnitIds;
+    }
     final id = await _header(
       operationId,
       'STOCK_LOSS',
@@ -262,6 +351,15 @@ extension LedgerCommands on ShopDatabase {
       'UPDATE product_balances SET quantity=?,value_paisa=? WHERE product_id=?',
       [available - quantity, p.read<int>('value_paisa') - cost, productId],
     );
+    for (final unitId in lostUnitIds) {
+      await customStatement("UPDATE imei_units SET status='LOST' WHERE id=?", [
+        unitId,
+      ]);
+      await customStatement(
+        'INSERT INTO transaction_imei_links (id,transaction_id,line_id,imei_unit_id,event) VALUES (?,?,?,?,?)',
+        [const Uuid().v4(), id, line, unitId, 'LOST'],
+      );
+    }
     await verifyLedger();
     return id;
   });
@@ -312,6 +410,124 @@ extension LedgerCommands on ShopDatabase {
       'SELECT * FROM stock_movements WHERE transaction_id=?',
       variables: [Variable(originalId)],
     ).get();
+    final imeiLinks = await transactionImeiUnits(originalId);
+    final linkedOrigTxId = original.readNullable<String>(
+      'linked_transaction_id',
+    );
+
+    final imeiReversals =
+        <
+          ({
+            String unitId,
+            String lineId,
+            String nextStatus,
+            String? nextSaleTxId,
+          })
+        >[];
+    final reenteringImeis = <String>[];
+    for (final row in imeiLinks) {
+      final unitId = row.read<String>('id');
+      final lineId = row.read<String>('link_line_id');
+      final event = row.read<String>('link_event');
+      final curStatus = row.read<String>('status');
+      final curSaleTxId = row.readNullable<String>('sale_tx_id');
+      final i1 = row.read<String>('imei1');
+      final i2 = row.readNullable<String>('imei2');
+
+      switch (event) {
+        case 'IN':
+          if (curStatus != ImeiUnitStatus.inStock.sqlValue) {
+            throw StateError(
+              'Cannot cancel entry: one or more IMEI units are no longer in stock.',
+            );
+          }
+          imeiReversals.add((
+            unitId: unitId,
+            lineId: lineId,
+            nextStatus: ImeiUnitStatus.returned.sqlValue,
+            nextSaleTxId: null,
+          ));
+        case 'OUT':
+          if (curStatus != ImeiUnitStatus.sold.sqlValue ||
+              curSaleTxId != originalId) {
+            throw StateError(
+              'Cannot cancel sale: one or more IMEI units have changed status.',
+            );
+          }
+          reenteringImeis.add(i1);
+          if (i2 != null) reenteringImeis.add(i2);
+          imeiReversals.add((
+            unitId: unitId,
+            lineId: lineId,
+            nextStatus: ImeiUnitStatus.inStock.sqlValue,
+            nextSaleTxId: null,
+          ));
+        case 'LOST':
+          if (curStatus != ImeiUnitStatus.lost.sqlValue) {
+            throw StateError(
+              'Cannot cancel stock loss: one or more IMEI units have changed status.',
+            );
+          }
+          reenteringImeis.add(i1);
+          if (i2 != null) reenteringImeis.add(i2);
+          imeiReversals.add((
+            unitId: unitId,
+            lineId: lineId,
+            nextStatus: ImeiUnitStatus.inStock.sqlValue,
+            nextSaleTxId: null,
+          ));
+        case 'RETURN_RESTOCK':
+          if (curStatus != ImeiUnitStatus.inStock.sqlValue) {
+            throw StateError(
+              'Cannot cancel sale return: one or more IMEI units are no longer in stock.',
+            );
+          }
+          if (linkedOrigTxId == null) {
+            throw StateError('Missing original sale reference.');
+          }
+          imeiReversals.add((
+            unitId: unitId,
+            lineId: lineId,
+            nextStatus: ImeiUnitStatus.sold.sqlValue,
+            nextSaleTxId: linkedOrigTxId,
+          ));
+        case 'RETURN_DAMAGED':
+          if (curStatus != ImeiUnitStatus.lost.sqlValue) {
+            throw StateError(
+              'Cannot cancel sale return: one or more IMEI units have changed status.',
+            );
+          }
+          if (linkedOrigTxId == null) {
+            throw StateError('Missing original sale reference.');
+          }
+          imeiReversals.add((
+            unitId: unitId,
+            lineId: lineId,
+            nextStatus: ImeiUnitStatus.sold.sqlValue,
+            nextSaleTxId: linkedOrigTxId,
+          ));
+        case 'PURCHASE_RETURN':
+          if (curStatus != ImeiUnitStatus.returned.sqlValue) {
+            throw StateError(
+              'Cannot cancel purchase return: one or more IMEI units have changed status.',
+            );
+          }
+          reenteringImeis.add(i1);
+          if (i2 != null) reenteringImeis.add(i2);
+          imeiReversals.add((
+            unitId: unitId,
+            lineId: lineId,
+            nextStatus: ImeiUnitStatus.inStock.sqlValue,
+            nextSaleTxId: null,
+          ));
+        default:
+          throw StateError('Unsupported IMEI link event for reversal: $event.');
+      }
+    }
+    if (reenteringImeis.isNotEmpty) {
+      await _assertImeisAvailableForInStock(reenteringImeis);
+    }
+
     final inverseCash = -cashRows.fold(
       BigInt.zero,
       (a, r) => a + BigInt.from(r.read<int>('signed_amount_paisa')),
@@ -372,6 +588,16 @@ extension LedgerCommands on ShopDatabase {
         [q, v, productId],
       );
     }
+    for (final rev in imeiReversals) {
+      await customStatement(
+        'UPDATE imei_units SET status=?,sale_tx_id=? WHERE id=?',
+        [rev.nextStatus, rev.nextSaleTxId, rev.unitId],
+      );
+      await customStatement(
+        'INSERT INTO transaction_imei_links (id,transaction_id,line_id,imei_unit_id,event) VALUES (?,?,?,?,?)',
+        [const Uuid().v4(), id, rev.lineId, rev.unitId, 'REVERSAL'],
+      );
+    }
     await verifyLedger();
     return id;
   });
@@ -413,7 +639,7 @@ extension LedgerCommands on ShopDatabase {
     }
     final cashRows = await cashDetails(originalId);
     final stockRows = await customSelect(
-      'SELECT m.*, p.name FROM stock_movements m '
+      'SELECT m.*, p.name, p.tracking_mode FROM stock_movements m '
       'JOIN products p ON p.id=m.product_id '
       'WHERE m.transaction_id=?',
       variables: [Variable(originalId)],
@@ -459,6 +685,12 @@ extension LedgerCommands on ShopDatabase {
     if (type != 'INVESTMENT' || cashRows.isNotEmpty) {
       throw StateError('This entry type cannot be reversed directly.');
     }
+    final imeiLinksByLine = <String, List<QueryRow>>{};
+    for (final link in await transactionImeiUnits(originalId, event: 'IN')) {
+      imeiLinksByLine
+          .putIfAbsent(link.read<String>('link_line_id'), () => [])
+          .add(link);
+    }
     final updates =
         <
           ({
@@ -468,12 +700,15 @@ extension LedgerCommands on ShopDatabase {
             int removedValue,
             int nextQty,
             int nextValue,
+            List<String> imeiUnitIds,
           })
         >[];
     var totalVariance = BigInt.zero;
     for (final row in stockRows) {
       final productId = row.read<String>('product_id');
+      final sourceLineId = row.read<String>('source_line_id');
       final name = row.read<String>('name');
+      final mode = TrackingMode.fromSql(row.read<String>('tracking_mode'));
       final origQty = row.read<int>('quantity_delta');
       final origValue = row.read<int>('value_delta_paisa');
       final bal = await customSelect(
@@ -482,17 +717,44 @@ extension LedgerCommands on ShopDatabase {
       ).getSingleOrNull();
       final currentQty = bal?.read<int>('quantity') ?? 0;
       final currentValue = bal?.read<int>('value_paisa') ?? 0;
-      if (currentQty < origQty) {
-        throw StateError(
-          'Only $currentQty ${currentQty == 1 ? 'piece' : 'pieces'} of $name currently in stock.',
+
+      final int removedValue;
+      var lineUnitIds = const <String>[];
+      if (mode == TrackingMode.imei) {
+        final units = imeiLinksByLine[sourceLineId] ?? const <QueryRow>[];
+        final inStockUnits = units
+            .where(
+              (u) =>
+                  u.read<String>('status') == ImeiUnitStatus.inStock.sqlValue,
+            )
+            .toList();
+        if (units.length != origQty || inStockUnits.length != origQty) {
+          final k = inStockUnits.length;
+          throw StateError(
+            'Only $k ${k == 1 ? 'unit' : 'units'} of $name from this entry currently in stock.',
+          );
+        }
+        removedValue = checked(
+          units.fold(
+            BigInt.zero,
+            (sum, u) => sum + BigInt.from(u.read<int>('cost_paisa')),
+          ),
         );
+        lineUnitIds = [for (final u in units) u.read<String>('id')];
+      } else {
+        if (currentQty < origQty) {
+          throw StateError(
+            'Only $currentQty ${currentQty == 1 ? 'piece' : 'pieces'} of $name currently in stock.',
+          );
+        }
+        final useWeighted =
+            (currentQty == origQty && currentValue != origValue) ||
+            currentValue < origValue;
+        removedValue = useWeighted
+            ? stockCost(currentValue, currentQty, origQty)
+            : origValue;
       }
-      final useWeighted =
-          (currentQty == origQty && currentValue != origValue) ||
-          currentValue < origValue;
-      final removedValue = useWeighted
-          ? stockCost(currentValue, currentQty, origQty)
-          : origValue;
+
       final nextQty = checked(BigInt.from(currentQty) - BigInt.from(origQty));
       final nextValue = checked(
         BigInt.from(currentValue) - BigInt.from(removedValue),
@@ -500,11 +762,12 @@ extension LedgerCommands on ShopDatabase {
       totalVariance += BigInt.from(removedValue) - BigInt.from(origValue);
       updates.add((
         productId: productId,
-        sourceLineId: row.read<String>('source_line_id'),
+        sourceLineId: sourceLineId,
         origQty: origQty,
         removedValue: removedValue,
         nextQty: nextQty,
         nextValue: nextValue,
+        imeiUnitIds: lineUnitIds,
       ));
     }
 
@@ -540,6 +803,16 @@ extension LedgerCommands on ShopDatabase {
         'UPDATE product_balances SET quantity=?,value_paisa=? WHERE product_id=?',
         [u.nextQty, u.nextValue, u.productId],
       );
+      for (final unitId in u.imeiUnitIds) {
+        await customStatement(
+          "UPDATE imei_units SET status='RETURNED',sale_tx_id=NULL WHERE id=?",
+          [unitId],
+        );
+        await customStatement(
+          'INSERT INTO transaction_imei_links (id,transaction_id,line_id,imei_unit_id,event) VALUES (?,?,?,?,?)',
+          [const Uuid().v4(), id, u.sourceLineId, unitId, 'REVERSAL'],
+        );
+      }
     }
     await verifyLedger();
     return id;
@@ -582,7 +855,20 @@ extension LedgerCommands on ShopDatabase {
       originalSaleId,
       returnType: 'SALE_RETURN',
     );
+    final soldImeiByLine = <String, Map<String, QueryRow>>{};
+    for (final row in await transactionImeiUnits(
+      originalSaleId,
+      event: 'OUT',
+    )) {
+      soldImeiByLine.putIfAbsent(
+        row.read<String>('link_line_id'),
+        () => {},
+      )[row.read<String>('id')] = row;
+    }
+
     final seen = <String>{};
+    final allReturnedUnitIds = <String>{};
+    final restockImeis = <String>[];
     final prepared =
         <
           ({
@@ -593,6 +879,7 @@ extension LedgerCommands on ShopDatabase {
             int refund,
             int restoredCost,
             ReturnDisposition disposition,
+            List<String> imeiUnitIds,
           })
         >[];
     var totalRefundBig = BigInt.zero;
@@ -614,6 +901,7 @@ extension LedgerCommands on ShopDatabase {
       final origCost = orig.read<int>('cost_paisa');
       final origUnitPrice = orig.read<int>('unit_price_paisa');
       final name = orig.read<String>('name');
+      final mode = TrackingMode.fromSql(orig.read<String>('tracking_mode'));
       final priorRet = alreadyReturned[line.originalLineId];
       final remainingQty = origQty - (priorRet?.qty ?? 0);
       final remainingCost = origCost - (priorRet?.cost ?? 0);
@@ -625,11 +913,55 @@ extension LedgerCommands on ShopDatabase {
       final refund = checked(
         BigInt.from(line.quantity) * BigInt.from(origUnitPrice),
       );
-      final restoredCost = remainingCost == 0
-          ? 0
-          : line.quantity == remainingQty
-          ? remainingCost
-          : stockCost(remainingCost, remainingQty, line.quantity);
+      final int restoredCost;
+      var lineUnitIds = const <String>[];
+      if (mode == TrackingMode.quantity) {
+        if (line.imeiUnitIds != null && line.imeiUnitIds!.isNotEmpty) {
+          throw ArgumentError(
+            'IMEI unit IDs are only allowed for IMEI-tracked products.',
+          );
+        }
+        restoredCost = remainingCost == 0
+            ? 0
+            : line.quantity == remainingQty
+            ? remainingCost
+            : stockCost(remainingCost, remainingQty, line.quantity);
+      } else {
+        final unitIds = line.imeiUnitIds;
+        if (unitIds == null || unitIds.length != line.quantity) {
+          throw ArgumentError(
+            'Select ${line.quantity} IMEI ${line.quantity == 1 ? 'unit' : 'units'} for $name.',
+          );
+        }
+        final soldUnits = soldImeiByLine[line.originalLineId] ?? const {};
+        var costBig = BigInt.zero;
+        for (final unitId in unitIds) {
+          if (!allReturnedUnitIds.add(unitId)) {
+            throw ArgumentError('Each returned IMEI unit must be unique.');
+          }
+          final unit = soldUnits[unitId];
+          if (unit == null) {
+            throw ArgumentError(
+              'Selected IMEI unit does not belong to this sale line.',
+            );
+          }
+          if (unit.read<String>('status') != ImeiUnitStatus.sold.sqlValue ||
+              unit.readNullable<String>('sale_tx_id') != originalSaleId) {
+            throw StateError(
+              'Selected IMEI unit is not returnable on this sale.',
+            );
+          }
+          costBig += BigInt.from(unit.read<int>('cost_paisa'));
+          if (line.disposition == ReturnDisposition.restock) {
+            restockImeis.add(unit.read<String>('imei1'));
+            final i2 = unit.readNullable<String>('imei2');
+            if (i2 != null) restockImeis.add(i2);
+          }
+        }
+        restoredCost = checked(costBig);
+        lineUnitIds = unitIds;
+      }
+
       totalRefundBig += BigInt.from(refund);
       totalCogsBig += BigInt.from(restoredCost);
       if (line.damagedLoss) {
@@ -643,7 +975,12 @@ extension LedgerCommands on ShopDatabase {
         refund: refund,
         restoredCost: restoredCost,
         disposition: line.disposition,
+        imeiUnitIds: lineUnitIds,
       ));
+    }
+
+    if (restockImeis.isNotEmpty) {
+      await _assertImeisAvailableForInStock(restockImeis);
     }
 
     final totalRefund = checked(totalRefundBig);
@@ -712,6 +1049,27 @@ extension LedgerCommands on ShopDatabase {
           'INSERT INTO product_balances VALUES (?,?,?) ON CONFLICT(product_id) DO UPDATE SET quantity=excluded.quantity,value_paisa=excluded.value_paisa',
           [item.productId, nextQty, nextValue],
         );
+        for (final unitId in item.imeiUnitIds) {
+          await customStatement(
+            "UPDATE imei_units SET status='IN_STOCK',sale_tx_id=NULL WHERE id=?",
+            [unitId],
+          );
+          await customStatement(
+            'INSERT INTO transaction_imei_links (id,transaction_id,line_id,imei_unit_id,event) VALUES (?,?,?,?,?)',
+            [const Uuid().v4(), txId, lineId, unitId, 'RETURN_RESTOCK'],
+          );
+        }
+      } else {
+        for (final unitId in item.imeiUnitIds) {
+          await customStatement(
+            "UPDATE imei_units SET status='LOST',sale_tx_id=NULL WHERE id=?",
+            [unitId],
+          );
+          await customStatement(
+            'INSERT INTO transaction_imei_links (id,transaction_id,line_id,imei_unit_id,event) VALUES (?,?,?,?,?)',
+            [const Uuid().v4(), txId, lineId, unitId, 'RETURN_DAMAGED'],
+          );
+        }
       }
     }
 
@@ -767,7 +1125,19 @@ extension LedgerCommands on ShopDatabase {
       originalPurchaseId,
       returnType: 'PURCHASE_RETURN',
     );
+    final purchasedImeiByLine = <String, Map<String, QueryRow>>{};
+    for (final row in await transactionImeiUnits(
+      originalPurchaseId,
+      event: 'IN',
+    )) {
+      purchasedImeiByLine.putIfAbsent(
+        row.read<String>('link_line_id'),
+        () => {},
+      )[row.read<String>('id')] = row;
+    }
+
     final seen = <String>{};
+    final allReturnedUnitIds = <String>{};
     final prepared =
         <
           ({
@@ -779,6 +1149,7 @@ extension LedgerCommands on ShopDatabase {
             int removedCost,
             int nextQty,
             int nextValue,
+            List<String> imeiUnitIds,
           })
         >[];
     var totalRefundBig = BigInt.zero;
@@ -799,6 +1170,7 @@ extension LedgerCommands on ShopDatabase {
       final origQty = orig.read<int>('quantity');
       final origUnitPrice = orig.read<int>('unit_price_paisa');
       final name = orig.read<String>('name');
+      final mode = TrackingMode.fromSql(orig.read<String>('tracking_mode'));
       final remainingOnPurchase =
           origQty - (alreadyReturned[line.originalLineId]?.qty ?? 0);
       if (line.quantity > remainingOnPurchase) {
@@ -812,15 +1184,61 @@ extension LedgerCommands on ShopDatabase {
       ).getSingleOrNull();
       final available = bal?.read<int>('quantity') ?? 0;
       final currentValue = bal?.read<int>('value_paisa') ?? 0;
-      if (line.quantity > available) {
-        throw StateError(
-          'Only $available ${available == 1 ? 'piece' : 'pieces'} of $name currently in stock.',
-        );
-      }
       final refund = checked(
         BigInt.from(line.quantity) * BigInt.from(origUnitPrice),
       );
-      final removedCost = stockCost(currentValue, available, line.quantity);
+      final int removedCost;
+      var lineUnitIds = const <String>[];
+
+      if (mode == TrackingMode.quantity) {
+        if (line.imeiUnitIds != null && line.imeiUnitIds!.isNotEmpty) {
+          throw ArgumentError(
+            'IMEI unit IDs are only allowed for IMEI-tracked products.',
+          );
+        }
+        if (line.quantity > available) {
+          throw StateError(
+            'Only $available ${available == 1 ? 'piece' : 'pieces'} of $name currently in stock.',
+          );
+        }
+        removedCost = stockCost(currentValue, available, line.quantity);
+      } else {
+        final unitIds = line.imeiUnitIds;
+        if (unitIds == null || unitIds.length != line.quantity) {
+          throw ArgumentError(
+            'Select ${line.quantity} IMEI ${line.quantity == 1 ? 'unit' : 'units'} for $name.',
+          );
+        }
+        final purchasedUnits =
+            purchasedImeiByLine[line.originalLineId] ?? const {};
+        final inStockFromPurchase = purchasedUnits.values
+            .where(
+              (u) =>
+                  u.read<String>('status') == ImeiUnitStatus.inStock.sqlValue,
+            )
+            .length;
+        var costBig = BigInt.zero;
+        for (final unitId in unitIds) {
+          if (!allReturnedUnitIds.add(unitId)) {
+            throw ArgumentError('Each returned IMEI unit must be unique.');
+          }
+          final unit = purchasedUnits[unitId];
+          if (unit == null) {
+            throw ArgumentError(
+              'Selected IMEI unit does not belong to this purchase.',
+            );
+          }
+          if (unit.read<String>('status') != ImeiUnitStatus.inStock.sqlValue) {
+            throw StateError(
+              'Only $inStockFromPurchase ${inStockFromPurchase == 1 ? 'unit' : 'units'} of $name from this purchase currently in stock.',
+            );
+          }
+          costBig += BigInt.from(unit.read<int>('cost_paisa'));
+        }
+        removedCost = checked(costBig);
+        lineUnitIds = unitIds;
+      }
+
       final nextQty = checked(
         BigInt.from(available) - BigInt.from(line.quantity),
       );
@@ -838,6 +1256,7 @@ extension LedgerCommands on ShopDatabase {
         removedCost: removedCost,
         nextQty: nextQty,
         nextValue: nextValue,
+        imeiUnitIds: lineUnitIds,
       ));
     }
 
@@ -884,6 +1303,16 @@ extension LedgerCommands on ShopDatabase {
         'UPDATE product_balances SET quantity=?,value_paisa=? WHERE product_id=?',
         [item.nextQty, item.nextValue, item.productId],
       );
+      for (final unitId in item.imeiUnitIds) {
+        await customStatement(
+          "UPDATE imei_units SET status='RETURNED' WHERE id=?",
+          [unitId],
+        );
+        await customStatement(
+          'INSERT INTO transaction_imei_links (id,transaction_id,line_id,imei_unit_id,event) VALUES (?,?,?,?,?)',
+          [const Uuid().v4(), txId, lineId, unitId, 'PURCHASE_RETURN'],
+        );
+      }
     }
 
     if (totalRefund != 0) {
@@ -1016,7 +1445,7 @@ extension LedgerCommands on ShopDatabase {
     }, checkedSigned(cashTotal));
   }
 
-  /// Checks nonnegative balances, cached stock and the business equation.
+  /// Checks nonnegative balances, cached stock, IMEI units and the business equation.
   Future<void> verifyLedger() async {
     final balance = await cash();
     final inventory = await stock();
@@ -1028,6 +1457,35 @@ extension LedgerCommands on ShopDatabase {
     ).get();
     if (mismatches.isNotEmpty) {
       throw StateError('Stock ledger does not match saved balances.');
+    }
+    final imeiMismatches = await customSelect(
+      "SELECT p.id FROM products p "
+      "LEFT JOIN product_balances b ON b.product_id=p.id "
+      "LEFT JOIN (SELECT product_id, COUNT(*) AS q, COALESCE(SUM(cost_paisa),0) AS v FROM imei_units WHERE status='IN_STOCK' GROUP BY product_id) u "
+      "ON u.product_id=p.id "
+      "WHERE p.tracking_mode='IMEI' "
+      "AND (COALESCE(b.quantity,0)!=COALESCE(u.q,0) OR COALESCE(b.value_paisa,0)!=COALESCE(u.v,0))",
+    ).get();
+    if (imeiMismatches.isNotEmpty) {
+      throw StateError('IMEI unit inventory does not match product balances.');
+    }
+    final strayImeiUnits = await customSelect(
+      "SELECT u.id FROM imei_units u "
+      "JOIN products p ON p.id=u.product_id "
+      "WHERE p.tracking_mode!='IMEI' LIMIT 1",
+    ).get();
+    if (strayImeiUnits.isNotEmpty) {
+      throw StateError('IMEI units found for non-IMEI product.');
+    }
+    final crossColumnCollision = await customSelect(
+      "SELECT a.id FROM imei_units a "
+      "JOIN imei_units b ON a.id != b.id "
+      "WHERE a.status='IN_STOCK' AND b.status='IN_STOCK' "
+      "AND (a.imei1 = b.imei2 OR (a.imei2 IS NOT NULL AND a.imei2 = b.imei1)) "
+      "LIMIT 1",
+    ).get();
+    if (crossColumnCollision.isNotEmpty) {
+      throw StateError('Active IMEI duplicate detected across SIM slots.');
     }
     final opening = (await customSelect(
       'SELECT opening_capital_paisa AS n FROM settings',
