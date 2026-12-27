@@ -114,7 +114,7 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
     BarcodeFormat.code128,
     BarcodeFormat.code39,
     BarcodeFormat.code93,
-    BarcodeFormat.itf,
+    BarcodeFormat.itf14,
   ];
 
   MobileScannerController? _controller;

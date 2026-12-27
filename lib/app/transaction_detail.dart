@@ -384,7 +384,10 @@ class _TransactionDetail extends ConsumerWidget {
                             ),
                             if (d.type == 'SALE' &&
                                 !d.cancelled &&
-                                saleProfit != null) ...[
+                                saleProfit != null &&
+                                d.itemImeiUnits.any(
+                                  (units) => units.isNotEmpty,
+                                )) ...[
                               const SizedBox(height: 2),
                               if (profitVisible)
                                 MoneyRow(
