@@ -13,3 +13,39 @@ class SalePriceWarning implements Exception {
   @override
   String toString() => 'Zero or below-cost sale: ${products.join(', ')}';
 }
+
+/// How a returned sale item affects sellable inventory.
+enum ReturnDisposition {
+  restock('RESTOCK'),
+  damagedLoss('DAMAGED_LOSS');
+
+  const ReturnDisposition(this.sqlValue);
+  final String sqlValue;
+}
+
+/// One returned line against a previously posted sale.
+class SaleReturnLineInput {
+  const SaleReturnLineInput({
+    required this.originalLineId,
+    required this.quantity,
+    this.damagedLoss = false,
+  });
+
+  final String originalLineId;
+  final int quantity;
+  final bool damagedLoss;
+
+  ReturnDisposition get disposition =>
+      damagedLoss ? ReturnDisposition.damagedLoss : ReturnDisposition.restock;
+}
+
+/// One returned line against a previously posted purchase.
+class PurchaseReturnLineInput {
+  const PurchaseReturnLineInput({
+    required this.originalLineId,
+    required this.quantity,
+  });
+
+  final String originalLineId;
+  final int quantity;
+}

@@ -154,12 +154,19 @@ void main() {
     },
   );
   testWidgets(
-    'older entries link the latest and opening never offers cancellation',
+    'older eligible entries offer Return / Reverse, older non-reversible entries link latest, and opening never offers cancellation',
     (t) async {
       final db = ShopDatabase.testing(NativeDatabase.memory());
       addTearDown(db.close);
       await db.openShop('open', 'Shop', 100000, []);
-      final older = await db.postCash(
+      final olderAdj = await db.postCash(
+        operationId: 'adj',
+        kind: CashKind.adjustment,
+        amount: 99000,
+        category: 'Count',
+        reason: 'Evening count',
+      );
+      final olderExpense = await db.postCash(
         operationId: 'first',
         kind: CashKind.expense,
         amount: 100,
@@ -175,7 +182,19 @@ void main() {
       );
       await t.pumpWidget(
         MaterialApp(
-          home: TransactionDetailScreen(db: db, id: older),
+          theme: khataLightTheme(),
+          home: TransactionDetailScreen(db: db, id: olderExpense),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Return / Reverse'), findsOneWidget);
+      expect(find.text('Cancel entry'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+
+      await t.pumpWidget(
+        MaterialApp(
+          theme: khataLightTheme(),
+          home: TransactionDetailScreen(db: db, id: olderAdj),
         ),
       );
       await t.pumpAndSettle();
@@ -184,15 +203,19 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Cancel entry'), findsNothing);
+      expect(find.text('Return / Reverse'), findsNothing);
       await t.pumpWidget(const SizedBox());
+
       final opening = (await db.history()).last.read<String>('id');
       await t.pumpWidget(
         MaterialApp(
+          theme: khataLightTheme(),
           home: TransactionDetailScreen(db: db, id: opening),
         ),
       );
       await t.pumpAndSettle();
       expect(find.text('Cancel entry'), findsNothing);
+      expect(find.text('Return / Reverse'), findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );

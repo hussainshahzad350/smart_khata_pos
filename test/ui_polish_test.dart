@@ -100,10 +100,11 @@ void main() {
     'older entry explains the cancellation order and opens the latest',
     (tester) async {
       final id = await fixture();
-      final sale = await db.postTrade(
-        operationId: 'sale',
-        sale: true,
-        lines: [TradeLine(id, 1, 70000)],
+      final loss = await db.postStockLoss(
+        operationId: 'loss',
+        productId: id,
+        quantity: 1,
+        reason: 'Damaged display piece',
       );
       await db.postCash(
         operationId: 'withdraw',
@@ -115,7 +116,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: khataLightTheme(),
-          home: TransactionPage(db: db, id: sale),
+          home: TransactionPage(db: db, id: loss),
         ),
       );
       await tester.pumpAndSettle();

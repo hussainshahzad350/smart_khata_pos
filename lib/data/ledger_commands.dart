@@ -66,6 +66,7 @@ extension LedgerCommands on ShopDatabase {
     String note, {
     Map<String, int> contributions = const {},
     String? original,
+    String? linkedTransactionId,
     String? reason,
   }) async {
     if (!await isOpen()) throw StateError('Complete opening setup first.');
@@ -75,7 +76,7 @@ extension LedgerCommands on ShopDatabase {
     final now = DateTime.now().toUtc();
     final id = const Uuid().v4();
     await customStatement(
-      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,reverses_id,reversal_reason,${_contributions.join(',')}) VALUES (${List.filled(18, '?').join(',')})',
+      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,reverses_id,linked_transaction_id,reversal_reason,${_contributions.join(',')}) VALUES (${List.filled(19, '?').join(',')})',
       [
         id,
         operation,
@@ -86,6 +87,7 @@ extension LedgerCommands on ShopDatabase {
         total,
         note.trim(),
         original,
+        linkedTransactionId,
         reason,
         for (final field in _contributions) contributions[field] ?? 0,
       ],
@@ -194,7 +196,7 @@ extension LedgerCommands on ShopDatabase {
     );
     final line = const Uuid().v4();
     await customStatement(
-      'INSERT INTO transaction_lines VALUES (?,?,?,?,?,0,0,?)',
+      'INSERT INTO transaction_lines (id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa) VALUES (?,?,?,?,?,0,0,?)',
       [line, id, productId, quantity, unitCost, value],
     );
     await customStatement('INSERT INTO stock_movements VALUES (?,?,?,?,?,?)', [
@@ -245,7 +247,7 @@ extension LedgerCommands on ShopDatabase {
     );
     final line = const Uuid().v4();
     await customStatement(
-      'INSERT INTO transaction_lines VALUES (?,?,?,?,0,0,0,?)',
+      'INSERT INTO transaction_lines (id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa) VALUES (?,?,?,?,0,0,0,?)',
       [line, id, productId, quantity, cost],
     );
     await customStatement('INSERT INTO stock_movements VALUES (?,?,?,?,?,?)', [
@@ -264,9 +266,18 @@ extension LedgerCommands on ShopDatabase {
     return id;
   });
 
-  /// Finds the latest original still effective, excluding opening and reversals.
+  /// Finds the latest original still effective, excluding opening, reversals,
+  /// and entries that still have unreversed linked returns.
   Future<String?> cancellableId() async => (await customSelect(
-    "SELECT t.id FROM transactions t WHERE t.type NOT IN ('OPENING','REVERSAL') AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.reverses_id=t.id) ORDER BY t.sequence DESC LIMIT 1",
+    "SELECT t.id FROM transactions t "
+    "WHERE t.type NOT IN ('OPENING','REVERSAL') "
+    "AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.reverses_id=t.id) "
+    "AND NOT EXISTS ("
+    "  SELECT 1 FROM transactions lr "
+    "  WHERE lr.linked_transaction_id=t.id "
+    "  AND NOT EXISTS (SELECT 1 FROM transactions r2 WHERE r2.reverses_id=lr.id)"
+    ") "
+    "ORDER BY t.sequence DESC LIMIT 1",
   ).getSingleOrNull())?.read<String>('id');
 
   /// Appends exact inverses using original source lines and stored costs.
@@ -279,6 +290,16 @@ extension LedgerCommands on ShopDatabase {
     if (prior != null) return prior;
     if (reason.trim().isEmpty) {
       throw ArgumentError('Enter a cancellation reason.');
+    }
+    final activeLinked = await customSelect(
+      'SELECT lr.id FROM transactions lr '
+      'WHERE lr.linked_transaction_id=? '
+      'AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.reverses_id=lr.id) '
+      'LIMIT 1',
+      variables: [Variable(originalId)],
+    ).get();
+    if (activeLinked.isNotEmpty) {
+      throw StateError('Cancel linked returns before cancelling this entry.');
     }
     if (await cancellableId() != originalId) {
       throw StateError(
@@ -295,7 +316,11 @@ extension LedgerCommands on ShopDatabase {
       BigInt.zero,
       (a, r) => a + BigInt.from(r.read<int>('signed_amount_paisa')),
     );
-    checked(BigInt.from(await cash()) + inverseCash);
+    final balance = await cash();
+    if (BigInt.from(balance) + inverseCash < BigInt.zero) {
+      throw StateError('Not enough cash. Available ${money(balance)}.');
+    }
+    checked(BigInt.from(balance) + inverseCash);
     final id = await _header(
       operationId,
       'REVERSAL',
@@ -350,6 +375,565 @@ extension LedgerCommands on ShopDatabase {
     await verifyLedger();
     return id;
   });
+
+  /// Reverses an older (or latest) eligible cash op or existing-stock investment.
+  Future<String> reverseEntry({
+    required String operationId,
+    required String originalId,
+    required String reason,
+  }) => transaction(() async {
+    final prior = await _priorOperation(operationId);
+    if (prior != null) return prior;
+    if (!await isOpen()) throw StateError('Complete opening setup first.');
+    if (reason.trim().isEmpty) {
+      throw ArgumentError('Enter a reversal reason.');
+    }
+    final original = await customSelect(
+      'SELECT * FROM transactions WHERE id=?',
+      variables: [Variable(originalId)],
+    ).getSingleOrNull();
+    if (original == null) {
+      throw StateError('Entry not found.');
+    }
+    final alreadyReversed = await customSelect(
+      'SELECT id FROM transactions WHERE reverses_id=?',
+      variables: [Variable(originalId)],
+    ).get();
+    if (alreadyReversed.isNotEmpty) {
+      throw StateError('Entry is already reversed.');
+    }
+    final type = original.read<String>('type');
+    if (!const {
+      'EXPENSE',
+      'WITHDRAWAL',
+      'INCOME',
+      'INVESTMENT',
+    }.contains(type)) {
+      throw StateError('This entry type cannot be reversed directly.');
+    }
+    final cashRows = await cashDetails(originalId);
+    final stockRows = await customSelect(
+      'SELECT m.*, p.name FROM stock_movements m '
+      'JOIN products p ON p.id=m.product_id '
+      'WHERE m.transaction_id=?',
+      variables: [Variable(originalId)],
+    ).get();
+
+    // Cash-op reversal (EXPENSE, WITHDRAWAL, INCOME, or cash-only INVESTMENT).
+    if (stockRows.isEmpty) {
+      final inverseCash = -cashRows.fold(
+        BigInt.zero,
+        (a, r) => a + BigInt.from(r.read<int>('signed_amount_paisa')),
+      );
+      final balance = await cash();
+      if (BigInt.from(balance) + inverseCash < BigInt.zero) {
+        throw StateError('Not enough cash. Available ${money(balance)}.');
+      }
+      checked(BigInt.from(balance) + inverseCash);
+      final id = await _header(
+        operationId,
+        'REVERSAL',
+        original.read<int>('total_paisa'),
+        reason,
+        original: originalId,
+        reason: reason.trim(),
+        contributions: {
+          for (final f in _contributions)
+            f: checkedSigned(-BigInt.from(original.read<int>(f))),
+        },
+      );
+      for (final row in cashRows) {
+        await customStatement('INSERT INTO cash_movements VALUES (?,?,?,?,?)', [
+          const Uuid().v4(),
+          id,
+          checkedSigned(-BigInt.from(row.read<int>('signed_amount_paisa'))),
+          row.read<String>('category'),
+          reason.trim(),
+        ]);
+      }
+      await verifyLedger();
+      return id;
+    }
+
+    // Stock-only INVESTMENT (Existing stock added).
+    if (type != 'INVESTMENT' || cashRows.isNotEmpty) {
+      throw StateError('This entry type cannot be reversed directly.');
+    }
+    final updates =
+        <
+          ({
+            String productId,
+            String sourceLineId,
+            int origQty,
+            int removedValue,
+            int nextQty,
+            int nextValue,
+          })
+        >[];
+    var totalVariance = BigInt.zero;
+    for (final row in stockRows) {
+      final productId = row.read<String>('product_id');
+      final name = row.read<String>('name');
+      final origQty = row.read<int>('quantity_delta');
+      final origValue = row.read<int>('value_delta_paisa');
+      final bal = await customSelect(
+        'SELECT quantity, value_paisa FROM product_balances WHERE product_id=?',
+        variables: [Variable(productId)],
+      ).getSingleOrNull();
+      final currentQty = bal?.read<int>('quantity') ?? 0;
+      final currentValue = bal?.read<int>('value_paisa') ?? 0;
+      if (currentQty < origQty) {
+        throw StateError(
+          'Only $currentQty ${currentQty == 1 ? 'piece' : 'pieces'} of $name currently in stock.',
+        );
+      }
+      final useWeighted =
+          (currentQty == origQty && currentValue != origValue) ||
+          currentValue < origValue;
+      final removedValue = useWeighted
+          ? stockCost(currentValue, currentQty, origQty)
+          : origValue;
+      final nextQty = checked(BigInt.from(currentQty) - BigInt.from(origQty));
+      final nextValue = checked(
+        BigInt.from(currentValue) - BigInt.from(removedValue),
+      );
+      totalVariance += BigInt.from(removedValue) - BigInt.from(origValue);
+      updates.add((
+        productId: productId,
+        sourceLineId: row.read<String>('source_line_id'),
+        origQty: origQty,
+        removedValue: removedValue,
+        nextQty: nextQty,
+        nextValue: nextValue,
+      ));
+    }
+
+    final contributions = {
+      for (final f in _contributions)
+        f: checkedSigned(-BigInt.from(original.read<int>(f))),
+    };
+    contributions['cogs_paisa'] = checkedSigned(
+      BigInt.from(contributions['cogs_paisa']!) + totalVariance,
+    );
+    final id = await _header(
+      operationId,
+      'REVERSAL',
+      original.read<int>('total_paisa'),
+      reason,
+      original: originalId,
+      reason: reason.trim(),
+      contributions: contributions,
+    );
+    for (final u in updates) {
+      await customStatement(
+        'INSERT INTO stock_movements VALUES (?,?,?,?,?,?)',
+        [
+          const Uuid().v4(),
+          id,
+          u.productId,
+          u.sourceLineId,
+          -u.origQty,
+          checkedSigned(-BigInt.from(u.removedValue)),
+        ],
+      );
+      await customStatement(
+        'UPDATE product_balances SET quantity=?,value_paisa=? WHERE product_id=?',
+        [u.nextQty, u.nextValue, u.productId],
+      );
+    }
+    await verifyLedger();
+    return id;
+  });
+
+  /// Posts a full or partial customer return against a prior unreversed sale.
+  Future<String> postSaleReturn({
+    required String operationId,
+    required String originalSaleId,
+    required List<SaleReturnLineInput> lines,
+    required String reason,
+  }) => transaction(() async {
+    final prior = await _priorOperation(operationId);
+    if (prior != null) return prior;
+    if (!await isOpen()) throw StateError('Complete opening setup first.');
+    if (lines.isEmpty || reason.trim().isEmpty) {
+      throw ArgumentError('Select items and enter a return reason.');
+    }
+    final original = await customSelect(
+      'SELECT * FROM transactions WHERE id=?',
+      variables: [Variable(originalSaleId)],
+    ).getSingleOrNull();
+    if (original == null) {
+      throw StateError('Original sale not found.');
+    }
+    if (original.read<String>('type') != 'SALE') {
+      throw StateError('Sale returns can only be posted against a sale.');
+    }
+    final reversed = await customSelect(
+      'SELECT id FROM transactions WHERE reverses_id=?',
+      variables: [Variable(originalSaleId)],
+    ).get();
+    if (reversed.isNotEmpty) {
+      throw StateError('Cannot return a cancelled sale.');
+    }
+
+    final origLines = await transactionLines(originalSaleId);
+    final origById = {for (final l in origLines) l.read<String>('id'): l};
+    final alreadyReturned = await returnedLineTotals(
+      originalSaleId,
+      returnType: 'SALE_RETURN',
+    );
+    final seen = <String>{};
+    final prepared =
+        <
+          ({
+            String originalLineId,
+            String productId,
+            int quantity,
+            int unitPrice,
+            int refund,
+            int restoredCost,
+            ReturnDisposition disposition,
+          })
+        >[];
+    var totalRefundBig = BigInt.zero;
+    var totalCogsBig = BigInt.zero;
+    var totalStockLossBig = BigInt.zero;
+
+    for (final line in lines) {
+      if (line.quantity <= 0) {
+        throw ArgumentError('Return quantity must be positive.');
+      }
+      if (!seen.add(line.originalLineId)) {
+        throw ArgumentError('Duplicate return line.');
+      }
+      final orig = origById[line.originalLineId];
+      if (orig == null) {
+        throw ArgumentError('Line does not belong to this sale.');
+      }
+      final origQty = orig.read<int>('quantity');
+      final origCost = orig.read<int>('cost_paisa');
+      final origUnitPrice = orig.read<int>('unit_price_paisa');
+      final name = orig.read<String>('name');
+      final priorRet = alreadyReturned[line.originalLineId];
+      final remainingQty = origQty - (priorRet?.qty ?? 0);
+      final remainingCost = origCost - (priorRet?.cost ?? 0);
+      if (line.quantity > remainingQty) {
+        throw StateError(
+          'Only $remainingQty ${remainingQty == 1 ? 'piece' : 'pieces'} of $name remain returnable.',
+        );
+      }
+      final refund = checked(
+        BigInt.from(line.quantity) * BigInt.from(origUnitPrice),
+      );
+      final restoredCost = remainingCost == 0
+          ? 0
+          : line.quantity == remainingQty
+          ? remainingCost
+          : stockCost(remainingCost, remainingQty, line.quantity);
+      totalRefundBig += BigInt.from(refund);
+      totalCogsBig += BigInt.from(restoredCost);
+      if (line.damagedLoss) {
+        totalStockLossBig += BigInt.from(restoredCost);
+      }
+      prepared.add((
+        originalLineId: line.originalLineId,
+        productId: orig.read<String>('product_id'),
+        quantity: line.quantity,
+        unitPrice: origUnitPrice,
+        refund: refund,
+        restoredCost: restoredCost,
+        disposition: line.disposition,
+      ));
+    }
+
+    final totalRefund = checked(totalRefundBig);
+    final totalCogs = checked(totalCogsBig);
+    final totalStockLoss = checked(totalStockLossBig);
+    final balance = await cash();
+    if (totalRefund > balance) {
+      throw StateError('Not enough cash. Available ${money(balance)}.');
+    }
+
+    final txId = await _header(
+      operationId,
+      'SALE_RETURN',
+      totalRefund,
+      reason,
+      linkedTransactionId: originalSaleId,
+      reason: reason.trim(),
+      contributions: {
+        'sales_paisa': checkedSigned(-BigInt.from(totalRefund)),
+        'cogs_paisa': checkedSigned(-BigInt.from(totalCogs)),
+        'stock_loss_paisa': totalStockLoss,
+      },
+    );
+
+    for (final item in prepared) {
+      final lineId = const Uuid().v4();
+      await customStatement(
+        'INSERT INTO transaction_lines (id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa,original_line_id,return_disposition) VALUES (?,?,?,?,?,0,?,?,?,?)',
+        [
+          lineId,
+          txId,
+          item.productId,
+          item.quantity,
+          item.unitPrice,
+          item.refund,
+          item.restoredCost,
+          item.originalLineId,
+          item.disposition.sqlValue,
+        ],
+      );
+      if (item.disposition == ReturnDisposition.restock) {
+        final bal = await customSelect(
+          'SELECT quantity, value_paisa FROM product_balances WHERE product_id=?',
+          variables: [Variable(item.productId)],
+        ).getSingleOrNull();
+        final nextQty = checked(
+          BigInt.from(bal?.read<int>('quantity') ?? 0) +
+              BigInt.from(item.quantity),
+        );
+        final nextValue = checked(
+          BigInt.from(bal?.read<int>('value_paisa') ?? 0) +
+              BigInt.from(item.restoredCost),
+        );
+        await customStatement(
+          'INSERT INTO stock_movements VALUES (?,?,?,?,?,?)',
+          [
+            const Uuid().v4(),
+            txId,
+            item.productId,
+            lineId,
+            item.quantity,
+            item.restoredCost,
+          ],
+        );
+        await customStatement(
+          'INSERT INTO product_balances VALUES (?,?,?) ON CONFLICT(product_id) DO UPDATE SET quantity=excluded.quantity,value_paisa=excluded.value_paisa',
+          [item.productId, nextQty, nextValue],
+        );
+      }
+    }
+
+    if (totalRefund != 0) {
+      await customStatement('INSERT INTO cash_movements VALUES (?,?,?,?,?)', [
+        const Uuid().v4(),
+        txId,
+        checkedSigned(-BigInt.from(totalRefund)),
+        'SALE_RETURN',
+        reason.trim(),
+      ]);
+    }
+    await verifyLedger();
+    return txId;
+  });
+
+  /// Posts a full or partial supplier return of unsold stock against a prior purchase.
+  Future<String> postPurchaseReturn({
+    required String operationId,
+    required String originalPurchaseId,
+    required List<PurchaseReturnLineInput> lines,
+    required String reason,
+  }) => transaction(() async {
+    final prior = await _priorOperation(operationId);
+    if (prior != null) return prior;
+    if (!await isOpen()) throw StateError('Complete opening setup first.');
+    if (lines.isEmpty || reason.trim().isEmpty) {
+      throw ArgumentError('Select items and enter a return reason.');
+    }
+    final original = await customSelect(
+      'SELECT * FROM transactions WHERE id=?',
+      variables: [Variable(originalPurchaseId)],
+    ).getSingleOrNull();
+    if (original == null) {
+      throw StateError('Original purchase not found.');
+    }
+    if (original.read<String>('type') != 'PURCHASE') {
+      throw StateError(
+        'Purchase returns can only be posted against a purchase.',
+      );
+    }
+    final reversed = await customSelect(
+      'SELECT id FROM transactions WHERE reverses_id=?',
+      variables: [Variable(originalPurchaseId)],
+    ).get();
+    if (reversed.isNotEmpty) {
+      throw StateError('Cannot return a cancelled purchase.');
+    }
+
+    final origLines = await transactionLines(originalPurchaseId);
+    final origById = {for (final l in origLines) l.read<String>('id'): l};
+    final alreadyReturned = await returnedLineTotals(
+      originalPurchaseId,
+      returnType: 'PURCHASE_RETURN',
+    );
+    final seen = <String>{};
+    final prepared =
+        <
+          ({
+            String originalLineId,
+            String productId,
+            int quantity,
+            int unitPrice,
+            int refund,
+            int removedCost,
+            int nextQty,
+            int nextValue,
+          })
+        >[];
+    var totalRefundBig = BigInt.zero;
+    var totalVarianceBig = BigInt.zero;
+
+    for (final line in lines) {
+      if (line.quantity <= 0) {
+        throw ArgumentError('Return quantity must be positive.');
+      }
+      if (!seen.add(line.originalLineId)) {
+        throw ArgumentError('Duplicate return line.');
+      }
+      final orig = origById[line.originalLineId];
+      if (orig == null) {
+        throw ArgumentError('Line does not belong to this purchase.');
+      }
+      final productId = orig.read<String>('product_id');
+      final origQty = orig.read<int>('quantity');
+      final origUnitPrice = orig.read<int>('unit_price_paisa');
+      final name = orig.read<String>('name');
+      final remainingOnPurchase =
+          origQty - (alreadyReturned[line.originalLineId]?.qty ?? 0);
+      if (line.quantity > remainingOnPurchase) {
+        throw StateError(
+          'Only $remainingOnPurchase ${remainingOnPurchase == 1 ? 'piece' : 'pieces'} of $name remain returnable on this purchase.',
+        );
+      }
+      final bal = await customSelect(
+        'SELECT quantity, value_paisa FROM product_balances WHERE product_id=?',
+        variables: [Variable(productId)],
+      ).getSingleOrNull();
+      final available = bal?.read<int>('quantity') ?? 0;
+      final currentValue = bal?.read<int>('value_paisa') ?? 0;
+      if (line.quantity > available) {
+        throw StateError(
+          'Only $available ${available == 1 ? 'piece' : 'pieces'} of $name currently in stock.',
+        );
+      }
+      final refund = checked(
+        BigInt.from(line.quantity) * BigInt.from(origUnitPrice),
+      );
+      final removedCost = stockCost(currentValue, available, line.quantity);
+      final nextQty = checked(
+        BigInt.from(available) - BigInt.from(line.quantity),
+      );
+      final nextValue = checked(
+        BigInt.from(currentValue) - BigInt.from(removedCost),
+      );
+      totalRefundBig += BigInt.from(refund);
+      totalVarianceBig += BigInt.from(removedCost) - BigInt.from(refund);
+      prepared.add((
+        originalLineId: line.originalLineId,
+        productId: productId,
+        quantity: line.quantity,
+        unitPrice: origUnitPrice,
+        refund: refund,
+        removedCost: removedCost,
+        nextQty: nextQty,
+        nextValue: nextValue,
+      ));
+    }
+
+    final totalRefund = checked(totalRefundBig);
+    final totalVariance = checkedSigned(totalVarianceBig);
+    checked(BigInt.from(await cash()) + BigInt.from(totalRefund));
+
+    final txId = await _header(
+      operationId,
+      'PURCHASE_RETURN',
+      totalRefund,
+      reason,
+      linkedTransactionId: originalPurchaseId,
+      reason: reason.trim(),
+      contributions: {'cogs_paisa': totalVariance},
+    );
+
+    for (final item in prepared) {
+      final lineId = const Uuid().v4();
+      await customStatement(
+        'INSERT INTO transaction_lines (id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa,original_line_id,return_disposition) VALUES (?,?,?,?,?,0,0,?,?,NULL)',
+        [
+          lineId,
+          txId,
+          item.productId,
+          item.quantity,
+          item.unitPrice,
+          item.removedCost,
+          item.originalLineId,
+        ],
+      );
+      await customStatement(
+        'INSERT INTO stock_movements VALUES (?,?,?,?,?,?)',
+        [
+          const Uuid().v4(),
+          txId,
+          item.productId,
+          lineId,
+          -item.quantity,
+          checkedSigned(-BigInt.from(item.removedCost)),
+        ],
+      );
+      await customStatement(
+        'UPDATE product_balances SET quantity=?,value_paisa=? WHERE product_id=?',
+        [item.nextQty, item.nextValue, item.productId],
+      );
+    }
+
+    if (totalRefund != 0) {
+      await customStatement('INSERT INTO cash_movements VALUES (?,?,?,?,?)', [
+        const Uuid().v4(),
+        txId,
+        totalRefund,
+        'PURCHASE_RETURN',
+        reason.trim(),
+      ]);
+    }
+    await verifyLedger();
+    return txId;
+  });
+
+  /// Returns linked return headers for [originalId], newest first.
+  Future<List<QueryRow>> linkedReturns(String originalId) => customSelect(
+    'SELECT t.*, '
+    'EXISTS(SELECT 1 FROM transactions r WHERE r.reverses_id=t.id) AS cancelled '
+    'FROM transactions t '
+    'WHERE t.linked_transaction_id=? '
+    'ORDER BY t.sequence DESC',
+    variables: [Variable(originalId)],
+  ).get();
+
+  /// Aggregates unreversed return quantities and costs per original line ID.
+  Future<Map<String, ({int qty, int cost})>> returnedLineTotals(
+    String originalId, {
+    required String returnType,
+  }) async {
+    final rows = await customSelect(
+      'SELECT rl.original_line_id, '
+      'COALESCE(SUM(rl.quantity), 0) AS returned_qty, '
+      'COALESCE(SUM(rl.cost_paisa), 0) AS returned_cost '
+      'FROM transaction_lines rl '
+      'JOIN transactions rt ON rt.id=rl.transaction_id '
+      'WHERE rt.type=? '
+      'AND rt.linked_transaction_id=? '
+      'AND NOT EXISTS (SELECT 1 FROM transactions r WHERE r.reverses_id=rt.id) '
+      'GROUP BY rl.original_line_id',
+      variables: [Variable(returnType), Variable(originalId)],
+    ).get();
+    return {
+      for (final row in rows)
+        row.read<String>('original_line_id'): (
+          qty: row.read<int>('returned_qty'),
+          cost: row.read<int>('returned_cost'),
+        ),
+    };
+  }
 
   /// Full header including reversal linkage and signed report contributions.
   Future<QueryRow> transactionHeader(String id) => customSelect(

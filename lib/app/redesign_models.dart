@@ -21,6 +21,9 @@ class ReceiptLine {
   final int quantity, unitPrice, amount;
 }
 
+/// Customer-safe return status badge for a sale receipt (no accounting fields).
+enum ReceiptReturnStatus { none, partial, full }
+
 /// The complete customer-safe receipt projection.
 class ReceiptData {
   ReceiptData({
@@ -31,11 +34,13 @@ class ReceiptData {
     required List<ReceiptLine> items,
     required this.total,
     required this.cancelled,
+    this.returnStatus = ReceiptReturnStatus.none,
   }) : items = List.unmodifiable(items);
   final String shop, number, date, time;
   final List<ReceiptLine> items;
   final int total;
   final bool cancelled;
+  final ReceiptReturnStatus returnStatus;
   String get text => [
     shop,
     R.receiptTitle(number),
@@ -45,7 +50,12 @@ class ReceiptData {
     R.totalText(money(total)),
     R.paidInCash,
     R.thankYou,
-    if (cancelled) R.cancelled,
+    if (cancelled)
+      R.cancelled
+    else if (returnStatus == ReceiptReturnStatus.full)
+      'Returned'
+    else if (returnStatus == ReceiptReturnStatus.partial)
+      'Partially returned',
   ].join('\n');
 }
 
@@ -73,6 +83,8 @@ class ActivityItem {
     if (time == null) return subtitle;
     if (type == 'SALE') return '${R.sale} · $time';
     if (type == 'PURCHASE') return '${R.purchase} · $time';
+    if (type == 'SALE_RETURN') return 'Sale return · $time';
+    if (type == 'PURCHASE_RETURN') return 'Purchase return · $time';
     if (type == 'REVERSAL') return '$subtitle · $time';
     final detail = subtitle == time
         ? ''
@@ -232,6 +244,57 @@ SaleDraftView _mapDraft({
   );
 }
 
+/// Returnable quantity and stock context for one line of a sale or purchase.
+class ReturnableLine {
+  const ReturnableLine({
+    required this.lineId,
+    required this.productId,
+    required this.name,
+    required this.originalQty,
+    required this.alreadyReturnedQty,
+    required this.remainingReturnableQty,
+    required this.currentStockQty,
+    required this.unitPricePaisa,
+    required this.remainingCostPaisa,
+  });
+
+  final String lineId;
+  final String productId;
+  final String name;
+  final int originalQty;
+  final int alreadyReturnedQty;
+  final int remainingReturnableQty;
+  final int currentStockQty;
+  final int unitPricePaisa;
+  final int remainingCostPaisa;
+
+  /// Purchase return cap: cannot return more than unsold stock or remaining purchase qty.
+  int get maxPurchaseReturnQty => remainingReturnableQty < currentStockQty
+      ? remainingReturnableQty
+      : currentStockQty;
+}
+
+/// Summary of a linked SALE_RETURN or PURCHASE_RETURN displayed on an original entry.
+class LinkedReturnSummary {
+  const LinkedReturnSummary({
+    required this.id,
+    required this.type,
+    required this.number,
+    required this.day,
+    required this.time,
+    required this.total,
+    required this.cancelled,
+  });
+
+  final String id;
+  final String type;
+  final String number;
+  final String day;
+  final String time;
+  final int total;
+  final bool cancelled;
+}
+
 class TransactionDetail {
   TransactionDetail({
     required this.id,
@@ -250,15 +313,55 @@ class TransactionDetail {
     this.latestNumber,
     this.reversalId,
     this.originalId,
-  }) : items = List.unmodifiable(items);
+    this.linkedOriginalId,
+    this.linkedOriginalNumber,
+    List<LinkedReturnSummary> linkedReturns = const [],
+    List<ReturnableLine> returnableLines = const [],
+    this.availableCash = 0,
+    this.reversalCashImpact = 0,
+    this.reverseBlockedReason,
+    this.returnStatus = ReceiptReturnStatus.none,
+    this.reason,
+    List<String?> itemDispositions = const [],
+  }) : items = List.unmodifiable(items),
+       linkedReturns = List.unmodifiable(linkedReturns),
+       returnableLines = List.unmodifiable(returnableLines),
+       itemDispositions = List.unmodifiable(itemDispositions);
   final String id, type, number, day, time;
-  final int total, freight;
+  final int total, freight, availableCash, reversalCashImpact;
   final List<ReceiptLine> items;
   final bool cancelled, stockOnly;
-  final String? note, reference, latestId, latestNumber, reversalId, originalId;
+  final String? note,
+      reference,
+      latestId,
+      latestNumber,
+      reversalId,
+      originalId,
+      linkedOriginalId,
+      linkedOriginalNumber,
+      reverseBlockedReason,
+      reason;
+  final List<LinkedReturnSummary> linkedReturns;
+  final List<ReturnableLine> returnableLines;
+  final ReceiptReturnStatus returnStatus;
+  final List<String?> itemDispositions;
+
   String get title => recordLabel(type, existingStock: stockOnly);
+  bool get hasActiveLinkedReturns => linkedReturns.any((r) => !r.cancelled);
   bool get canCancel =>
-      id == latestId && type != 'OPENING' && type != 'REVERSAL' && !cancelled;
+      id == latestId &&
+      type != 'OPENING' &&
+      type != 'REVERSAL' &&
+      !cancelled &&
+      !hasActiveLinkedReturns;
+  bool get canReverse =>
+      !canCancel &&
+      !cancelled &&
+      const {'EXPENSE', 'WITHDRAWAL', 'INCOME', 'INVESTMENT'}.contains(type);
+  bool get canReturn =>
+      !cancelled &&
+      (type == 'SALE' || type == 'PURCHASE') &&
+      returnableLines.any((l) => l.remainingReturnableQty > 0);
 }
 
 /// Read-only projections. No schema, costing, allocation, or reversal rules here.
@@ -336,6 +439,8 @@ class RedesignQueries {
     return '${switch (type) {
       'SALE' => 'S',
       'PURCHASE' => 'P',
+      'SALE_RETURN' => 'SR',
+      'PURCHASE_RETURN' => 'PR',
       'EXPENSE' => 'E',
       'REVERSAL' => 'R',
       _ => 'T',
@@ -354,6 +459,76 @@ class RedesignQueries {
         ),
       ),
   ];
+
+  /// Computes returnable line breakdown for a SALE or PURCHASE transaction.
+  Future<List<ReturnableLine>> returnableLines(String transactionId) async {
+    final h = await db.transactionHeader(transactionId);
+    final type = h.read<String>('type');
+    if (type != 'SALE' && type != 'PURCHASE') return const [];
+    final reversed = await db
+        .customSelect(
+          'SELECT id FROM transactions WHERE reverses_id=?',
+          variables: [Variable(transactionId)],
+        )
+        .get();
+    if (reversed.isNotEmpty) return const [];
+    final returnType = type == 'SALE' ? 'SALE_RETURN' : 'PURCHASE_RETURN';
+    final returned = await db.returnedLineTotals(
+      transactionId,
+      returnType: returnType,
+    );
+    final rawLines = await db
+        .customSelect(
+          'SELECT l.*, p.name, COALESCE(b.quantity, 0) AS current_stock '
+          'FROM transaction_lines l '
+          'JOIN products p ON p.id=l.product_id '
+          'LEFT JOIN product_balances b ON b.product_id=l.product_id '
+          'WHERE l.transaction_id=?',
+          variables: [Variable(transactionId)],
+        )
+        .get();
+    return [
+      for (final l in rawLines)
+        () {
+          final lineId = l.read<String>('id');
+          final origQty = l.read<int>('quantity');
+          final origCost = l.read<int>('cost_paisa');
+          final prior = returned[lineId];
+          final retQty = prior?.qty ?? 0;
+          final retCost = prior?.cost ?? 0;
+          final remQty = origQty - retQty;
+          final remCost = origCost - retCost;
+          return ReturnableLine(
+            lineId: lineId,
+            productId: l.read<String>('product_id'),
+            name: l.read<String>('name'),
+            originalQty: origQty,
+            alreadyReturnedQty: retQty,
+            remainingReturnableQty: remQty < 0 ? 0 : remQty,
+            currentStockQty: l.read<int>('current_stock'),
+            unitPricePaisa: l.read<int>('unit_price_paisa'),
+            remainingCostPaisa: remCost < 0 ? 0 : remCost,
+          );
+        }(),
+    ];
+  }
+
+  ReceiptReturnStatus _returnStatusForLines(
+    List<ReturnableLine> returnable, {
+    required bool cancelled,
+  }) {
+    if (cancelled || returnable.isEmpty) return ReceiptReturnStatus.none;
+    var origTotal = 0;
+    var retTotal = 0;
+    for (final l in returnable) {
+      origTotal += l.originalQty;
+      retTotal += l.alreadyReturnedQty;
+    }
+    if (retTotal <= 0) return ReceiptReturnStatus.none;
+    if (retTotal >= origTotal) return ReceiptReturnStatus.full;
+    return ReceiptReturnStatus.partial;
+  }
+
   Future<ReceiptData> receipt(String id) async {
     final h = await db.transactionHeader(id);
     if (h.read<String>('type') != 'SALE') {
@@ -370,6 +545,9 @@ class RedesignQueries {
                 )
                 .get())
             .isNotEmpty;
+    final returnable = cancelled
+        ? const <ReturnableLine>[]
+        : await returnableLines(id);
     return ReceiptData(
       shop: shop.read<String>('business_name'),
       number: await number(h),
@@ -378,6 +556,7 @@ class RedesignQueries {
       items: await lines(id),
       total: h.read<int>('total_paisa'),
       cancelled: cancelled,
+      returnStatus: _returnStatusForLines(returnable, cancelled: cancelled),
     );
   }
 
@@ -387,10 +566,10 @@ class RedesignQueries {
     final history = await db.history();
     final latest = await db.cancellableId();
     final latestHeader = history
-        .where((h) => h.read<String>('id') == latest)
+        .where((row) => row.read<String>('id') == latest)
         .firstOrNull;
     final reversal = history
-        .where((h) => h.readNullable<String>('reverses_id') == id)
+        .where((row) => row.readNullable<String>('reverses_id') == id)
         .firstOrNull;
     final rawLines = await db.transactionLines(id);
     final detailItems = [
@@ -405,6 +584,9 @@ class RedesignQueries {
           ),
         ),
     ];
+    final itemDispositions = [
+      for (final l in rawLines) l.readNullable<String>('return_disposition'),
+    ];
     final freight = type == 'PURCHASE'
         ? checked(
             rawLines.fold(
@@ -414,11 +596,95 @@ class RedesignQueries {
             ),
           )
         : 0;
+    final cashRows = await db.cashDetails(id);
     final stockOnly =
         type != 'SALE' &&
         type != 'PURCHASE' &&
+        type != 'SALE_RETURN' &&
+        type != 'PURCHASE_RETURN' &&
         detailItems.isNotEmpty &&
-        (await db.cashDetails(id)).isEmpty;
+        cashRows.isEmpty;
+    final availableCash = await db.cash();
+    final cancelled = reversal != null;
+
+    final linkedOriginalId = h.readNullable<String>('linked_transaction_id');
+    String? linkedOriginalNumber;
+    if (linkedOriginalId != null) {
+      final origHeader = history
+          .where((row) => row.read<String>('id') == linkedOriginalId)
+          .firstOrNull;
+      if (origHeader != null) {
+        linkedOriginalNumber = await number(origHeader);
+      }
+    }
+
+    final rawLinkedReturns = (type == 'SALE' || type == 'PURCHASE')
+        ? await db.linkedReturns(id)
+        : const <QueryRow>[];
+    final linkedReturns = <LinkedReturnSummary>[
+      for (final lr in rawLinkedReturns)
+        LinkedReturnSummary(
+          id: lr.read<String>('id'),
+          type: lr.read<String>('type'),
+          number: await number(lr),
+          day: lr.read<String>('local_day'),
+          time: postingTime(lr.read<String>('posted_at_utc')),
+          total: lr.read<int>('total_paisa'),
+          cancelled: lr.read<int>('cancelled') != 0,
+        ),
+    ];
+
+    final returnable = !cancelled && (type == 'SALE' || type == 'PURCHASE')
+        ? await returnableLines(id)
+        : const <ReturnableLine>[];
+    final returnStatus = _returnStatusForLines(
+      returnable,
+      cancelled: cancelled,
+    );
+
+    final reversalCashImpact = checkedSigned(
+      -cashRows.fold(
+        BigInt.zero,
+        (sum, r) => sum + BigInt.from(r.read<int>('signed_amount_paisa')),
+      ),
+    );
+    String? reverseBlockedReason;
+    if (!cancelled &&
+        const {
+          'EXPENSE',
+          'WITHDRAWAL',
+          'INCOME',
+          'INVESTMENT',
+        }.contains(type)) {
+      if (cashRows.isNotEmpty) {
+        if (BigInt.from(availableCash) + BigInt.from(reversalCashImpact) <
+            BigInt.zero) {
+          reverseBlockedReason =
+              'Not enough cash. Available ${money(availableCash)}.';
+        }
+      } else if (type == 'INVESTMENT' && rawLines.isNotEmpty) {
+        final stockRows = await db
+            .customSelect(
+              'SELECT m.product_id, m.quantity_delta, p.name, COALESCE(b.quantity, 0) AS current_qty '
+              'FROM stock_movements m '
+              'JOIN products p ON p.id=m.product_id '
+              'LEFT JOIN product_balances b ON b.product_id=m.product_id '
+              'WHERE m.transaction_id=?',
+              variables: [Variable(id)],
+            )
+            .get();
+        for (final row in stockRows) {
+          final need = row.read<int>('quantity_delta');
+          final cur = row.read<int>('current_qty');
+          if (cur < need) {
+            reverseBlockedReason =
+                'Only $cur ${cur == 1 ? 'piece' : 'pieces'} of ${row.read<String>('name')} currently in stock.';
+            break;
+          }
+        }
+      }
+    }
+
     return TransactionDetail(
       id: id,
       type: type,
@@ -429,13 +695,23 @@ class RedesignQueries {
       freight: freight,
       items: detailItems,
       stockOnly: stockOnly,
-      cancelled: reversal != null,
+      cancelled: cancelled,
       note: h.readNullable<String>('note'),
       reference: h.readNullable<String>('invoice_reference'),
       latestId: latest,
       latestNumber: latestHeader == null ? null : await number(latestHeader),
       reversalId: reversal?.read<String>('id'),
       originalId: h.readNullable<String>('reverses_id'),
+      linkedOriginalId: linkedOriginalId,
+      linkedOriginalNumber: linkedOriginalNumber,
+      linkedReturns: linkedReturns,
+      returnableLines: returnable,
+      availableCash: availableCash,
+      reversalCashImpact: reversalCashImpact,
+      reverseBlockedReason: reverseBlockedReason,
+      returnStatus: returnStatus,
+      reason: h.readNullable<String>('reversal_reason'),
+      itemDispositions: itemDispositions,
     );
   }
 
@@ -451,6 +727,8 @@ class RedesignQueries {
     final args = <Variable>[];
     if (filter != null) {
       final types = switch (filter) {
+        'SALE' => ['SALE', 'SALE_RETURN'],
+        'PURCHASE' => ['PURCHASE', 'PURCHASE_RETURN'],
         'CASH' => [
           'EXPENSE',
           'INCOME',
@@ -502,6 +780,7 @@ class RedesignQueries {
       );
       final time = postingTime(h.read<String>('posted_at_utc'));
       final note = h.readNullable<String>('note')?.trim() ?? '';
+      final isReturn = type == 'SALE_RETURN' || type == 'PURCHASE_RETURN';
       final subtitle = type == 'CASH_ADJUSTMENT'
           ? R.countedCash(time)
           : type == 'STOCK_LOSS' && ls.isNotEmpty
@@ -511,7 +790,7 @@ class RedesignQueries {
               postingTime(h.read<String>('original_time')),
               label.toLowerCase(),
             )
-          : (type == 'SALE' || existingStock) && ls.isNotEmpty
+          : (type == 'SALE' || isReturn || existingStock) && ls.isNotEmpty
           ? '${ls.first.name}${ls.length == 1 ? ' × ${ls.first.quantity}' : ' + ${ls.length - 1} more'}, $time'
           : ls.isNotEmpty
           ? R.itemTime(R.items(ls.length), time)
@@ -529,7 +808,9 @@ class RedesignQueries {
               ? '$label, ${h.read<String>('cash_category')}'
               : label,
           subtitle: subtitle,
-          productTitle: (type == 'SALE' || type == 'PURCHASE') && ls.isNotEmpty
+          productTitle:
+              (type == 'SALE' || type == 'PURCHASE' || isReturn) &&
+                  ls.isNotEmpty
               ? '${ls.first.name}${ls.length == 1 ? '' : ' + ${ls.length - 1} more'}'
               : null,
           postedTime: time,
@@ -549,6 +830,8 @@ class RedesignQueries {
 String recordLabel(String type, {bool existingStock = false}) => switch (type) {
   'SALE' => R.sale,
   'PURCHASE' => R.purchase,
+  'SALE_RETURN' => 'Sale return',
+  'PURCHASE_RETURN' => 'Purchase return',
   'OPENING' => R.openingStock,
   'INVESTMENT' => existingStock ? 'Existing stock added' : R.investment,
   'INCOME' => R.income,
@@ -650,4 +933,44 @@ class CancellationApplication {
       reason: reason,
     );
   }
+}
+
+/// Application command adapter for linked returns and older-entry reversals.
+class ReturnApplication {
+  const ReturnApplication(this.db);
+  final ShopDatabase db;
+
+  Future<String> reverseEntry({
+    required String operationId,
+    required String originalId,
+    required String reason,
+  }) => db.reverseEntry(
+    operationId: operationId,
+    originalId: originalId,
+    reason: reason,
+  );
+
+  Future<String> postSaleReturn({
+    required String operationId,
+    required String originalSaleId,
+    required List<SaleReturnLineInput> lines,
+    required String reason,
+  }) => db.postSaleReturn(
+    operationId: operationId,
+    originalSaleId: originalSaleId,
+    lines: lines,
+    reason: reason,
+  );
+
+  Future<String> postPurchaseReturn({
+    required String operationId,
+    required String originalPurchaseId,
+    required List<PurchaseReturnLineInput> lines,
+    required String reason,
+  }) => db.postPurchaseReturn(
+    operationId: operationId,
+    originalPurchaseId: originalPurchaseId,
+    lines: lines,
+    reason: reason,
+  );
 }

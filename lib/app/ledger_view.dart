@@ -24,6 +24,8 @@ class LedgerEvent {
 
 bool matchesHistoryType(String type, String? filter) => switch (filter) {
   null => true,
+  'SALE' => type == 'SALE' || type == 'SALE_RETURN',
+  'PURCHASE' => type == 'PURCHASE' || type == 'PURCHASE_RETURN',
   'CASH' => [
     'INVESTMENT',
     'WITHDRAWAL',

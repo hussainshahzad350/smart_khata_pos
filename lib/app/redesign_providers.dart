@@ -27,6 +27,11 @@ final cancellationApplicationProvider =
       (ref, db) => CancellationApplication(db),
     );
 
+final returnApplicationProvider =
+    Provider.family<ReturnApplication, ShopDatabase>(
+      (ref, db) => ReturnApplication(db),
+    );
+
 /// A completed trade's Done action returns the existing root to Home.
 final homeNavigationProvider = NotifierProvider<HomeNavigation, int>(
   HomeNavigation.new,

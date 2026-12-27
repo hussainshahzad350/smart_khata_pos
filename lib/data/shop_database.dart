@@ -29,6 +29,7 @@ class ShopDatabase extends _$ShopDatabase {
               final directory = await getApplicationDocumentsDirectory();
               final file = File('${directory.path}/$name.sqlite');
               await BackupService.recoverPending(file);
+              await BackupService.ensurePreMigrationBackup(file);
               return file.path;
             },
           ),
@@ -36,10 +37,13 @@ class ShopDatabase extends _$ShopDatabase {
       );
   ShopDatabase.testing(super.executor);
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
   bool _maintenance = false;
 
-  /// Schema fingerprint used to reject incompatible or altered restore files.
+  /// Frozen v1 schema fingerprint used to validate legacy backups and snapshots.
+  static List<String> get schemaStatementsV1 => List.unmodifiable(_schemaV1);
+
+  /// Current v2 schema fingerprint used to reject incompatible or altered restore files.
   static List<String> get schemaStatements => List.unmodifiable(_schema);
 
   /// Blocks commands while an exclusive backup or restore is in progress.
@@ -61,10 +65,89 @@ class ShopDatabase extends _$ShopDatabase {
         await customStatement(sql);
       }
     },
+    onUpgrade: (_, from, to) async {
+      if (from == 1 && to == 2) {
+        await _migrateV1ToV2();
+      } else {
+        throw StateError('Unsupported schema migration $from -> $to.');
+      }
+    },
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  Future<void> _migrateV1ToV2() async {
+    // PRAGMA foreign_keys only takes effect outside a transaction in SQLite.
+    await customStatement('PRAGMA foreign_keys = OFF');
+    try {
+      await transaction(() async {
+        // 1. Rebuild products with exact v2 DDL so sqlite_master matches fresh v2 byte-for-byte.
+        await customStatement(
+          'CREATE TEMP TABLE _mig_products AS SELECT * FROM products',
+        );
+        await customStatement('DROP TABLE products');
+        await customStatement(_productsTableV2);
+        await customStatement(_productSearchIndex);
+        await customStatement(
+          "INSERT INTO products (id,name,normalized_name,code,category,default_sale_price_paisa,low_stock_threshold,active,created_at_utc,tracking_mode) "
+          "SELECT id,name,normalized_name,code,category,default_sale_price_paisa,low_stock_threshold,active,created_at_utc,'QUANTITY' FROM _mig_products",
+        );
+        await customStatement('DROP TABLE _mig_products');
+
+        // 2. Rebuild transactions with exact v2 DDL (SALE_RETURN, PURCHASE_RETURN, linked_transaction_id).
+        await customStatement(
+          'CREATE TEMP TABLE _mig_transactions AS SELECT * FROM transactions',
+        );
+        await customStatement('DROP TABLE transactions');
+        await customStatement(_transactionsTableV2);
+        await customStatement(_oneOpeningIndex);
+        await customStatement(_transactionDayIndex);
+        await customStatement(_transactionLinkedIndex);
+        await customStatement(
+          'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,reverses_id,linked_transaction_id,reversal_reason,sales_paisa,cogs_paisa,other_income_paisa,expense_paisa,stock_loss_paisa,cash_adjustment_paisa,investment_paisa,withdrawal_paisa) '
+          'SELECT id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,reverses_id,NULL,reversal_reason,sales_paisa,cogs_paisa,other_income_paisa,expense_paisa,stock_loss_paisa,cash_adjustment_paisa,investment_paisa,withdrawal_paisa FROM _mig_transactions',
+        );
+        await customStatement('DROP TABLE _mig_transactions');
+
+        // 3. Rebuild transaction_lines with exact v2 DDL (original_line_id, return_disposition).
+        await customStatement(
+          'CREATE TEMP TABLE _mig_transaction_lines AS SELECT * FROM transaction_lines',
+        );
+        await customStatement('DROP TABLE transaction_lines');
+        await customStatement(_transactionLinesTableV2);
+        await customStatement(_transactionLinesOriginalIndex);
+        await customStatement(
+          'INSERT INTO transaction_lines (id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa,original_line_id,return_disposition) '
+          'SELECT id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa,NULL,NULL FROM _mig_transaction_lines',
+        );
+        await customStatement('DROP TABLE _mig_transaction_lines');
+
+        // 4. Create dormant Phase C IMEI tables and indexes.
+        for (final sql in _imeiSchemaV2) {
+          await customStatement(sql);
+        }
+
+        final fkIssues = await customSelect('PRAGMA foreign_key_check').get();
+        if (fkIssues.isNotEmpty) {
+          throw StateError(
+            'Foreign key check failed after v1 to v2 migration.',
+          );
+        }
+        final integrity = await customSelect('PRAGMA integrity_check').get();
+        if (integrity.any((row) => row.data.values.single != 'ok')) {
+          throw StateError('Integrity check failed after v1 to v2 migration.');
+        }
+        if (await isOpen()) {
+          await verifyLedger();
+        } else if (await cash() != 0 || await stock() != 0) {
+          throw StateError('Unopened shop contains financial balances.');
+        }
+      });
+    } finally {
+      await customStatement('PRAGMA foreign_keys = ON');
+    }
+  }
 
   /// Returns active and archived catalogue records with their stock projection.
   Future<List<QueryRow>> products() => customSelect(
@@ -246,7 +329,7 @@ class ShopDatabase extends _$ShopDatabase {
             BigInt.from(sign) * BigInt.from(costs[i]),
       );
       await customStatement(
-        'INSERT INTO transaction_lines VALUES (?,?,?,?,?,?,?,?)',
+        'INSERT INTO transaction_lines (id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa) VALUES (?,?,?,?,?,?,?,?)',
         [
           lineId,
           id,
@@ -313,17 +396,21 @@ class ShopDatabase extends _$ShopDatabase {
         (threshold != null && threshold < 0)) {
       throw ArgumentError('Check product details.');
     }
-    await customStatement('INSERT INTO products VALUES (?,?,?,?,?,?,?,?,?)', [
-      const Uuid().v4(),
-      name.trim(),
-      normalize(name),
-      code.trim().isEmpty ? null : code.trim().toUpperCase(),
-      category.trim().isEmpty ? null : category.trim(),
-      price,
-      threshold,
-      1,
-      DateTime.now().toUtc().toIso8601String(),
-    ]);
+    await customStatement(
+      'INSERT INTO products (id,name,normalized_name,code,category,default_sale_price_paisa,low_stock_threshold,active,created_at_utc,tracking_mode) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [
+        const Uuid().v4(),
+        name.trim(),
+        normalize(name),
+        code.trim().isEmpty ? null : code.trim().toUpperCase(),
+        category.trim().isEmpty ? null : category.trim(),
+        price,
+        threshold,
+        1,
+        DateTime.now().toUtc().toIso8601String(),
+        'QUANTITY',
+      ],
+    );
   }
 
   /// Changes catalogue details only; stock and posted financial values stay intact.
@@ -444,7 +531,7 @@ class ShopDatabase extends _$ShopDatabase {
         BigInt.from(line.quantity) * BigInt.from(line.cost),
       );
       await customStatement(
-        'INSERT INTO transaction_lines VALUES (?,?,?,?,?,0,0,?)',
+        'INSERT INTO transaction_lines (id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa) VALUES (?,?,?,?,?,0,0,?)',
         [lineId, id, line.productId, line.quantity, line.cost, value],
       );
       await customStatement(
@@ -471,12 +558,44 @@ class ShopDatabase extends _$ShopDatabase {
 String normalize(String text) =>
     text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
-const _schema = [
+const _productSearchIndex =
+    'CREATE INDEX product_search ON products(normalized_name)';
+const _oneOpeningIndex =
+    "CREATE UNIQUE INDEX one_opening ON transactions(type) WHERE type='OPENING'";
+const _transactionDayIndex =
+    'CREATE INDEX transaction_day ON transactions(local_day,sequence)';
+const _transactionLinkedIndex =
+    'CREATE INDEX transaction_linked ON transactions(linked_transaction_id) WHERE linked_transaction_id IS NOT NULL';
+const _transactionLinesOriginalIndex =
+    'CREATE INDEX transaction_lines_original ON transaction_lines(original_line_id) WHERE original_line_id IS NOT NULL';
+
+const _productsTableV2 =
+    "CREATE TABLE products (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL CHECK(length(trim(name))>0), normalized_name TEXT NOT NULL, code TEXT UNIQUE, category TEXT, default_sale_price_paisa INTEGER NOT NULL CHECK(default_sale_price_paisa>=0), low_stock_threshold INTEGER CHECK(low_stock_threshold>=0), active INTEGER NOT NULL CHECK(active IN (0,1)), created_at_utc TEXT NOT NULL, tracking_mode TEXT NOT NULL DEFAULT 'QUANTITY' CHECK(tracking_mode IN ('QUANTITY','IMEI')))";
+
+const _transactionsTableV2 =
+    '''CREATE TABLE transactions (id TEXT PRIMARY KEY NOT NULL, operation_id TEXT NOT NULL UNIQUE, sequence INTEGER NOT NULL UNIQUE CHECK(sequence>0), type TEXT NOT NULL CHECK(type IN ('OPENING','PURCHASE','SALE','INVESTMENT','WITHDRAWAL','EXPENSE','INCOME','STOCK_LOSS','CASH_ADJUSTMENT','REVERSAL','SALE_RETURN','PURCHASE_RETURN')), posted_at_utc TEXT NOT NULL, local_day TEXT NOT NULL, total_paisa INTEGER NOT NULL CHECK(total_paisa>=0), note TEXT, invoice_reference TEXT, reverses_id TEXT UNIQUE REFERENCES transactions(id) ON DELETE RESTRICT, linked_transaction_id TEXT REFERENCES transactions(id) ON DELETE RESTRICT, reversal_reason TEXT, sales_paisa INTEGER NOT NULL DEFAULT 0, cogs_paisa INTEGER NOT NULL DEFAULT 0, other_income_paisa INTEGER NOT NULL DEFAULT 0, expense_paisa INTEGER NOT NULL DEFAULT 0, stock_loss_paisa INTEGER NOT NULL DEFAULT 0, cash_adjustment_paisa INTEGER NOT NULL DEFAULT 0, investment_paisa INTEGER NOT NULL DEFAULT 0, withdrawal_paisa INTEGER NOT NULL DEFAULT 0, CHECK((type='REVERSAL' AND reverses_id IS NOT NULL AND linked_transaction_id IS NULL AND length(trim(reversal_reason))>0) OR (type IN ('SALE_RETURN','PURCHASE_RETURN') AND linked_transaction_id IS NOT NULL AND reverses_id IS NULL AND length(trim(reversal_reason))>0) OR (type NOT IN ('REVERSAL','SALE_RETURN','PURCHASE_RETURN') AND reverses_id IS NULL AND linked_transaction_id IS NULL AND reversal_reason IS NULL)))''';
+
+const _transactionLinesTableV2 =
+    "CREATE TABLE transaction_lines (id TEXT PRIMARY KEY NOT NULL, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT, quantity INTEGER NOT NULL CHECK(quantity>0), unit_price_paisa INTEGER NOT NULL CHECK(unit_price_paisa>=0), allocated_freight_paisa INTEGER NOT NULL CHECK(allocated_freight_paisa>=0), revenue_paisa INTEGER NOT NULL CHECK(revenue_paisa>=0), cost_paisa INTEGER NOT NULL CHECK(cost_paisa>=0), original_line_id TEXT REFERENCES transaction_lines(id) ON DELETE RESTRICT, return_disposition TEXT CHECK(return_disposition IS NULL OR return_disposition IN ('RESTOCK','DAMAGED_LOSS')), UNIQUE(transaction_id,product_id))";
+
+const _imeiSchemaV2 = [
+  '''CREATE TABLE imei_units (id TEXT PRIMARY KEY NOT NULL, product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT, imei1 TEXT NOT NULL CHECK(length(imei1)=15 AND imei1 GLOB '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'), imei2 TEXT CHECK(imei2 IS NULL OR (length(imei2)=15 AND imei2 GLOB '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' AND imei2 != imei1)), cost_paisa INTEGER NOT NULL CHECK(cost_paisa>=0), condition TEXT NOT NULL CHECK(condition IN ('BOX_PACK','USED')), pta_status TEXT CHECK((condition='BOX_PACK' AND pta_status IS NULL) OR (condition='USED' AND (pta_status IS NULL OR pta_status IN ('PTA','NON_PTA','JV','PATCH')))), status TEXT NOT NULL CHECK(status IN ('IN_STOCK','SOLD','LOST','RETURNED')), purchase_tx_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, sale_tx_id TEXT REFERENCES transactions(id) ON DELETE RESTRICT, notes TEXT, created_at_utc TEXT NOT NULL)''',
+  "CREATE UNIQUE INDEX imei_active_1 ON imei_units(imei1) WHERE status='IN_STOCK'",
+  "CREATE UNIQUE INDEX imei_active_2 ON imei_units(imei2) WHERE status='IN_STOCK' AND imei2 IS NOT NULL",
+  'CREATE INDEX imei_units_product_status ON imei_units(product_id,status)',
+  'CREATE INDEX imei_units_imei1 ON imei_units(imei1)',
+  'CREATE INDEX imei_units_imei2 ON imei_units(imei2) WHERE imei2 IS NOT NULL',
+  "CREATE TABLE transaction_imei_links (id TEXT PRIMARY KEY NOT NULL, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, line_id TEXT NOT NULL REFERENCES transaction_lines(id) ON DELETE RESTRICT, imei_unit_id TEXT NOT NULL REFERENCES imei_units(id) ON DELETE RESTRICT, event TEXT NOT NULL CHECK(event IN ('IN','OUT','RETURN_RESTOCK','RETURN_DAMAGED','PURCHASE_RETURN','LOST','REVERSAL')))",
+  'CREATE INDEX tx_imei_tx ON transaction_imei_links(transaction_id)',
+  'CREATE INDEX tx_imei_unit ON transaction_imei_links(imei_unit_id)',
+];
+
+const _schemaV1 = [
   'CREATE TABLE products (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL CHECK(length(trim(name))>0), normalized_name TEXT NOT NULL, code TEXT UNIQUE, category TEXT, default_sale_price_paisa INTEGER NOT NULL CHECK(default_sale_price_paisa>=0), low_stock_threshold INTEGER CHECK(low_stock_threshold>=0), active INTEGER NOT NULL CHECK(active IN (0,1)), created_at_utc TEXT NOT NULL)',
-  'CREATE INDEX product_search ON products(normalized_name)',
+  _productSearchIndex,
   '''CREATE TABLE transactions (id TEXT PRIMARY KEY NOT NULL, operation_id TEXT NOT NULL UNIQUE, sequence INTEGER NOT NULL UNIQUE CHECK(sequence>0), type TEXT NOT NULL CHECK(type IN ('OPENING','PURCHASE','SALE','INVESTMENT','WITHDRAWAL','EXPENSE','INCOME','STOCK_LOSS','CASH_ADJUSTMENT','REVERSAL')), posted_at_utc TEXT NOT NULL, local_day TEXT NOT NULL, total_paisa INTEGER NOT NULL CHECK(total_paisa>=0), note TEXT, invoice_reference TEXT, reverses_id TEXT UNIQUE REFERENCES transactions(id) ON DELETE RESTRICT, reversal_reason TEXT, sales_paisa INTEGER NOT NULL DEFAULT 0, cogs_paisa INTEGER NOT NULL DEFAULT 0, other_income_paisa INTEGER NOT NULL DEFAULT 0, expense_paisa INTEGER NOT NULL DEFAULT 0, stock_loss_paisa INTEGER NOT NULL DEFAULT 0, cash_adjustment_paisa INTEGER NOT NULL DEFAULT 0, investment_paisa INTEGER NOT NULL DEFAULT 0, withdrawal_paisa INTEGER NOT NULL DEFAULT 0, CHECK((type='REVERSAL' AND reverses_id IS NOT NULL AND length(trim(reversal_reason))>0) OR (type!='REVERSAL' AND reverses_id IS NULL AND reversal_reason IS NULL)))''',
-  "CREATE UNIQUE INDEX one_opening ON transactions(type) WHERE type='OPENING'",
-  'CREATE INDEX transaction_day ON transactions(local_day,sequence)',
+  _oneOpeningIndex,
+  _transactionDayIndex,
   'CREATE TABLE transaction_lines (id TEXT PRIMARY KEY NOT NULL, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT, quantity INTEGER NOT NULL CHECK(quantity>0), unit_price_paisa INTEGER NOT NULL CHECK(unit_price_paisa>=0), allocated_freight_paisa INTEGER NOT NULL CHECK(allocated_freight_paisa>=0), revenue_paisa INTEGER NOT NULL CHECK(revenue_paisa>=0), cost_paisa INTEGER NOT NULL CHECK(cost_paisa>=0), UNIQUE(transaction_id,product_id))',
   'CREATE TABLE stock_movements (id TEXT PRIMARY KEY NOT NULL, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT, source_line_id TEXT NOT NULL REFERENCES transaction_lines(id) ON DELETE RESTRICT, quantity_delta INTEGER NOT NULL CHECK(quantity_delta!=0), value_delta_paisa INTEGER NOT NULL)',
   'CREATE INDEX stock_product ON stock_movements(product_id,transaction_id)',
@@ -484,4 +603,22 @@ const _schema = [
   'CREATE INDEX cash_transaction ON cash_movements(transaction_id)',
   'CREATE TABLE product_balances (product_id TEXT PRIMARY KEY NOT NULL REFERENCES products(id) ON DELETE RESTRICT, quantity INTEGER NOT NULL CHECK(quantity>=0), value_paisa INTEGER NOT NULL CHECK(value_paisa>=0), CHECK(quantity!=0 OR value_paisa=0))',
   "CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK(id=1), business_name TEXT NOT NULL, currency TEXT NOT NULL CHECK(currency='PKR'), time_zone TEXT NOT NULL CHECK(time_zone='Asia/Karachi'), opening_completed INTEGER NOT NULL CHECK(opening_completed=1), opening_capital_paisa INTEGER NOT NULL CHECK(opening_capital_paisa>=0), last_backup_at_utc TEXT)",
+];
+
+const _schema = [
+  _productsTableV2,
+  _productSearchIndex,
+  _transactionsTableV2,
+  _oneOpeningIndex,
+  _transactionDayIndex,
+  _transactionLinkedIndex,
+  _transactionLinesTableV2,
+  _transactionLinesOriginalIndex,
+  'CREATE TABLE stock_movements (id TEXT PRIMARY KEY NOT NULL, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT, source_line_id TEXT NOT NULL REFERENCES transaction_lines(id) ON DELETE RESTRICT, quantity_delta INTEGER NOT NULL CHECK(quantity_delta!=0), value_delta_paisa INTEGER NOT NULL)',
+  'CREATE INDEX stock_product ON stock_movements(product_id,transaction_id)',
+  'CREATE TABLE cash_movements (id TEXT PRIMARY KEY NOT NULL, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, signed_amount_paisa INTEGER NOT NULL, category TEXT NOT NULL, reason TEXT)',
+  'CREATE INDEX cash_transaction ON cash_movements(transaction_id)',
+  'CREATE TABLE product_balances (product_id TEXT PRIMARY KEY NOT NULL REFERENCES products(id) ON DELETE RESTRICT, quantity INTEGER NOT NULL CHECK(quantity>=0), value_paisa INTEGER NOT NULL CHECK(value_paisa>=0), CHECK(quantity!=0 OR value_paisa=0))',
+  "CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK(id=1), business_name TEXT NOT NULL, currency TEXT NOT NULL CHECK(currency='PKR'), time_zone TEXT NOT NULL CHECK(time_zone='Asia/Karachi'), opening_completed INTEGER NOT NULL CHECK(opening_completed=1), opening_capital_paisa INTEGER NOT NULL CHECK(opening_capital_paisa>=0), last_backup_at_utc TEXT)",
+  ..._imeiSchemaV2,
 ];

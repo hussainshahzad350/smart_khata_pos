@@ -206,7 +206,8 @@ void main() {
         await expectLater(service.inspect(file), throwsA(anything));
       }
       for (final change in [
-        <String, dynamic>{'schemaVersion': 2},
+        <String, dynamic>{'schemaVersion': 3},
+        <String, dynamic>{'schemaVersion': 1},
         <String, dynamic>{'currency': 'USD'},
         <String, dynamic>{'formatVersion': 9},
       ]) {
