@@ -168,11 +168,11 @@ void main() {
         expect(searchRect.height, greaterThanOrEqualTo(AppTokens.touch));
         final stepper = t.getRect(find.byType(QuantityStepper));
         final input = t.getRect(find.byType(TradePriceField));
-        expect(stepper.size, const Size(112, 40));
+        expect(stepper.size, const Size(112, AppTokens.touch));
         if (scale == 1) {
-          expect(input.height, 40);
+          expect(input.height, AppTokens.touch);
         } else {
-          expect(input.height, greaterThanOrEqualTo(40));
+          expect(input.height, greaterThanOrEqualTo(AppTokens.touch));
         }
         expect(
           t.getSize(find.widgetWithIcon(IconButton, Icons.remove)),

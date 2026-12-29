@@ -214,6 +214,9 @@ abstract final class R {
       "Tracking mode can't be changed after stock movements.";
   static const scanImei = "Scan IMEI";
   static const addImei = "+ IMEI";
+  static const imeiButton = "IMEI";
+  static const addImeiTitle = "Add IMEI";
+  static const addAction = "Add";
   static const addMoreImeis = "Add more";
   static const addImei2 = "+ IMEI 2";
   static const editImei2 = "IMEI 2";

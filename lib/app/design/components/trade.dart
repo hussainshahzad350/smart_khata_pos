@@ -161,7 +161,7 @@ class TradeLineLayout extends StatelessWidget {
   }
 }
 
-class TradePriceField extends StatelessWidget {
+class TradePriceField extends StatefulWidget {
   const TradePriceField({
     super.key,
     required this.controller,
@@ -177,14 +177,47 @@ class TradePriceField extends StatelessWidget {
   final TextInputFormatter formatter;
 
   @override
+  State<TradePriceField> createState() => _TradePriceFieldState();
+}
+
+class _TradePriceFieldState extends State<TradePriceField> {
+  final _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChange);
+  }
+
+  void _onFocusChange() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _focusNode
+      ..removeListener(_onFocusChange)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final p = context.khata;
+    final focused = widget.enabled && _focusNode.hasFocus;
     return Container(
-      constraints: const BoxConstraints(minHeight: 40),
+      constraints: const BoxConstraints(minHeight: AppTokens.touch),
       padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: p.canvas,
-        border: Border.all(color: p.border),
+        color: widget.enabled ? p.canvas : p.bandFill,
+        border: Border.all(
+          color: focused
+              ? p.violet
+              : widget.enabled
+              ? p.border
+              : p.divider,
+          width: focused ? 2 : 1,
+        ),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -193,24 +226,27 @@ class TradePriceField extends StatelessWidget {
             'PKR',
             style: VisualTokens.micro.copyWith(
               fontSize: VisualTokens.pricePrefixSize,
-              color: p.grey,
+              color: widget.enabled ? p.grey : p.disabledControl,
             ),
           ),
           const SizedBox(width: VisualTokens.currencyGap),
           Expanded(
             child: Semantics(
-              label: label,
+              label: widget.label,
               child: TextField(
-                controller: controller,
-                enabled: enabled,
-                onChanged: onChanged,
-                inputFormatters: [formatter],
+                focusNode: _focusNode,
+                controller: widget.controller,
+                enabled: widget.enabled,
+                onChanged: widget.onChanged,
+                inputFormatters: [widget.formatter],
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 textAlign: TextAlign.end,
                 textAlignVertical: TextAlignVertical.center,
-                style: VisualTokens.numStat,
+                style: VisualTokens.numStat.copyWith(
+                  color: widget.enabled ? p.ink : p.disabledControl,
+                ),
                 decoration: null,
               ),
             ),
