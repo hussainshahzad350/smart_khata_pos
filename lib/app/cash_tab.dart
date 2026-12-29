@@ -64,7 +64,10 @@ class CashTab extends StatelessWidget {
       88,
     ),
     children: [
-      if (clockWarning != null) InfoBanner(clockWarning!, warning: true),
+      if (clockWarning != null) ...[
+        InfoBanner(clockWarning!, warning: true),
+        const SizedBox(height: AppTokens.gap),
+      ],
       SectionCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

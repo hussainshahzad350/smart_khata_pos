@@ -588,7 +588,13 @@ class _LinkedReturnRow extends StatelessWidget {
                             ),
                           ),
                         ),
-                        Icon(Icons.chevron_right, color: p.grey, size: 18),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.chevron_left
+                              : Icons.chevron_right,
+                          color: p.grey,
+                          size: 18,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -639,7 +645,13 @@ class _LinkedReturnRow extends StatelessWidget {
                       child: amount,
                     ),
                     const SizedBox(width: 4),
-                    Icon(Icons.chevron_right, color: p.grey, size: 18),
+                    Icon(
+                      Directionality.of(context) == TextDirection.rtl
+                          ? Icons.chevron_left
+                          : Icons.chevron_right,
+                      color: p.grey,
+                      size: 18,
+                    ),
                   ],
                 ),
         ),

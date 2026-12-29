@@ -470,7 +470,12 @@ class _CashPageState extends State<CashPage> {
                   if (widget.kind == CashKind.adjustment &&
                       availableCash != null) ...[
                     const Text('Recorded cash'),
-                    MoneyText(availableCash!, size: 32, color: p.violet),
+                    AmountText(
+                      availableCash!,
+                      size: AppTokens.heroAmount,
+                      color: p.violet,
+                      textAlign: TextAlign.start,
+                    ),
                     const SizedBox(height: 16),
                   ],
                   if (!loss && widget.kind == CashKind.expense) ...[
