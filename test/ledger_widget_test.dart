@@ -190,6 +190,8 @@ void main() {
       150,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('View transactions'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('View transactions'));
     await tester.pumpAndSettle();
     expect(find.byType(HistoryRedesign), findsOneWidget);

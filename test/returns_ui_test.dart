@@ -113,10 +113,10 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Cancel entry'), findsNothing);
-      expect(find.text('Return / Reverse'), findsOneWidget);
+      expect(find.text('Return items'), findsOneWidget);
 
       // Open Return / Reverse sheet for partial RESTOCK return (1 cable).
-      await t.tap(find.text('Return / Reverse'));
+      await t.tap(find.text('Return items'));
       await t.pumpAndSettle();
       expect(find.text('Return items · S001'), findsOneWidget);
       expect(
@@ -183,12 +183,12 @@ void main() {
       await t.pump(const Duration(seconds: 5));
       await t.pumpAndSettle();
       await t.scrollUntilVisible(
-        find.text('Return / Reverse'),
+        find.text('Return items'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
       await t.pumpAndSettle();
-      await t.tap(find.text('Return / Reverse'));
+      await t.tap(find.text('Return items'));
       await t.pumpAndSettle();
       expect(find.text('Sold 2 · Returned 1 · 1 left'), findsOneWidget);
 
@@ -226,7 +226,7 @@ void main() {
 
       expect(find.text('Returned'), findsOneWidget);
       expect(find.text('Linked returns (2)'), findsOneWidget);
-      expect(find.text('Return / Reverse'), findsNothing);
+      expect(find.text('Return items'), findsNothing);
 
       // Open SR002 and check Damaged / Loss disposition chips.
       await t.scrollUntilVisible(
@@ -272,7 +272,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.tap(find.text('Return / Reverse'));
+      await t.tap(find.text('Return items'));
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Increase quantity Earbuds'));
       await t.pumpAndSettle();
@@ -326,9 +326,9 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Cancel entry'), findsNothing);
-      expect(find.text('Return / Reverse'), findsOneWidget);
+      expect(find.text('Return items'), findsOneWidget);
 
-      await t.tap(find.text('Return / Reverse'));
+      await t.tap(find.text('Return items'));
       await t.pumpAndSettle();
       expect(find.text('Return purchase · P001'), findsOneWidget);
       expect(find.text('Only 2 in stock — 1 already sold'), findsOneWidget);
@@ -371,11 +371,11 @@ void main() {
 
       // Re-open Return / Reverse: now 0 stock left on remaining lines -> blocked banner.
       await t.scrollUntilVisible(
-        find.text('Return / Reverse'),
+        find.text('Return items'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await t.tap(find.text('Return / Reverse'));
+      await t.tap(find.text('Return items'));
       await t.pumpAndSettle();
       expect(
         find.text(
@@ -440,7 +440,7 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Not enough cash. Available PKR 200.'), findsOneWidget);
-      await t.tap(find.text('Return / Reverse'));
+      await t.tap(find.text('Reverse entry'));
       await t.pumpAndSettle();
       expect(find.text('Cash before'), findsOneWidget);
       expect(find.text('Reversal impact'), findsOneWidget);
@@ -465,7 +465,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.tap(find.text('Return / Reverse'));
+      await t.tap(find.text('Reverse entry'));
       await t.pumpAndSettle();
       expect(find.text('Cash before'), findsOneWidget);
       expect(find.text('Cash after'), findsOneWidget);
@@ -498,7 +498,7 @@ void main() {
         find.text('Only 2 pieces of Adapter currently in stock.'),
         findsOneWidget,
       );
-      await t.tap(find.text('Return / Reverse'));
+      await t.tap(find.text('Reverse entry'));
       await t.pumpAndSettle();
       expect(find.text('Stock to remove'), findsOneWidget);
       expect(find.text('Adapter × 3'), findsOneWidget);
@@ -536,7 +536,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.tap(find.text('Return / Reverse'));
+      await t.tap(find.text('Reverse entry'));
       await t.pumpAndSettle();
       expect(find.text('Stock to remove'), findsOneWidget);
       expect(find.text('Adapter × 2'), findsOneWidget);
@@ -867,7 +867,7 @@ void main() {
 
             final returnAction = find.widgetWithText(
               OutlinedButton,
-              'Return / Reverse',
+              'Return items',
             );
             await t.scrollUntilVisible(
               returnAction,

@@ -187,7 +187,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(find.text('Return / Reverse'), findsOneWidget);
+      expect(find.text('Reverse entry'), findsOneWidget);
       expect(find.text('Cancel entry'), findsNothing);
       await t.pumpWidget(const SizedBox());
 
@@ -203,7 +203,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Cancel entry'), findsNothing);
-      expect(find.text('Return / Reverse'), findsNothing);
+      expect(find.text('Return items'), findsNothing);
       await t.pumpWidget(const SizedBox());
 
       final opening = (await db.history()).last.read<String>('id');
@@ -215,7 +215,7 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Cancel entry'), findsNothing);
-      expect(find.text('Return / Reverse'), findsNothing);
+      expect(find.text('Return items'), findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );

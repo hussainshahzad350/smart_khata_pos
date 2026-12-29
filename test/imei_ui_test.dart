@@ -246,10 +246,7 @@ void main() {
       // Invalid Luhn on Used shows warning with explicit 'Use anyway' override.
       emitCode!(badLuhn);
       await t.pumpAndSettle();
-      expect(
-        find.textContaining('IMEI checksum warning on Used phone.'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Check IMEI digits.'), findsOneWidget);
       expect(find.text('Use anyway'), findsOneWidget);
       await t.tap(find.text('Use anyway'));
       await t.pumpAndSettle();
@@ -343,7 +340,7 @@ void main() {
         _invalidLuhnImei(1),
       );
       await t.pumpAndSettle();
-      expect(find.text('Invalid IMEI checksum for Box Pack.'), findsOneWidget);
+      expect(find.text('Invalid IMEI digits for Box Pack.'), findsOneWidget);
       expect(
         t
             .widget<FilledButton>(find.widgetWithText(FilledButton, 'Add'))
@@ -916,7 +913,7 @@ void main() {
       await t.pumpAndSettle();
 
       await t.enterText(
-        find.widgetWithText(TextField, 'Search name, code, or IMEI'),
+        find.widgetWithText(TextField, 'Name, code, or IMEI'),
         u2Imei2.substring(9),
       );
       await t.pumpAndSettle();

@@ -115,7 +115,7 @@ void main() {
         _invalidLuhnImei(10),
       );
       await t.pumpAndSettle();
-      expect(find.text('Invalid IMEI checksum for Box Pack.'), findsOneWidget);
+      expect(find.text('Invalid IMEI digits for Box Pack.'), findsOneWidget);
       expect(
         t
             .widget<FilledButton>(find.widgetWithText(FilledButton, 'Add'))
@@ -178,7 +178,7 @@ void main() {
         _invalidLuhnImei(20),
       );
       await t.pumpAndSettle();
-      expect(find.text('Invalid IMEI checksum for Box Pack.'), findsOneWidget);
+      expect(find.text('Invalid IMEI digits for Box Pack.'), findsOneWidget);
       expect(
         t
             .widget<FilledButton>(find.widgetWithText(FilledButton, 'Done'))
