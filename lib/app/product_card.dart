@@ -34,7 +34,7 @@ class ProductCard extends StatelessWidget {
             tone: archived
                 ? StatusTone.neutral
                 : q == 0
-                ? StatusTone.negative
+                ? StatusTone.error
                 : StatusTone.caution,
           )
         : null;
@@ -42,8 +42,8 @@ class ProductCard extends StatelessWidget {
         ? Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: context.khata.surfaceVariant,
-              borderRadius: BorderRadius.circular(AppTokens.radiusChip),
+              color: context.khata.divider,
+              borderRadius: BorderRadius.circular(AppTokens.innerGap),
             ),
             child: Text(
               'IMEI',
@@ -62,8 +62,9 @@ class ProductCard extends StatelessWidget {
     );
     final qtyText = Text(
       tracksImei ? '$q ${q == 1 ? 'unit' : 'units'}' : R.pieces(q),
-      style: Theme.of(context).textTheme.bodySmall
-          ?.copyWith(color: context.khata.grey),
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(color: context.khata.grey),
     );
     final price = AmountText(
       product.read<int>('default_sale_price_paisa'),

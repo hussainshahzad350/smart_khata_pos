@@ -66,8 +66,9 @@ class _TransactionDetail extends ConsumerWidget {
       );
       if (saved == true && context.mounted) {
         ref.invalidate(transactionDetailProvider(key));
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text(R.entryCancelled)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text(R.entryCancelled)));
       }
     }
 
@@ -215,11 +216,7 @@ class _TransactionDetail extends ConsumerWidget {
                       minimumSize: const Size(0, AppTokens.touch),
                     ),
                     onPressed: () => openReturnOrReverse(d),
-                    child: Text(
-                      d.canCancel && d.canReturn
-                          ? R.returnItems
-                          : R.returnOrReverse,
-                    ),
+                    child: Text(d.canReturn ? R.returnItems : 'Reverse entry'),
                   ),
                 if (d.canCancel)
                   TextButton(
@@ -406,9 +403,9 @@ class _TransactionDetail extends ConsumerWidget {
                                     Expanded(
                                       child: Text(
                                         R.saleProfitLabel,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodySmall,
                                       ),
                                     ),
                                     Text(
@@ -1069,7 +1066,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
             _SummaryBox(
               children: [
                 MoneyRow(
-                  label: R.cashRefund,
+                  label: _isSale ? R.cashRefund : 'Supplier refund',
                   amount: refund,
                   numberStyle: VisualTokens.numRow.copyWith(
                     fontWeight: AppTokens.weightBold,

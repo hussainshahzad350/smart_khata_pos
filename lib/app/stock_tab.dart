@@ -188,16 +188,19 @@ class StockTab extends StatelessWidget {
             hintText: isArchivedTab ? 'Name or code' : 'Name, code, or IMEI',
             prefixIcon: const Icon(Icons.search),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppTokens.radiusPill),
+              borderRadius: BorderRadius.circular(999),
               borderSide: BorderSide.none,
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppTokens.radiusPill),
+              borderRadius: BorderRadius.circular(999),
               borderSide: BorderSide.none,
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppTokens.radiusPill),
-              borderSide: BorderSide(color: context.khata.brand, width: 1.5),
+              borderRadius: BorderRadius.circular(999),
+              borderSide: BorderSide(
+                color: context.khata.brandText,
+                width: 1.5,
+              ),
             ),
             contentPadding: const EdgeInsetsDirectional.symmetric(
               horizontal: AppTokens.gap,

@@ -58,10 +58,10 @@ Future<void> showInfoSheet(
     builder: (ctx) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
-          AppTokens.screenPadding,
+          AppTokens.gap,
           0,
-          AppTokens.screenPadding,
-          AppTokens.screenPadding,
+          AppTokens.gap,
+          AppTokens.gap,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
