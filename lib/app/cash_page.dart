@@ -2,10 +2,12 @@ import 'reports_page.dart';
 import 'design.dart';
 import 'redesign_models.dart';
 import 'redesign_widgets.dart' show MoneyInputFormatter, editableMoney;
+
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
+
 import '../core/finance.dart';
 import '../data/shop_database.dart';
 import '../l10n/redesign_strings.dart';
@@ -97,9 +99,8 @@ class _CashPageState extends State<CashPage> {
       _selectedImeiIds.clear();
     });
     try {
-      final units = await RedesignQueries(
-        widget.db,
-      ).inStockImeiUnits(productId);
+      final units = await RedesignQueries(widget.db)
+          .inStockImeiUnits(productId);
       if (mounted && seq == _imeiLoadSeq) {
         setState(() {
           _inStockImeis = units;
@@ -226,10 +227,7 @@ class _CashPageState extends State<CashPage> {
         };
       }
       if (widget.kind == CashKind.adjustment && delta == 0) {
-        setState(
-          () => error =
-              'Count matches recorded cash. No financial entry is needed.',
-        );
+        setState(() => error = 'Matches recorded cash — nothing to save.');
         return;
       }
       final effectiveCategory = _effectiveCategory();
@@ -261,12 +259,12 @@ class _CashPageState extends State<CashPage> {
                     CashKind.withdrawal => 'Review withdrawal',
                     CashKind.expense => 'Review expense',
                     CashKind.income => 'Review income',
-                    CashKind.adjustment => 'Review cash differences',
+                    CashKind.adjustment => 'Review cash difference',
                   },
             amountLabel: loss
                 ? 'Stock loss at cost'
                 : widget.kind == CashKind.adjustment
-                ? 'Cash differences'
+                ? 'Cash difference'
                 : 'Amount',
             amount: loss ? -effect : delta,
             rows: {
@@ -296,6 +294,7 @@ class _CashPageState extends State<CashPage> {
                       AmountText(
                         entry.value,
                         size: AppTokens.body,
+                        signed: entry.key == 'Profit change',
                         textAlign: TextAlign.start,
                       ),
                     ],
@@ -320,7 +319,7 @@ class _CashPageState extends State<CashPage> {
                     );
               return SavedReceipt(
                 loss ? 'Stock loss saved' : 'Entry saved',
-                loss ? 'Stock and profit updated' : 'Cash entry recorded',
+                '',
                 {
                   'Cash available': await widget.db.cash(),
                   AppStrings.stockValue: await widget.db.stock(),
@@ -438,6 +437,21 @@ class _CashPageState extends State<CashPage> {
       canPop: !saving,
       child: KhataScaffold(
         title: loss ? 'Record stock loss' : cashLabel(widget.kind!),
+        actions: [
+          if (loss || widget.kind != CashKind.income)
+            InfoButton(
+              title: loss ? 'About stock loss' : 'How this works',
+              body: loss
+                  ? 'Remove missing or damaged pieces at recorded stock cost. Cash stays the same.'
+                  : switch (widget.kind!) {
+                      CashKind.investment => 'New owner money increases capital. Reinvested sale receipts are already cash.',
+                      CashKind.withdrawal => 'Personal withdrawals reduce capital without reducing profit.',
+                      CashKind.expense => 'Operating expense reduces cash and profit. Add purchase freight on the Buy screen.',
+                      CashKind.adjustment => 'Enter actual cash counted. Any shortage or surplus changes recorded profit.',
+                      CashKind.income => '',
+                    },
+            ),
+        ],
         footer: PrimaryButton(
           onPressed: saving || (loss && lossProducts.isEmpty) ? null : save,
           child: Text(saving ? 'Saving…' : 'Review entry'),
@@ -446,8 +460,7 @@ class _CashPageState extends State<CashPage> {
             ? const SingleChildScrollView(
                 child: EmptyMessage(
                   title: 'No stock in hand',
-                  message:
-                      'Only products with available stock can be recorded as stock loss.',
+                  message: 'Only products with available stock can be recorded as stock loss.',
                   icon: Icons.inventory_2_outlined,
                 ),
               )
@@ -460,23 +473,13 @@ class _CashPageState extends State<CashPage> {
                     MoneyText(availableCash!, size: 32, color: p.violet),
                     const SizedBox(height: 16),
                   ],
-                  Text(
-                    loss
-                        ? 'Remove missing or damaged pieces at recorded stock cost. Cash stays the same.'
-                        : switch (widget.kind!) {
-                            CashKind.investment =>
-                              'New owner money increases capital. Reinvested sale receipts are already cash.',
-                            CashKind.withdrawal =>
-                              'Personal withdrawals reduce capital without reducing profit.',
-                            CashKind.expense =>
-                              'Operating expense reduces cash and profit. Purchase freight belongs on the purchase.',
-                            CashKind.income =>
-                              'Optional other income is separate from accessory sales.',
-                            CashKind.adjustment =>
-                              'Enter actual cash counted. Any shortage or surplus changes recorded profit.',
-                          },
-                  ),
-                  const SizedBox(height: 16),
+                  if (!loss && widget.kind == CashKind.expense) ...[
+                    Text(
+                      'Add purchase freight on the Buy screen.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (loss)
                     DropdownButtonFormField<String>(
                       isExpanded: true,

@@ -85,7 +85,6 @@ class CashTab extends StatelessWidget {
       ActionRow(
         icon: Icons.calculate_outlined,
         title: 'Count cash',
-        subtitle: 'Compare counted cash with your records',
         onTap: () => onOpenCash(CashKind.adjustment),
       ),
     ],

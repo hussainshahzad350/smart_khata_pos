@@ -1,9 +1,12 @@
 import '../core/display_dates.dart';
 import 'design.dart';
+
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+
 import '../data/backup_service.dart';
 import '../data/shop_database.dart';
 
@@ -169,8 +172,7 @@ class _BackupPageState extends State<BackupPage> {
       if (mounted) {
         setState(() {
           messageIsError = true;
-          message =
-              'Backup could not be exported. Check free space and try again. Current records are unchanged.';
+          message = 'Backup could not be exported. Check free space and try again. Current records are unchanged.';
         });
       }
     } finally {
@@ -204,8 +206,7 @@ class _BackupPageState extends State<BackupPage> {
       if (mounted) {
         setState(() {
           messageIsError = true;
-          message =
-              'Backup could not be shared. Check free space and try again. Current records are unchanged.';
+          message = 'Backup could not be shared. Check free space and try again. Current records are unchanged.';
         });
       }
     } finally {
@@ -219,8 +220,7 @@ class _BackupPageState extends State<BackupPage> {
   Future<void> restore() async {
     setState(() {
       busy = true;
-      message =
-          'Choose a Smart Khata backup. Current records stay in place during validation.';
+      message = 'Choose a Smart Khata backup. Current records stay in place during validation.';
       messageIsError = false;
     });
     File? imported;
@@ -291,8 +291,7 @@ class _BackupPageState extends State<BackupPage> {
         if (mounted) {
           setState(() {
             messageIsError = true;
-            message =
-                'Restore stopped: the file is unsupported, damaged or cannot be safely restored. Current records are unchanged.';
+            message = 'Restore stopped: the file is unsupported, damaged or cannot be safely restored. Current records are unchanged.';
           });
         }
       }
@@ -635,23 +634,8 @@ class RestoreReviewPage extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                Text('File check · Passed'),
-                SizedBox(height: 4),
-                Text('Safety copy · Created'),
-                Divider(height: 24),
-                Text(
-                  'All current products, history, settings and balances will be replaced. Your current records have a verified safety backup. Export it from Safety backups.',
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
           const InfoBanner(
-            'If replacement fails, recovery retains the previous records. Success opens Home.',
+            'Replaces all records. A safety copy is saved first.',
             warning: true,
           ),
         ],

@@ -118,7 +118,6 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
               labelText: 'Opening cash (PKR)',
               floatingLabelBehavior: FloatingLabelBehavior.always,
               hintText: '0',
-              helperText: 'Enter actual cash, including zero.',
               helperMaxLines: 3,
             ),
           ),
@@ -249,8 +248,7 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
             before: 0,
             after: cashPaisa,
             confirmLabel: 'Confirm opening',
-            note:
-                'Opening setup can be posted only once. Check these actual balances before recording purchases.',
+            note: 'Opening setup can be posted only once. Check these actual balances before recording purchases.',
             onConfirm: () async {
               await ref
                   .read(databaseProvider)
@@ -267,9 +265,7 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => error = e is FormatException
-              ? e.message
-              : 'Opening was not saved. Your details are still here. Please retry.',
+          () => error = e is FormatException ? e.message : 'Opening was not saved. Your details are still here. Please retry.',
         );
       }
     } finally {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/display_dates.dart';
 import '../../ledger_events.dart';
 import '../tokens.dart';
@@ -140,7 +141,7 @@ String? extractCleanLedgerError(Object error) {
     return 'IMEI is already in stock.';
   }
   if (trimmed.startsWith('Invalid IMEI checksum for Box Pack')) {
-    return 'Invalid IMEI checksum for Box Pack.';
+    return 'Invalid IMEI digits for Box Pack.';
   }
   return isUserSafeLedgerMessage(trimmed) ? trimmed : null;
 }

@@ -1,7 +1,9 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+
 import 'design.dart';
 
 /// Device preference, deliberately outside the ledger and its backup format.
@@ -93,7 +95,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                const Text('Choose a theme for this device.'),
                 const SizedBox(height: 16),
                 for (final option in ThemeMode.values)
                   ListTile(

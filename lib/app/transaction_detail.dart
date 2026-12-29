@@ -1,9 +1,11 @@
 import '../core/display_dates.dart';
 import '../core/finance.dart';
 import '../l10n/redesign_strings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../data/shop_database.dart';
 import '../data/trade.dart';
 import 'customer_receipt.dart';
@@ -64,9 +66,8 @@ class _TransactionDetail extends ConsumerWidget {
       );
       if (saved == true && context.mounted) {
         ref.invalidate(transactionDetailProvider(key));
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text(R.entryCancelled)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text(R.entryCancelled)));
       }
     }
 
@@ -405,9 +406,9 @@ class _TransactionDetail extends ConsumerWidget {
                                     Expanded(
                                       child: Text(
                                         R.saleProfitLabel,
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.bodySmall,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
                                       ),
                                     ),
                                     Text(
@@ -724,10 +725,7 @@ class _CancelEntrySheetState extends ConsumerState<CancelEntrySheet> {
           controller: reason,
           enabled: !busy,
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            labelText: R.reason,
-            helperText: R.required,
-          ),
+          decoration: const InputDecoration(labelText: R.reason),
         ),
         const SizedBox(height: AppTokens.compactGap),
         Text(
@@ -1132,10 +1130,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
             DropdownButtonFormField<String>(
               isExpanded: true,
               initialValue: _selectedReturnReason,
-              decoration: const InputDecoration(
-                labelText: R.returnReason,
-                helperText: R.required,
-              ),
+              decoration: const InputDecoration(labelText: R.returnReason),
               items: [
                 for (final option in kReturnReasonOptions)
                   DropdownMenuItem(
@@ -1161,7 +1156,6 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
                   labelText: R.returnReasonOther,
-                  helperText: R.required,
                 ),
               ),
             ],
@@ -1170,10 +1164,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
               controller: _reason,
               enabled: !_busy && d.reverseBlockedReason == null,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: R.reversalReason,
-                helperText: R.required,
-              ),
+              decoration: const InputDecoration(labelText: R.reversalReason),
             ),
           if (_error != null) ...[
             const SizedBox(height: AppTokens.compactGap),
