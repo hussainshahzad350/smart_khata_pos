@@ -524,6 +524,7 @@ class TransactionDetail {
     List<String?> itemDispositions = const [],
     List<List<ImeiUnitView>> itemImeiUnits = const [],
     List<int> itemCosts = const [],
+    this.returnProfitAdjustmentPaisa = 0,
   }) : items = List.unmodifiable(items),
        linkedReturns = List.unmodifiable(linkedReturns),
        returnableLines = List.unmodifiable(returnableLines),
@@ -534,7 +535,11 @@ class TransactionDetail {
        ]),
        itemCosts = List.unmodifiable(itemCosts);
   final String id, type, number, day, time;
-  final int total, freight, availableCash, reversalCashImpact;
+  final int total,
+      freight,
+      availableCash,
+      reversalCashImpact,
+      returnProfitAdjustmentPaisa;
   final List<ReceiptLine> items;
   final bool cancelled, stockOnly;
   final String? note,
@@ -558,11 +563,13 @@ class TransactionDetail {
   /// Owner-only per-line cost in paisa (parallel to [items]).
   final List<int> itemCosts;
 
-  /// Owner-only exact profit for a sale (`null` for non-sales).
+  /// Owner-only exact profit for a sale (`null` for non-sales), adjusted for active returns.
   int? get saleProfitPaisa {
     if (type != 'SALE' || itemCosts.length != items.length) return null;
     final cost = itemCosts.fold(BigInt.zero, (s, c) => s + BigInt.from(c));
-    return checkedSigned(BigInt.from(total) - cost);
+    return checkedSigned(
+      BigInt.from(total) - cost + BigInt.from(returnProfitAdjustmentPaisa),
+    );
   }
 
   String get title => recordLabel(type, existingStock: stockOnly);
@@ -1020,6 +1027,20 @@ class RedesignQueries {
       }
     }
 
+    var returnProfitAdjBig = BigInt.zero;
+    if (type == 'SALE') {
+      for (final lr in rawLinkedReturns) {
+        if (lr.read<int>('cancelled') == 0 &&
+            lr.read<String>('type') == 'SALE_RETURN') {
+          returnProfitAdjBig +=
+              BigInt.from(lr.read<int>('sales_paisa')) -
+              BigInt.from(lr.read<int>('cogs_paisa')) -
+              BigInt.from(lr.read<int>('stock_loss_paisa'));
+        }
+      }
+    }
+    final returnProfitAdjustmentPaisa = checkedSigned(returnProfitAdjBig);
+
     return TransactionDetail(
       id: id,
       type: type,
@@ -1049,6 +1070,7 @@ class RedesignQueries {
       itemDispositions: itemDispositions,
       itemImeiUnits: itemImeiUnits,
       itemCosts: itemCosts,
+      returnProfitAdjustmentPaisa: returnProfitAdjustmentPaisa,
     );
   }
 
@@ -1063,23 +1085,30 @@ class RedesignQueries {
     final conditions = <String>[];
     final args = <Variable>[];
     if (filter != null) {
-      final types = switch (filter) {
-        'SALE' => ['SALE', 'SALE_RETURN'],
-        'PURCHASE' => ['PURCHASE', 'PURCHASE_RETURN'],
-        'CASH' => [
-          'EXPENSE',
-          'INCOME',
-          'INVESTMENT',
-          'WITHDRAWAL',
-          'CASH_ADJUSTMENT',
-        ],
-        'STOCK' => ['STOCK_LOSS', 'OPENING'],
-        _ => [filter],
-      };
-      conditions.add(
-        "COALESCE(o.type,t.type) IN (${List.filled(types.length, '?').join(',')})",
-      );
-      args.addAll(types.map(Variable.new));
+      switch (filter) {
+        case 'CASH':
+          conditions.add(
+            "(COALESCE(o.type,t.type) IN ('EXPENSE','INCOME','WITHDRAWAL','CASH_ADJUSTMENT') "
+            "OR (COALESCE(o.type,t.type)='INVESTMENT' "
+            "AND NOT EXISTS(SELECT 1 FROM transaction_lines l WHERE l.transaction_id=COALESCE(o.id,t.id))))",
+          );
+        case 'STOCK':
+          conditions.add(
+            "(COALESCE(o.type,t.type) IN ('STOCK_LOSS','OPENING') "
+            "OR (COALESCE(o.type,t.type)='INVESTMENT' "
+            "AND EXISTS(SELECT 1 FROM transaction_lines l WHERE l.transaction_id=COALESCE(o.id,t.id))))",
+          );
+        default:
+          final types = switch (filter) {
+            'SALE' => ['SALE', 'SALE_RETURN'],
+            'PURCHASE' => ['PURCHASE', 'PURCHASE_RETURN'],
+            _ => [filter],
+          };
+          conditions.add(
+            "COALESCE(o.type,t.type) IN (${List.filled(types.length, '?').join(',')})",
+          );
+          args.addAll(types.map(Variable.new));
+      }
     }
     if (beforeSequence != null) {
       conditions.add('t.sequence<?');

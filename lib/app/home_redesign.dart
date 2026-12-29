@@ -45,10 +45,14 @@ class ProfitVisibilityController extends Notifier<bool> {
   @override
   bool build() {
     final version = revision;
-    ref.read(profitVisibilityStoreProvider).read().then((v) {
-      if (ref.mounted && version == revision) state = v;
-    });
-    return true;
+    ref
+        .read(profitVisibilityStoreProvider)
+        .read()
+        .then((v) {
+          if (ref.mounted && version == revision) state = v;
+        })
+        .catchError((_) {});
+    return false;
   }
 
   Future<void> toggle() async {
@@ -100,27 +104,34 @@ class HomeRedesign extends ConsumerWidget {
     );
     final statMicro = micro.copyWith(color: VisualTokens.onHeroStatLabel);
     final date = readableDate(karachiDay(instant), includeWeekday: true);
-    final eye = IconButton(
-      tooltip: visible ? R.hideProfit : R.showProfit,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-      onPressed: () async {
-        try {
-          await ref.read(profitVisibilityProvider.notifier).toggle();
-        } catch (_) {
-          if (context.mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text(R.preferenceError)));
-          }
+    Future<void> onToggleProfit() async {
+      try {
+        await ref.read(profitVisibilityProvider.notifier).toggle();
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text(R.preferenceError)));
         }
-      },
-      icon: Icon(
-        visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-        size: VisualTokens.eyeIconSize,
-        color: VisualTokens.onHero,
-      ),
-    );
+      }
+    }
+
+    Widget buildEyeButton({EdgeInsetsGeometry padding = EdgeInsets.zero}) =>
+        IconButton(
+          tooltip: visible ? R.hideProfit : R.showProfit,
+          padding: padding,
+          constraints: const BoxConstraints.tightFor(
+            width: AppTokens.touch,
+            height: AppTokens.touch,
+          ),
+          onPressed: onToggleProfit,
+          icon: Icon(
+            visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+            size: VisualTokens.eyeIconSize,
+            color: VisualTokens.onHero,
+          ),
+        );
+
     double profitLabelWidth() {
       final painter = TextPainter(
         text: TextSpan(text: R.profitToday.toUpperCase(), style: statMicro),
@@ -132,14 +143,6 @@ class HomeRedesign extends ConsumerWidget {
       return width;
     }
 
-    Widget profitEye(double labelWidth) => PositionedDirectional(
-      start:
-          labelWidth +
-          VisualTokens.eyeGap +
-          (VisualTokens.eyeIconSize - AppTokens.touch) / 2,
-      top: 10 + (22 - AppTokens.touch) / 2,
-      child: eye,
-    );
     Widget stat(String label, int amount, {bool profit = false}) {
       final caption = Text(label.toUpperCase(), style: statMicro);
       final value = profit && !visible
@@ -166,12 +169,33 @@ class HomeRedesign extends ConsumerWidget {
           ],
         );
       }
-      final content = Column(
+      if (large && profit) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    label.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: statMicro,
+                  ),
+                ),
+                buildEyeButton(),
+              ],
+            ),
+            Align(alignment: AlignmentDirectional.centerStart, child: value),
+          ],
+        );
+      }
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: EdgeInsetsDirectional.only(
-              end: profit && !large ? VisualTokens.profitEyeReserve : 0,
+              end: profit ? VisualTokens.profitEyeReserve : 0,
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -183,31 +207,6 @@ class HomeRedesign extends ConsumerWidget {
           value,
         ],
       );
-      if (large && profit) {
-        return LayoutBuilder(
-          builder: (context, bounds) {
-            final maxWidth = (bounds.maxWidth - AppTokens.touch).clamp(
-              0.0,
-              double.infinity,
-            );
-            final width = profitLabelWidth().clamp(0.0, maxWidth);
-            return Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(top: 10, bottom: 8),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: SizedBox(width: width, child: content),
-                  ),
-                ),
-                profitEye(width),
-              ],
-            );
-          },
-        );
-      }
-      return content;
     }
 
     final stats = [
@@ -246,6 +245,7 @@ class HomeRedesign extends ConsumerWidget {
             color: p.info,
             borderRadius: BorderRadius.circular(AppTokens.radius),
             child: InkWell(
+              borderRadius: BorderRadius.circular(AppTokens.radius),
               onTap: onInfo,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: AppTokens.touch),
@@ -380,7 +380,17 @@ class HomeRedesign extends ConsumerWidget {
                                 padding: const EdgeInsetsDirectional.symmetric(
                                   vertical: 10,
                                 ),
-                                child: Column(children: stats),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    stats[0],
+                                    const SizedBox(height: 6),
+                                    stats[1],
+                                    const SizedBox(height: 6),
+                                    stats[2],
+                                  ],
+                                ),
                               )
                             : LayoutBuilder(
                                 builder: (context, bounds) {
@@ -396,8 +406,39 @@ class HomeRedesign extends ConsumerWidget {
                                           .clamp(0.0, double.infinity);
                                   final profitStart =
                                       columnWidth + VisualTokens.statGap;
+                                  final desiredIconStart =
+                                      profitStart +
+                                      profitLabelWidth().clamp(
+                                        0.0,
+                                        maxProfitLabel,
+                                      ) +
+                                      VisualTokens.eyeGap;
+                                  final maxButtonOffset =
+                                      (columnWidth - AppTokens.touch).clamp(
+                                        0.0,
+                                        double.infinity,
+                                      );
+                                  final buttonStart =
+                                      (desiredIconStart +
+                                              (VisualTokens.eyeIconSize -
+                                                      AppTokens.touch) /
+                                                  2)
+                                          .clamp(
+                                            profitStart,
+                                            profitStart + maxButtonOffset,
+                                          );
+                                  final maxIconPad =
+                                      AppTokens.touch -
+                                      VisualTokens.eyeIconSize;
+                                  final iconPadStart =
+                                      (desiredIconStart - buttonStart).clamp(
+                                        0.0,
+                                        maxIconPad,
+                                      );
+                                  final iconPadEnd = maxIconPad - iconPadStart;
+                                  const iconPadTop = 8.5;
+                                  final iconPadBottom = maxIconPad - iconPadTop;
                                   return Stack(
-                                    clipBehavior: Clip.none,
                                     children: [
                                       ConstrainedBox(
                                         constraints: const BoxConstraints(
@@ -428,18 +469,17 @@ class HomeRedesign extends ConsumerWidget {
                                         ),
                                       ),
                                       PositionedDirectional(
-                                        start:
-                                            profitStart +
-                                            profitLabelWidth().clamp(
-                                              0.0,
-                                              maxProfitLabel,
-                                            ) +
-                                            VisualTokens.eyeGap +
-                                            (VisualTokens.eyeIconSize -
-                                                    AppTokens.touch) /
-                                                2,
-                                        top: 10 + (11 - AppTokens.touch) / 2,
-                                        child: eye,
+                                        start: buttonStart,
+                                        top: 0,
+                                        child: buildEyeButton(
+                                          padding:
+                                              EdgeInsetsDirectional.fromSTEB(
+                                                iconPadStart,
+                                                iconPadTop,
+                                                iconPadEnd,
+                                                iconPadBottom,
+                                              ),
+                                        ),
                                       ),
                                     ],
                                   );
@@ -466,7 +506,7 @@ class HomeRedesign extends ConsumerWidget {
                     foregroundColor: VisualTokens.onHero,
                     textStyle: VisualTokens.actionText,
                   ),
-                  child: const _HomeAction(R.sell),
+                  child: const _HomeAction(R.sell, Icons.shopping_bag_outlined),
                 ),
               ),
             ),
@@ -482,7 +522,7 @@ class HomeRedesign extends ConsumerWidget {
                     side: BorderSide(color: p.violet, width: 1.5),
                     textStyle: VisualTokens.actionText,
                   ),
-                  child: const _HomeAction(R.buy),
+                  child: const _HomeAction(R.buy, Icons.download_outlined),
                 ),
               ),
             ),
@@ -523,14 +563,15 @@ class HomeRedesign extends ConsumerWidget {
 }
 
 class _HomeAction extends StatelessWidget {
-  const _HomeAction(this.label);
+  const _HomeAction(this.label, this.icon);
   final String label;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      const Icon(Icons.add, size: 20),
+      Icon(icon, size: 20),
       const SizedBox(width: 6),
       Flexible(
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),

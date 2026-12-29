@@ -415,6 +415,7 @@ class _ReceiptViewState extends ConsumerState<_ReceiptView> {
       final current = await ref
           .read(redesignQueriesProvider(widget.db))
           .receipt(widget.id);
+      if (!mounted) return;
       if (current.cancelled) {
         ref.invalidate(receiptDataProvider(record));
         return;
@@ -424,12 +425,22 @@ class _ReceiptViewState extends ConsumerState<_ReceiptView> {
         await service.text(current.text);
       } else {
         await WidgetsBinding.instance.endOfFrame;
-        final boundary =
-            boundaryKey.currentContext!.findRenderObject()!
-                as RenderRepaintBoundary;
-        captured = await boundary.toImage(pixelRatio: AppTokens.receiptRatio);
+        if (!mounted) return;
+        final renderObject = boundaryKey.currentContext?.findRenderObject();
+        if (renderObject is! RenderRepaintBoundary) {
+          setState(() => error = R.shareError);
+          return;
+        }
+        captured = await renderObject.toImage(
+          pixelRatio: AppTokens.receiptRatio,
+        );
         final bytes = await captured.toByteData(format: ui.ImageByteFormat.png);
-        file = await service.temporaryPng(bytes!.buffer.asUint8List());
+        if (bytes == null) {
+          if (mounted) setState(() => error = R.shareError);
+          return;
+        }
+        file = await service.temporaryPng(bytes.buffer.asUint8List());
+        if (!mounted) return;
         await service.image(file);
       }
     } catch (_) {

@@ -1,15 +1,30 @@
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/finance.dart';
+import '../core/imei.dart';
 import '../data/shop_database.dart';
 import '../l10n/redesign_strings.dart';
 import 'app.dart' show databaseProvider, snapshotProvider;
 import 'design.dart';
 import 'product_page.dart';
 import 'redesign_widgets.dart' show MoneyInputFormatter, editableMoney;
+
+bool _isOpeningImeiProduct(QueryRow row) =>
+    row.data.containsKey('tracking_mode') &&
+    TrackingMode.tryFromSql(row.readNullable<String>('tracking_mode')) ==
+        TrackingMode.imei;
+
+int _parseOpeningMoney(String raw, {required String invalidMessage}) {
+  try {
+    return editableMoney(raw);
+  } on FormatException {
+    throw FormatException(invalidMessage);
+  }
+}
 
 /// Actual existing-shop cash and stock with an explicit posting review.
 class OpeningPage extends ConsumerStatefulWidget {
@@ -125,25 +140,36 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(p.read<String>('name')),
-                    const SizedBox(height: AppTokens.compactGap),
-                    TextField(
-                      controller: quantities[p.read<String>('id')],
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Existing quantity - pieces',
+                    if (_isOpeningImeiProduct(p)) ...[
+                      const SizedBox(height: AppTokens.innerGap),
+                      Text(
+                        'Add IMEI units in Buy after setup.',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                    ),
-                    const SizedBox(height: AppTokens.compactGap),
-                    TextField(
-                      controller: costs[p.read<String>('id')],
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                    ] else ...[
+                      const SizedBox(height: AppTokens.compactGap),
+                      TextField(
+                        controller: quantities[p.read<String>('id')],
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: 'Existing quantity - pieces',
+                        ),
                       ),
-                      inputFormatters: const [MoneyInputFormatter()],
-                      decoration: const InputDecoration(
-                        labelText: 'Actual unit cost - PKR',
+                      const SizedBox(height: AppTokens.compactGap),
+                      TextField(
+                        controller: costs[p.read<String>('id')],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: const [MoneyInputFormatter()],
+                        decoration: const InputDecoration(
+                          labelText: 'Actual unit cost - PKR',
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -167,12 +193,24 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
       if (name.text.trim().isEmpty) {
         throw const FormatException('Enter your business name.');
       }
-      final cashPaisa = editableMoney(cash.text);
+      final trimmedCash = cash.text.trim();
+      final cashPaisa = trimmedCash.isEmpty
+          ? 0
+          : _parseOpeningMoney(
+              trimmedCash,
+              invalidMessage: 'Enter a valid opening cash amount.',
+            );
       final lines = <OpeningLine>[];
       var stock = BigInt.zero;
+      final imeiIds = {
+        for (final p in openingProducts)
+          if (_isOpeningImeiProduct(p)) p.read<String>('id'),
+      };
       for (final id in quantities.keys) {
+        if (imeiIds.contains(id)) continue;
         final text = quantities[id]!.text.trim();
-        if (text.isEmpty && costs[id]!.text.trim().isEmpty) {
+        final costText = costs[id]!.text.trim();
+        if (text.isEmpty && costText.isEmpty) {
           continue;
         }
         final qty = int.tryParse(text);
@@ -181,7 +219,15 @@ class _OpeningPageState extends ConsumerState<OpeningPage> {
             'Existing stock needs a positive whole quantity.',
           );
         }
-        final cost = editableMoney(costs[id]!.text);
+        if (costText.isEmpty) {
+          throw const FormatException(
+            'Enter actual unit cost for each product with existing stock.',
+          );
+        }
+        final cost = _parseOpeningMoney(
+          costText,
+          invalidMessage: 'Enter a valid actual unit cost.',
+        );
         lines.add(OpeningLine(id, qty, cost));
         stock += BigInt.from(qty) * BigInt.from(cost);
       }

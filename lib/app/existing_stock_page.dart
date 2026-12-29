@@ -1,7 +1,9 @@
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 import '../core/finance.dart';
+import '../core/imei.dart';
 import '../data/shop_database.dart';
 import '../l10n/redesign_strings.dart';
 import 'app.dart' show ProductPage;
@@ -9,13 +11,14 @@ import 'design.dart';
 import 'redesign_widgets.dart' show MoneyInputFormatter, editableMoney;
 import 'reports_page.dart';
 
-String _errorMessage(Object error) => switch (error) {
-  FormatException(:final message) when message.isNotEmpty => message,
-  StateError(:final message) when message.isNotEmpty => message,
-  ArgumentError(:final message) when message != null && '$message'.isNotEmpty =>
-    '$message',
-  _ => error.toString(),
-};
+bool _isImeiProduct(QueryRow row) =>
+    row.data.containsKey('tracking_mode') &&
+    TrackingMode.tryFromSql(row.readNullable<String>('tracking_mode')) ==
+        TrackingMode.imei;
+
+String _errorMessage(Object error) =>
+    extractCleanLedgerError(error) ??
+    'Existing stock could not be saved. Please retry.';
 
 /// Owner-supplied stock omitted during setup; never spends shop cash.
 class ExistingStockPage extends StatefulWidget {
@@ -42,6 +45,15 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
   bool reviewing = false;
   String? error;
 
+  List<QueryRow> get _eligibleProducts => products
+      .where((p) => p.read<int>('active') == 1 && !_isImeiProduct(p))
+      .toList();
+
+  String? get _selectedProductId =>
+      _eligibleProducts.any((p) => p.read<String>('id') == product)
+      ? product
+      : null;
+
   @override
   void dispose() {
     quantity.dispose();
@@ -58,14 +70,16 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
     );
     final updated = await widget.db.products();
     if (!mounted) return;
+    final added = updated
+        .where((p) => !before.contains(p.read<String>('id')))
+        .firstOrNull;
     setState(() {
       products = updated;
-      product =
-          updated
-              .where((p) => !before.contains(p.read<String>('id')))
-              .firstOrNull
-              ?.read<String>('id') ??
-          product;
+      if (added != null &&
+          added.read<int>('active') == 1 &&
+          !_isImeiProduct(added)) {
+        product = added.read<String>('id');
+      }
     });
   }
 
@@ -78,10 +92,13 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
     try {
       final q = int.tryParse(quantity.text.trim()) ?? 0;
       final unitCost = editableMoney(cost.text);
-      final p = products
-          .where((p) => p.read<String>('id') == product)
-          .firstOrNull;
-      if (p == null || q <= 0) {
+      final selectedId = _selectedProductId;
+      final p = selectedId == null
+          ? null
+          : _eligibleProducts
+                .where((p) => p.read<String>('id') == selectedId)
+                .firstOrNull;
+      if (selectedId == null || p == null || q <= 0) {
         throw const FormatException(
           'Select a product and enter a positive whole quantity.',
         );
@@ -113,7 +130,7 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
             onConfirm: () async {
               final id = await widget.db.postExistingStock(
                 operationId: operation,
-                productId: product!,
+                productId: selectedId,
                 quantity: q,
                 unitCost: unitCost,
                 note: savedNote,
@@ -140,71 +157,83 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !reviewing,
-    child: KhataScaffold(
-      title: 'Add existing stock',
-      footer: PrimaryButton(
-        onPressed: reviewing ? null : review,
-        child: const Text('Review existing stock'),
-      ),
-      body: FormList(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text(
-            'Add stock you already own but skipped during setup. Enter only the missing pieces and their original cost. This adds owner capital without changing cash or profit.',
-          ),
-          const SizedBox(height: 24),
-          DropdownButtonFormField<String>(
-            key: ValueKey(product),
-            initialValue: product,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Product'),
-            items: [
-              for (final p in products.where((p) => p.read<int>('active') == 1))
-                DropdownMenuItem(
-                  value: p.read<String>('id'),
-                  child: Text(p.read<String>('name')),
-                ),
-            ],
-            onChanged: reviewing
-                ? null
-                : (value) => setState(() => product = value),
-          ),
-          TextButton.icon(
-            onPressed: reviewing ? null : addProduct,
-            icon: const Icon(Icons.add),
-            label: const Text('Add product'),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: quantity,
-            enabled: !reviewing,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Quantity (pieces)'),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: cost,
-            enabled: !reviewing,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: const [MoneyInputFormatter()],
-            decoration: const InputDecoration(
-              labelText: 'Cost per piece (PKR)',
+  Widget build(BuildContext context) {
+    final eligible = _eligibleProducts;
+    final selectedId = _selectedProductId;
+    return PopScope(
+      canPop: !reviewing,
+      child: KhataScaffold(
+        title: 'Add existing stock',
+        footer: PrimaryButton(
+          onPressed: reviewing ? null : review,
+          child: const Text('Review existing stock'),
+        ),
+        body: FormList(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'Add stock you already own but skipped during setup. Enter only the missing pieces and their original cost. This adds owner capital without changing cash or profit.',
             ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: note,
-            enabled: !reviewing,
-            decoration: const InputDecoration(labelText: 'Note (optional)'),
-          ),
-          if (error != null) ...[
-            const SizedBox(height: AppTokens.compactGap),
-            InfoBanner(error!, error: true),
+            const SizedBox(height: 24),
+            DropdownButtonFormField<String>(
+              key: ValueKey(selectedId),
+              initialValue: selectedId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Product'),
+              items: [
+                for (final p in eligible)
+                  DropdownMenuItem(
+                    value: p.read<String>('id'),
+                    child: Text(p.read<String>('name')),
+                  ),
+              ],
+              onChanged: reviewing
+                  ? null
+                  : (value) => setState(() => product = value),
+            ),
+            const SizedBox(height: AppTokens.fieldInset),
+            Text(
+              'Add IMEI-tracked phones in Buy.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            TextButton.icon(
+              onPressed: reviewing ? null : addProduct,
+              icon: const Icon(Icons.add),
+              label: const Text('Add product'),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: quantity,
+              enabled: !reviewing,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Quantity (pieces)'),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: cost,
+              enabled: !reviewing,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: const [MoneyInputFormatter()],
+              decoration: const InputDecoration(
+                labelText: 'Cost per piece (PKR)',
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: note,
+              enabled: !reviewing,
+              decoration: const InputDecoration(labelText: 'Note (optional)'),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: AppTokens.compactGap),
+              InfoBanner(error!, error: true),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

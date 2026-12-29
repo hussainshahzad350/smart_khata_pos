@@ -22,16 +22,21 @@ class LedgerEvent {
   bool get cancelled => reversal != null;
 }
 
-bool matchesHistoryType(String type, String? filter) => switch (filter) {
+bool matchesHistoryType(
+  String type,
+  String? filter, {
+  bool existingStock = false,
+}) => switch (filter) {
   null => true,
   'SALE' => type == 'SALE' || type == 'SALE_RETURN',
   'PURCHASE' => type == 'PURCHASE' || type == 'PURCHASE_RETURN',
-  'CASH' => [
-    'INVESTMENT',
-    'WITHDRAWAL',
-    'INCOME',
-    'CASH_ADJUSTMENT',
-  ].contains(type),
+  'CASH' =>
+    const {'WITHDRAWAL', 'INCOME', 'CASH_ADJUSTMENT'}.contains(type) ||
+        (type == 'INVESTMENT' && !existingStock),
+  'STOCK' =>
+    type == 'STOCK_LOSS' ||
+        type == 'OPENING' ||
+        (type == 'INVESTMENT' && existingStock),
   _ => type == filter,
 };
 
@@ -61,7 +66,11 @@ List<LedgerEvent> ledgerEvents(
   )) {
     final id = original.read<String>('id');
     final reversal = reversed[id];
-    if (!matchesHistoryType(original.read<String>('type'), filter)) continue;
+    final origType = original.read<String>('type');
+    final isExistingStock = origType == 'INVESTMENT' && (cash[id] ?? 0) == 0;
+    if (!matchesHistoryType(origType, filter, existingStock: isExistingStock)) {
+      continue;
+    }
     if (productTransactions != null && !productTransactions.contains(id)) {
       continue;
     }

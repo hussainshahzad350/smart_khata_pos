@@ -118,7 +118,7 @@ void main() {
         t.widget<StatusChip>(find.byType(StatusChip)).tone,
         StatusTone.positive,
       );
-      expect(find.textContaining('Profit'), findsNothing);
+      expect(find.text('Profit'), findsOneWidget);
       expect(find.textContaining('cost'), findsNothing);
       await t.tap(find.text('Cancel entry'));
       await t.pumpAndSettle();

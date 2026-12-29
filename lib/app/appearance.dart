@@ -60,6 +60,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool saving = false;
   String? error;
   Future<void> choose(ThemeMode mode) async {
+    if (saving) return;
     setState(() {
       saving = true;
       error = null;

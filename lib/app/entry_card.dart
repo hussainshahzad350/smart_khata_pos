@@ -42,13 +42,13 @@ String entryLabel(String type) => switch (type) {
   'INVESTMENT' => 'Investment',
   'WITHDRAWAL' => 'Owner withdrawal',
   'STOCK_LOSS' => 'Stock loss',
-  'CASH_ADJUSTMENT' => 'Cash differences',
+  'CASH_ADJUSTMENT' => 'Cash adjustment',
   'REVERSAL' => AppStrings.cancelledEntry,
-  _ => type,
+  _ => 'Transaction',
 };
 IconData entryIcon(String type) => switch (type) {
   'SALE' => Icons.shopping_bag_outlined,
-  'PURCHASE' => Icons.shopping_cart_outlined,
+  'PURCHASE' => Icons.download_outlined,
   'SALE_RETURN' => Icons.assignment_return_outlined,
   'PURCHASE_RETURN' => Icons.keyboard_return_rounded,
   'EXPENSE' => Icons.credit_card_outlined,

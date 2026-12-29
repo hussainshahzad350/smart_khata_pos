@@ -106,6 +106,15 @@ class StockTab extends StatelessWidget {
       });
     }
 
+    final isArchivedTab = stockFilter == 2;
+    final isLowStockTab = stockFilter == 1;
+    final displayedStockValue = (trimmed.isEmpty && stockFilter == 0)
+        ? stockValue
+        : filteredProducts.fold<int>(
+            0,
+            (sum, p) => sum + p.read<int>('value_paisa'),
+          );
+
     final suffixIcons = <Widget>[
       if (search.isNotEmpty)
         IconButton(
@@ -117,7 +126,7 @@ class StockTab extends StatelessWidget {
           icon: const Icon(Icons.close),
           onPressed: onClearSearch,
         ),
-      if (onScanImei != null)
+      if (onScanImei != null && !isArchivedTab)
         IconButton(
           tooltip: R.scanImei,
           constraints: const BoxConstraints.tightFor(
@@ -130,6 +139,21 @@ class StockTab extends StatelessWidget {
         ),
     ];
 
+    final emptyTitle = isArchivedTab && trimmed.isEmpty
+        ? 'No archived products'
+        : isLowStockTab && trimmed.isEmpty
+        ? 'No low-stock items'
+        : trimmed.isEmpty
+        ? 'No products yet'
+        : 'No matching products';
+    final emptyMessage = isArchivedTab
+        ? 'Products you archive appear here. Search by name or code to find one.'
+        : isLowStockTab && trimmed.isEmpty
+        ? 'Items at or below their alert level appear here.'
+        : trimmed.isEmpty
+        ? 'Add your first product to start tracking stock.'
+        : 'Add a product or change your search.';
+
     return ListView(
       padding: const EdgeInsetsDirectional.all(AppTokens.gap),
       children: [
@@ -141,7 +165,7 @@ class StockTab extends StatelessWidget {
             children: [
               MoneyRow(
                 label: AppStrings.stockValue,
-                amount: stockValue,
+                amount: displayedStockValue,
                 size: 24,
                 color: context.khata.violet,
               ),
@@ -156,8 +180,10 @@ class StockTab extends StatelessWidget {
         TextField(
           controller: searchController,
           decoration: InputDecoration(
-            labelText: 'Search name or code',
-            hintText: 'Name, code, or IMEI',
+            labelText: isArchivedTab
+                ? 'Search name or code'
+                : 'Search name, code, or IMEI',
+            hintText: isArchivedTab ? 'Name or code' : 'Name, code, or IMEI',
             prefixIcon: const Icon(Icons.search),
             suffixIcon: suffixIcons.isEmpty
                 ? null
@@ -168,14 +194,10 @@ class StockTab extends StatelessWidget {
         const SizedBox(height: AppTokens.gap),
         if (filteredProducts.isEmpty)
           EmptyMessage(
-            title: stockFilter == 2 && search.trim().isEmpty
-                ? 'No archived products'
-                : 'No matching products',
-            message: stockFilter == 2
-                ? 'Products you archive appear here. Search by name or code to find one.'
-                : 'Add an accessory or change your search.',
+            title: emptyTitle,
+            message: emptyMessage,
             icon: Icons.inventory_2_outlined,
-            action: stockFilter == 2
+            action: (isArchivedTab || (isLowStockTab && trimmed.isEmpty))
                 ? null
                 : TextButton(
                     onPressed: onAddProduct,

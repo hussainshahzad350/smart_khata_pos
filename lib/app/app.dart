@@ -119,11 +119,18 @@ class _ShopHomeState extends ConsumerState<ShopHome>
     final trimmed = value.trim();
     if (trimmed.isEmpty) return;
     final seq = ++_imeiSearchSeq;
-    db.searchProductIdsMatchingImei(trimmed).then((ids) {
-      if (mounted && seq == _imeiSearchSeq) {
-        setState(() => _stockImeiMatchIds = ids);
-      }
-    });
+    db
+        .searchProductIdsMatchingImei(trimmed)
+        .then((ids) {
+          if (mounted && seq == _imeiSearchSeq) {
+            setState(() => _stockImeiMatchIds = ids);
+          }
+        })
+        .catchError((_) {
+          if (mounted && seq == _imeiSearchSeq) {
+            setState(() => _stockImeiMatchIds = const {});
+          }
+        });
   }
 
   Future<void> _scanStockImei(ShopDatabase db, List products) async {
@@ -212,7 +219,9 @@ class _ShopHomeState extends ConsumerState<ShopHome>
       context,
       MaterialPageRoute(builder: (_) => page),
     );
-    ref.invalidate(snapshotProvider);
+    if (mounted) {
+      ref.invalidate(snapshotProvider);
+    }
   }
 
   void selectTab(int value) {
@@ -271,8 +280,16 @@ class _ShopHomeState extends ConsumerState<ShopHome>
       ],
     );
     return state.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => _initialLoadFinished
-          ? const KhataScaffold(title: 'Smart Khata', body: LoadingSkeleton())
+          ? KhataScaffold(
+              title: ['Smart Khata', 'Stock', 'Cash', 'History', 'More'][tab],
+              titleWidget: tab == 0 ? const BrandWordmark() : null,
+              tab: true,
+              navigation: nav,
+              body: const LoadingSkeleton(),
+            )
           : const BrandSplash(),
       error: (e, _) => KhataScaffold(
         title: 'Smart Khata',
