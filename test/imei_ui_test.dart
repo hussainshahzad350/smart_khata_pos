@@ -323,27 +323,33 @@ void main() {
       );
       await t.pumpAndSettle();
 
-      // Zero "Bulk" label anywhere; starts with "+ IMEI".
+      // Zero "Bulk" label anywhere; starts with single-plus "IMEI" button (no "+  + IMEI").
       expect(find.textContaining('Bulk'), findsNothing);
       expect(find.textContaining('bulk'), findsNothing);
-      expect(find.text('+ IMEI'), findsOneWidget);
+      expect(find.text('+ IMEI'), findsNothing);
+      expect(find.text('IMEI'), findsOneWidget);
       expect(find.text('Add more'), findsNothing);
 
       // PTA pills must NOT be visible on Box Pack.
       expect(find.widgetWithText(ChoiceChip, 'PTA'), findsNothing);
       expect(find.widgetWithText(ChoiceChip, 'Non-PTA'), findsNothing);
 
-      // Box Pack hard-rejects invalid Luhn via manual + IMEI dialog.
-      await t.tap(find.text('+ IMEI'));
+      // Box Pack hard-rejects invalid Luhn via manual Add IMEI dialog and disables Add button.
+      await t.tap(find.text('IMEI'));
       await t.pumpAndSettle();
+      expect(find.text('Add IMEI'), findsOneWidget);
       await t.enterText(
         find.widgetWithText(TextField, 'Enter 15-digit IMEI'),
         _invalidLuhnImei(1),
       );
       await t.pumpAndSettle();
-      await t.tap(find.widgetWithText(FilledButton, '+ IMEI'));
-      await t.pumpAndSettle();
       expect(find.text('Invalid IMEI checksum for Box Pack.'), findsOneWidget);
+      expect(
+        t
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Add'))
+            .onPressed,
+        isNull,
+      );
       expect(find.text('Use anyway'), findsNothing);
       await t.tap(find.text('Back to edit'));
       await t.pumpAndSettle();
@@ -910,7 +916,7 @@ void main() {
       await t.pumpAndSettle();
 
       await t.enterText(
-        find.widgetWithText(TextField, 'Search name or code'),
+        find.widgetWithText(TextField, 'Search name, code, or IMEI'),
         u2Imei2.substring(9),
       );
       await t.pumpAndSettle();

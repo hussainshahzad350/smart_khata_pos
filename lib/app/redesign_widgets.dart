@@ -285,18 +285,17 @@ class QuantityStepper extends StatelessWidget {
           );
       return SizedBox(
         width: 112,
-        height: 40,
+        height: AppTokens.touch,
         child: Stack(
-          clipBehavior: Clip.none,
           children: [
             Container(
               width: 112,
-              height: 40,
+              height: AppTokens.touch,
               decoration: BoxDecoration(
                 border: Border.all(color: p.border),
                 borderRadius: BorderRadius.circular(10),
               ),
-              padding: const EdgeInsetsDirectional.symmetric(horizontal: 36),
+              padding: const EdgeInsetsDirectional.symmetric(horizontal: 38),
               alignment: Alignment.center,
               child: Semantics(
                 label: R.quantityShort,
@@ -317,15 +316,15 @@ class QuantityStepper extends StatelessWidget {
               ),
             ),
             PositionedDirectional(
-              start: (36 - AppTokens.touch) / 2,
-              top: (40 - AppTokens.touch) / 2,
+              start: 0,
+              top: 0,
               width: AppTokens.touch,
               height: AppTokens.touch,
               child: step(-1, R.decreaseQuantity, Icons.remove, enabled),
             ),
             PositionedDirectional(
-              end: (36 - AppTokens.touch) / 2,
-              top: (40 - AppTokens.touch) / 2,
+              end: 0,
+              top: 0,
               width: AppTokens.touch,
               height: AppTokens.touch,
               child: step(

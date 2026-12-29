@@ -50,34 +50,47 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   }
 
   Future<void> _loadImeiUnits() async {
-    final units = await RedesignQueries(
-      db,
-    ).inStockImeiUnits(product.read<String>('id'));
-    if (mounted) {
-      setState(() => inStockUnits = units);
+    try {
+      final units = await RedesignQueries(
+        db,
+      ).inStockImeiUnits(product.read<String>('id'));
+      if (mounted) {
+        setState(() => inStockUnits = units);
+      }
+    } catch (_) {
+      // Retain existing units snapshot if a background read fails.
     }
   }
 
   Future<void> refresh() async {
     if (!mounted) return;
-    final updated = await db.products();
-    if (!mounted) return;
-    final next = updated.firstWhere(
-      (p) => p.read<String>('id') == product.read<String>('id'),
-    );
-    final nextIsImei =
-        next.data.containsKey('tracking_mode') &&
-        TrackingMode.tryFromSql(next.readNullable<String>('tracking_mode')) ==
-            TrackingMode.imei;
-    final units = nextIsImei
-        ? await RedesignQueries(db).inStockImeiUnits(next.read<String>('id'))
-        : const <ImeiUnitView>[];
-    if (!mounted) return;
-    setState(() {
-      products = updated;
-      product = next;
-      inStockUnits = units;
-    });
+    try {
+      final updated = await db.products();
+      if (!mounted) return;
+      final currentId = product.read<String>('id');
+      final next = updated
+          .where((p) => p.read<String>('id') == currentId)
+          .firstOrNull;
+      if (next == null) {
+        Navigator.pop(context);
+        return;
+      }
+      final nextIsImei =
+          next.data.containsKey('tracking_mode') &&
+          TrackingMode.tryFromSql(next.readNullable<String>('tracking_mode')) ==
+              TrackingMode.imei;
+      final units = nextIsImei
+          ? await RedesignQueries(db).inStockImeiUnits(next.read<String>('id'))
+          : const <ImeiUnitView>[];
+      if (!mounted) return;
+      setState(() {
+        products = updated;
+        product = next;
+        inStockUnits = units;
+      });
+    } catch (_) {
+      // Retain existing product detail snapshot if a background read fails.
+    }
   }
 
   Future<void> _openAndRefresh(Widget page) async {
@@ -127,244 +140,247 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         MediaQuery.textScalerOf(context).scale(1) >
         AppTokens.largeTextThreshold;
 
-    return KhataScaffold(
-      title: product.read<String>('name'),
-      actions: [
-        IconButton(
-          tooltip: 'Edit product',
-          icon: const Icon(Icons.edit_outlined),
-          onPressed: updating ? null : edit,
-        ),
-        PopupMenuButton<String>(
-          enabled: !updating,
-          tooltip: 'Product options',
-          iconColor: p.violet,
-          onSelected: (value) async {
-            if (value == 'loss') {
-              await _openAndRefresh(
-                CashPage(
-                  db: db,
-                  products: products,
-                  initialProductId: product.read<String>('id'),
-                ),
-              );
-            } else if (value == 'unarchive') {
-              await unarchive();
-            } else {
-              final yes = await showDialog<bool>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  title: const Text('Archive product?'),
-                  content: const Text(
-                    'Its stock and history will be retained. You can unarchive it from Stock → Archived.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(c, false),
-                      child: const Text('Keep'),
-                    ),
-                    PrimaryButton(
-                      onPressed: () => Navigator.pop(c, true),
-                      child: const Text('Archive'),
-                    ),
-                  ],
-                ),
-              );
-              if (!mounted) return;
-              if (yes == true) {
-                setState(() {
-                  updating = true;
-                  error = null;
-                });
-                try {
-                  await db.archive(product.read<String>('id'));
-                  notifyLedgerChanged();
-                  if (context.mounted) Navigator.pop(context);
-                } catch (_) {
-                  if (mounted) {
-                    setState(
-                      () => error =
-                          'Product could not be archived. Please retry.',
-                    );
-                  }
-                } finally {
-                  if (mounted) setState(() => updating = false);
-                }
-              }
-            }
-          },
-          itemBuilder: (_) => [
-            PopupMenuItem(
-              value: 'loss',
-              enabled: q > 0 && !archived,
-              child: const Text('Record stock loss'),
-            ),
-            PopupMenuItem(
-              value: archived ? 'unarchive' : 'archive',
-              child: Text(archived ? 'Unarchive product' : 'Archive product'),
-            ),
-          ],
-        ),
-      ],
-      body: ListView(
-        padding: const EdgeInsetsDirectional.all(AppTokens.gap),
-        children: [
-          if (error != null) ...[
-            InfoBanner(error!, error: true),
-            const SizedBox(height: AppTokens.compactGap),
-          ],
-          ProductCard(product: product),
-          const SizedBox(height: AppTokens.gap),
-          SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Quantity · ${R.pieces(q)}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: AppTokens.compactGap),
-                MoneyRow(
-                  label: 'Average cost',
-                  amount: q == 0 ? 0 : stockCost(v, q, 1),
-                ),
-                MoneyRow(label: AppStrings.stockValue, amount: v),
-                if (isImei)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      top: AppTokens.fieldInset,
-                    ),
-                    child: Text(
-                      '${R.trackingMode} · ${TrackingMode.imei.label}',
-                    ),
-                  ),
-                if (product.readNullable<String>('code') != null)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      top: AppTokens.fieldInset,
-                    ),
-                    child: Text('Code · ${product.read<String>('code')}'),
-                  ),
-                if (product.readNullable<String>('category') != null)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      top: AppTokens.fieldInset,
-                    ),
-                    child: Text(
-                      'Category · ${product.read<String>('category')}',
-                    ),
-                  ),
-              ],
-            ),
+    return PopScope(
+      canPop: !updating,
+      child: KhataScaffold(
+        title: product.read<String>('name'),
+        actions: [
+          IconButton(
+            tooltip: 'Edit product',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: updating ? null : edit,
           ),
-          if (isImei) ...[
-            const SizedBox(height: AppTokens.gap),
-            SurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    '${R.inStockImeis} (${inStockUnits.length})',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: AppTokens.innerGap),
-                  if (inStockUnits.isEmpty)
-                    Text(
-                      R.noInStockImeis,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    )
-                  else
-                    for (var i = 0; i < inStockUnits.length; i++) ...[
-                      if (i > 0) const Divider(height: AppTokens.compactGap),
-                      _ImeiUnitRow(unit: inStockUnits[i], large: large, p: p),
-                    ],
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: AppTokens.gap),
-          if (archived) ...[
-            const InfoBanner(
-              'This product is archived. Unarchive it to use it in new entries.',
-            ),
-            const SizedBox(height: AppTokens.gap),
-            PrimaryButton(
-              onPressed: updating ? null : unarchive,
-              child: const Text('Unarchive product'),
-            ),
-          ] else ...[
-            PrimaryButton(
-              onPressed: q == 0
-                  ? null
-                  : () => _openAndRefresh(
-                      TradePage(
-                        db: db,
-                        sale: true,
-                        products: products,
-                        initialProduct: product,
-                      ),
-                    ),
-              child: Text(q == 0 ? 'Buy first' : 'Sell this product'),
-            ),
-            const SizedBox(height: AppTokens.innerGap),
-            OutlinedButton(
-              onPressed: () => _openAndRefresh(
-                TradePage(
-                  db: db,
-                  sale: false,
-                  products: products,
-                  initialProduct: product,
-                ),
-              ),
-              child: const Text('Buy this product'),
-            ),
-            if (!isImei) ...[
-              const SizedBox(height: AppTokens.innerGap),
-              TextButton(
-                onPressed: () => _openAndRefresh(
-                  ExistingStockPage(
+          PopupMenuButton<String>(
+            enabled: !updating,
+            tooltip: 'Product options',
+            iconColor: p.violet,
+            onSelected: (value) async {
+              if (value == 'loss') {
+                await _openAndRefresh(
+                  CashPage(
                     db: db,
                     products: products,
                     initialProductId: product.read<String>('id'),
                   ),
-                ),
-                child: const Text('Add existing stock'),
+                );
+              } else if (value == 'unarchive') {
+                await unarchive();
+              } else {
+                final yes = await showDialog<bool>(
+                  context: context,
+                  builder: (c) => AlertDialog(
+                    title: const Text('Archive product?'),
+                    content: const Text(
+                      'Its stock and history will be retained. You can unarchive it from Stock → Archived.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(c, false),
+                        child: const Text('Keep'),
+                      ),
+                      PrimaryButton(
+                        onPressed: () => Navigator.pop(c, true),
+                        child: const Text('Archive'),
+                      ),
+                    ],
+                  ),
+                );
+                if (!mounted) return;
+                if (yes == true) {
+                  setState(() {
+                    updating = true;
+                    error = null;
+                  });
+                  try {
+                    await db.archive(product.read<String>('id'));
+                    notifyLedgerChanged();
+                    if (context.mounted) Navigator.pop(context);
+                  } catch (_) {
+                    if (mounted) {
+                      setState(
+                        () => error =
+                            'Product could not be archived. Please retry.',
+                      );
+                    }
+                  } finally {
+                    if (mounted) setState(() => updating = false);
+                  }
+                }
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'loss',
+                enabled: q > 0 && !archived,
+                child: const Text('Record stock loss'),
+              ),
+              PopupMenuItem(
+                value: archived ? 'unarchive' : 'archive',
+                child: Text(archived ? 'Unarchive product' : 'Archive product'),
               ),
             ],
-          ],
-          const SizedBox(height: AppTokens.gap),
-          SurfaceCard(
-            padding: EdgeInsetsDirectional.zero,
-            child: Column(
-              children: [
-                ActionRow(
-                  icon: Icons.history,
-                  title: 'Stock movements',
-                  subtitle: 'Purchases, sales and losses',
-                  onTap: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => LedgerDetailPage(
-                        title: 'Stock movements',
-                        product: true,
-                        load: () => db.movements(product.read<String>('id')),
+          ),
+        ],
+        body: ListView(
+          padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+          children: [
+            if (error != null) ...[
+              InfoBanner(error!, error: true),
+              const SizedBox(height: AppTokens.compactGap),
+            ],
+            ProductCard(product: product),
+            const SizedBox(height: AppTokens.gap),
+            SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Quantity · ${R.pieces(q)}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppTokens.compactGap),
+                  MoneyRow(
+                    label: 'Average cost',
+                    amount: q == 0 ? 0 : stockCost(v, q, 1),
+                  ),
+                  MoneyRow(label: AppStrings.stockValue, amount: v),
+                  if (isImei)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        top: AppTokens.fieldInset,
+                      ),
+                      child: Text(
+                        '${R.trackingMode} · ${TrackingMode.imei.label}',
+                      ),
+                    ),
+                  if (product.readNullable<String>('code') != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        top: AppTokens.fieldInset,
+                      ),
+                      child: Text('Code · ${product.read<String>('code')}'),
+                    ),
+                  if (product.readNullable<String>('category') != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        top: AppTokens.fieldInset,
+                      ),
+                      child: Text(
+                        'Category · ${product.read<String>('category')}',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (isImei) ...[
+              const SizedBox(height: AppTokens.gap),
+              SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '${R.inStockImeis} (${inStockUnits.length})',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: AppTokens.innerGap),
+                    if (inStockUnits.isEmpty)
+                      Text(
+                        R.noInStockImeis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      )
+                    else
+                      for (var i = 0; i < inStockUnits.length; i++) ...[
+                        if (i > 0) const Divider(height: AppTokens.compactGap),
+                        _ImeiUnitRow(unit: inStockUnits[i], large: large, p: p),
+                      ],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: AppTokens.gap),
+            if (archived) ...[
+              const InfoBanner(
+                'This product is archived. Unarchive it to use it in new entries.',
+              ),
+              const SizedBox(height: AppTokens.gap),
+              PrimaryButton(
+                onPressed: updating ? null : unarchive,
+                child: const Text('Unarchive product'),
+              ),
+            ] else ...[
+              PrimaryButton(
+                onPressed: q == 0
+                    ? null
+                    : () => _openAndRefresh(
+                        TradePage(
+                          db: db,
+                          sale: true,
+                          products: products,
+                          initialProduct: product,
+                        ),
+                      ),
+                child: Text(q == 0 ? R.outOfStock : 'Sell this product'),
+              ),
+              const SizedBox(height: AppTokens.innerGap),
+              OutlinedButton(
+                onPressed: () => _openAndRefresh(
+                  TradePage(
+                    db: db,
+                    sale: false,
+                    products: products,
+                    initialProduct: product,
+                  ),
+                ),
+                child: const Text('Buy this product'),
+              ),
+              if (!isImei) ...[
+                const SizedBox(height: AppTokens.innerGap),
+                TextButton(
+                  onPressed: () => _openAndRefresh(
+                    ExistingStockPage(
+                      db: db,
+                      products: products,
+                      initialProductId: product.read<String>('id'),
+                    ),
+                  ),
+                  child: const Text('Add existing stock'),
+                ),
+              ],
+            ],
+            const SizedBox(height: AppTokens.gap),
+            SurfaceCard(
+              padding: EdgeInsetsDirectional.zero,
+              child: Column(
+                children: [
+                  ActionRow(
+                    icon: Icons.history,
+                    title: 'Stock movements',
+                    subtitle: 'Purchases, sales and losses',
+                    onTap: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LedgerDetailPage(
+                          title: 'Stock movements',
+                          product: true,
+                          load: () => db.movements(product.read<String>('id')),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.notifications_outlined),
-                  title: const Text('Low stock alert'),
-                  subtitle: Text(
-                    product.readNullable<int>('low_stock_threshold') == null
-                        ? 'Not enabled'
-                        : 'Alert at ${R.pieces(product.read<int>('low_stock_threshold'))}',
+                  ListTile(
+                    leading: const Icon(Icons.notifications_outlined),
+                    title: const Text('Low stock alert'),
+                    subtitle: Text(
+                      product.readNullable<int>('low_stock_threshold') == null
+                          ? 'Not enabled'
+                          : 'Alert at ${R.pieces(product.read<int>('low_stock_threshold'))}',
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

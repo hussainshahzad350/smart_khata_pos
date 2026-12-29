@@ -64,7 +64,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Confirm purchase'));
       await tester.pumpAndSettle();
-      expect(find.textContaining("Purchase wasn't saved."), findsOneWidget);
+      expect(find.byType(InfoBanner), findsOneWidget);
       expect(find.text('Purchase saved'), findsNothing);
       expect(find.text('Not enough cash. Available PKR 5,000'), findsOneWidget);
       expect(await db.cash(), 500000);

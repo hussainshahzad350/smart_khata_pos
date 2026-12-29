@@ -384,10 +384,7 @@ class _TransactionDetail extends ConsumerWidget {
                             ),
                             if (d.type == 'SALE' &&
                                 !d.cancelled &&
-                                saleProfit != null &&
-                                d.itemImeiUnits.any(
-                                  (units) => units.isNotEmpty,
-                                )) ...[
+                                saleProfit != null) ...[
                               const SizedBox(height: 2),
                               if (profitVisible)
                                 MoneyRow(
@@ -941,20 +938,12 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
       }
       notifyLedgerChanged();
       if (mounted) Navigator.pop(context, true);
-    } on StateError catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } on ArgumentError catch (e) {
+    } catch (e) {
       if (mounted) {
         setState(
           () => _error =
-              e.message?.toString() ??
+              extractCleanLedgerError(e) ??
               (_isTradeReturn ? R.returnError : R.reverseError),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _error = _isTradeReturn ? R.returnError : R.reverseError,
         );
       }
     } finally {

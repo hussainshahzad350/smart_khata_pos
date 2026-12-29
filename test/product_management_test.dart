@@ -210,7 +210,7 @@ void main() {
       nav.pop();
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextField, 'Search name or code'),
+        find.widgetWithText(TextField, 'Search name, code, or IMEI'),
         'WM',
       );
       await tester.pumpAndSettle();
@@ -291,7 +291,7 @@ void main() {
       await mount(tester);
       expect(find.text('1 product'), findsOneWidget);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Search name or code'),
+        find.widgetWithText(TextField, 'Search name, code, or IMEI'),
         'Mouse',
       );
       await tester.pumpAndSettle();
@@ -303,7 +303,7 @@ void main() {
       expect(
         tester
             .widget<TextField>(
-              find.widgetWithText(TextField, 'Search name or code'),
+              find.widgetWithText(TextField, 'Search name, code, or IMEI'),
             )
             .controller!
             .text,
@@ -314,7 +314,7 @@ void main() {
       expect(
         tester
             .widget<TextField>(
-              find.widgetWithText(TextField, 'Search name or code'),
+              find.widgetWithText(TextField, 'Search name, code, or IMEI'),
             )
             .controller!
             .text,

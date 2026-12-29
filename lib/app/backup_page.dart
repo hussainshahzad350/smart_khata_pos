@@ -103,14 +103,18 @@ class _BackupPageState extends State<BackupPage> {
     final settings = await widget.db
         .customSelect('SELECT business_name FROM settings')
         .getSingleOrNull();
-    final history = await widget.db.history();
-    final latestRaw = history.isEmpty
-        ? null
-        : history.first.readNullable<String>('posted_at_utc');
+    final txSummary = await widget.db
+        .customSelect(
+          'SELECT COUNT(*) AS count, '
+          '(SELECT posted_at_utc FROM transactions ORDER BY sequence DESC LIMIT 1) AS latest '
+          'FROM transactions',
+        )
+        .getSingle();
+    final latestRaw = txSummary.readNullable<String>('latest');
     return CurrentShopSummary(
       open: true,
       business: settings?.read<String>('business_name') ?? 'Smart Khata',
-      entries: history.length,
+      entries: txSummary.read<int>('count'),
       cash: await widget.db.cash(),
       stock: await widget.db.stock(),
       latestEntryAt: latestRaw == null ? null : DateTime.tryParse(latestRaw),
@@ -302,15 +306,34 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<void> safetyCopies() async {
-    final root = (await service()).backupDirectory;
-    await root.create(recursive: true);
-    final files = await root
-        .list()
-        .where((f) => f is File && f.path.endsWith('.safety.zip'))
-        .cast<File>()
-        .toList();
-    files.sort((a, b) => b.path.compareTo(a.path));
+    if (busy) return;
+    setState(() => busy = true);
+    List<({File file, DateTime modified})> entries = const [];
+    try {
+      final root = (await service()).backupDirectory;
+      await root.create(recursive: true);
+      final files = await root
+          .list()
+          .where((f) => f is File && f.path.endsWith('.safety.zip'))
+          .cast<File>()
+          .toList();
+      files.sort((a, b) => b.path.compareTo(a.path));
+      entries = [
+        for (final file in files)
+          (file: file, modified: await file.lastModified()),
+      ];
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          messageIsError = true;
+          message = 'Could not read safety backups.';
+        });
+      }
+      return;
+    }
     if (!mounted) return;
+    setState(() => busy = false);
     final chosen = await showDialog<File>(
       context: context,
       builder: (c) => AlertDialog(
@@ -319,18 +342,18 @@ class _BackupPageState extends State<BackupPage> {
           constraints: const BoxConstraints(maxWidth: 400, maxHeight: 360),
           child: SizedBox(
             width: double.maxFinite,
-            child: files.isEmpty
+            child: entries.isEmpty
                 ? const Text('No pre-restore safety backups yet.')
                 : ListView.builder(
                     shrinkWrap: true,
-                    itemCount: files.length,
+                    itemCount: entries.length,
                     itemBuilder: (context, index) {
-                      final file = files[index];
+                      final entry = entries[index];
                       return ListTile(
                         title: Text(
-                          'Before restore · ${readableTimestamp(file.lastModifiedSync())}',
+                          'Before restore · ${readableTimestamp(entry.modified)}',
                         ),
-                        onTap: () => Navigator.pop(c, file),
+                        onTap: () => Navigator.pop(c, entry.file),
                       );
                     },
                   ),
@@ -567,7 +590,10 @@ class RestoreReviewPage extends StatelessWidget {
                 _CompareRow(label: 'Shop', value: preview.business),
                 _CompareRow(
                   label: 'Created',
-                  value: readableTimestamp(DateTime.parse(preview.createdAt)),
+                  value: switch (DateTime.tryParse(preview.createdAt)) {
+                    final parsed? => readableTimestamp(parsed),
+                    null => preview.createdAt,
+                  },
                 ),
                 _CompareRow(label: 'Entries', value: '${preview.entries}'),
                 MoneyRow(label: 'Cash', amount: preview.cash),

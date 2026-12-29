@@ -17,11 +17,6 @@ import 'redesign_widgets.dart';
 import 'trade_review_sheet.dart';
 export 'trade_legacy.dart' show LedgerDetailPage;
 
-final tradeApplicationProvider =
-    Provider.family<TradeApplication, ShopDatabase>(
-      (ref, db) => TradeApplication(db),
-    );
-
 TrackingMode _productTrackingMode(QueryRow product) =>
     product.data.containsKey('tracking_mode')
     ? TrackingMode.tryFromSql(product.readNullable<String>('tracking_mode'))
@@ -60,7 +55,7 @@ class _DraftEntry {
               ).replaceFirst('PKR ', '')
             : '',
       );
-  final QueryRow product;
+  QueryRow product;
   final bool sale;
   final TrackingMode trackingMode;
   final quantity = TextEditingController(text: '1');
@@ -156,25 +151,43 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
   }
 
   Future<void> load() async {
+    final wasInitialLoad = loading;
     try {
       final queries = ref.read(redesignQueriesProvider(widget.db));
+      final latestProducts = await queries.products();
       final initial = await queries.draftStart(sale: widget.sale);
       final allImeis = await queries.allInStockImeiUnits();
       final grouped = <String, List<ImeiUnitView>>{};
       for (final unit in allImeis) {
         grouped.putIfAbsent(unit.productId, () => []).add(unit);
       }
+      final productById = {
+        for (final prod in latestProducts) prod.read<String>('id'): prod,
+      };
       if (mounted) {
         setState(() {
+          if (latestProducts.isNotEmpty || products.isEmpty) {
+            products = latestProducts;
+          }
+          for (final e in [...entries, ...removed]) {
+            final updatedProduct = productById[e.input.id];
+            if (updatedProduct != null) {
+              e.product = updatedProduct;
+            }
+          }
           lastCosts = initial.lastCosts;
           cash = initial.cash;
           recent = initial.recent;
           inStockByProduct = grouped;
           if (widget.sale) {
             for (final e in entries) {
-              if (e.isImei && e.selectedUnitIds.isEmpty) {
+              if (e.isImei) {
                 final available = grouped[e.input.id] ?? const <ImeiUnitView>[];
-                if (available.length == 1) {
+                final availableIds = {for (final u in available) u.id};
+                e.selectedUnitIds.retainWhere(availableIds.contains);
+                if (wasInitialLoad &&
+                    e.selectedUnitIds.isEmpty &&
+                    available.length == 1) {
                   e.selectedUnitIds.add(available.single.id);
                 }
               }
@@ -415,7 +428,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
     final added = await showDialog<ScannedImei>(
       context: context,
       builder: (_) => _ManualImeiDialog(
-        title: entry.imeiUnits.isEmpty ? R.addImei : R.addMoreImeis,
+        title: entry.imeiUnits.isEmpty ? R.addImeiTitle : R.addMoreImeis,
         condition: entry.condition,
         existingImeis: _allSessionBuyImeis(),
         isInStockChecker: _isImeiInStock,
@@ -457,7 +470,9 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
       entry.imeiUnits[unitIndex] = unit.copyWith(
         imei2: result.imei2,
         clearImei2: result.imei2 == null,
-        allowLuhnOverride: unit.allowLuhnOverride || result.luhnOverridden,
+        allowLuhnOverride:
+            !isValidLuhn(unit.imei1) ||
+            (result.imei2 != null && result.luhnOverridden),
       );
     });
   }
@@ -778,7 +793,13 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                       ),
                     ],
                     if (results.isEmpty)
-                      widget.sale
+                      (widget.sale ||
+                              (RegExp(
+                                    r'^[\d\s-]+$',
+                                  ).hasMatch(search.text.trim()) &&
+                                  isValidImeiDigits(
+                                    normalizeImei(search.text.trim()),
+                                  )))
                           ? const Text(R.noMatches)
                           : TextButton(
                               onPressed: saving ? null : createProduct,
@@ -1241,7 +1262,7 @@ class _ImeiBuyLineCard extends StatelessWidget {
                     onPressed: saving ? null : onAddManual,
                     icon: const Icon(Icons.add, size: 18),
                     label: Text(
-                      entry.imeiUnits.isEmpty ? R.addImei : R.addMoreImeis,
+                      entry.imeiUnits.isEmpty ? R.imeiButton : R.addMoreImeis,
                     ),
                   ),
                 ),
@@ -1747,6 +1768,17 @@ class _ManualImeiDialogState extends State<_ManualImeiDialog> {
   Widget build(BuildContext context) {
     final p = context.khata;
     final inspected = inspectImei(_controller.text);
+    final boxPackInvalidLuhn =
+        widget.condition == ImeiCondition.boxPack &&
+        inspected.validDigits &&
+        !inspected.validLuhn;
+    final effectiveError =
+        _error ?? (boxPackInvalidLuhn ? R.imeiInvalidBoxPack : null);
+    final disableAdd =
+        _checking ||
+        !inspected.validDigits ||
+        _error != null ||
+        (widget.condition == ImeiCondition.boxPack && !inspected.validLuhn);
     return AlertDialog(
       title: Text(widget.title),
       content: SingleChildScrollView(
@@ -1774,10 +1806,10 @@ class _ManualImeiDialogState extends State<_ManualImeiDialog> {
                 helperText: R.imeiDigitsCount(inspected.normalized.length),
               ),
             ),
-            if (_error != null) ...[
+            if (effectiveError != null) ...[
               const SizedBox(height: AppTokens.innerGap),
               InfoBanner(
-                _error!,
+                effectiveError,
                 warning: _canOverrideLuhn,
                 error: !_canOverrideLuhn,
               ),
@@ -1797,8 +1829,8 @@ class _ManualImeiDialogState extends State<_ManualImeiDialog> {
           )
         else
           FilledButton(
-            onPressed: _checking || !inspected.validDigits ? null : _submit,
-            child: const Text(R.addImei),
+            onPressed: disableAdd ? null : _submit,
+            child: const Text(R.addAction),
           ),
       ],
     );
@@ -1904,7 +1936,27 @@ class _Imei2DialogState extends State<_Imei2Dialog> {
   @override
   Widget build(BuildContext context) {
     final p = context.khata;
-    final digits = normalizeImei(_controller.text).length;
+    final cleaned = normalizeImei(_controller.text);
+    final digits = cleaned.length;
+    final inspected = inspectImei(cleaned);
+    String? liveError;
+    if (cleaned.isNotEmpty && inspected.validDigits) {
+      if (inspected.normalized == widget.imei1) {
+        liveError = 'IMEI 2 must be different from IMEI 1.';
+      } else if (widget.condition == ImeiCondition.boxPack &&
+          !inspected.validLuhn) {
+        liveError = R.imeiInvalidBoxPack;
+      }
+    }
+    final effectiveError = _error ?? liveError;
+    final canSubmit =
+        !_checking &&
+        _error == null &&
+        liveError == null &&
+        (cleaned.isEmpty ||
+            (inspected.validDigits &&
+                (widget.condition != ImeiCondition.boxPack ||
+                    inspected.validLuhn)));
     return AlertDialog(
       title: const Text(R.imei2Label),
       content: SingleChildScrollView(
@@ -1940,10 +1992,10 @@ class _Imei2DialogState extends State<_Imei2Dialog> {
                 helperText: R.imeiDigitsCount(digits),
               ),
             ),
-            if (_error != null) ...[
+            if (effectiveError != null) ...[
               const SizedBox(height: AppTokens.innerGap),
               InfoBanner(
-                _error!,
+                effectiveError,
                 warning: _canOverrideLuhn,
                 error: !_canOverrideLuhn,
               ),
@@ -1952,6 +2004,16 @@ class _Imei2DialogState extends State<_Imei2Dialog> {
         ),
       ),
       actions: [
+        if (widget.initialImei2 != null)
+          TextButton(
+            onPressed: _checking
+                ? null
+                : () => Navigator.pop(context, (
+                    imei2: null,
+                    luhnOverridden: false,
+                  )),
+            child: const Text(R.clearSelection),
+          ),
         TextButton(
           onPressed: _checking ? null : () => Navigator.pop(context),
           child: const Text(R.backToEdit),
@@ -1963,7 +2025,7 @@ class _Imei2DialogState extends State<_Imei2Dialog> {
           )
         else
           FilledButton(
-            onPressed: _checking ? null : _submit,
+            onPressed: canSubmit ? _submit : null,
             child: const Text(R.done),
           ),
       ],

@@ -56,7 +56,7 @@ class HistoryCashSummary extends StatelessWidget {
           style: Theme.of(context).textTheme.titleSmall,
         ),
         const SizedBox(height: 4),
-        AmountText(amount, signed: true),
+        AmountText(amount, signed: true, textAlign: TextAlign.start),
         const SizedBox(height: 4),
         Text(
           'For the selected dates and filters. Includes opening cash when shown.',
@@ -65,6 +65,84 @@ class HistoryCashSummary extends StatelessWidget {
       ],
     );
   }
+}
+
+bool isUserSafeLedgerMessage(String message) {
+  final trimmed = message.trim();
+  if (trimmed.isEmpty) return false;
+  const blockedFragments = [
+    'Missing operation ID',
+    'Missing original ',
+    'Unsupported IMEI link event',
+    'Duplicate return line',
+    'Line does not belong',
+    'Selected IMEI unit does not belong',
+    'Selected IMEI unit is not returnable',
+    'Each selected IMEI unit must be unique',
+    'Each returned IMEI unit must be unique',
+    'IMEI units are only allowed',
+    'IMEI unit IDs are only allowed',
+    'Ledger reconciliation failed',
+    'Negative ledger balance',
+    'Stock ledger does not match',
+    'IMEI unit inventory does not match',
+    'IMEI units found for non-IMEI',
+    'This entry type cannot be reversed directly',
+    'Sale returns can only be posted',
+    'Purchase returns can only be posted',
+    'SqliteException',
+    'SQLITE_',
+    'Foreign key',
+  ];
+  for (final fragment in blockedFragments) {
+    if (trimmed.contains(fragment)) return false;
+  }
+  const allowedPrefixes = [
+    'Not enough cash',
+    'Only ',
+    'Complete opening setup first',
+    'Select ',
+    'Enter ',
+    'Cannot return a cancelled',
+    'Original sale not found',
+    'Original purchase not found',
+    'Entry not found',
+    'Entry is already cancelled',
+    'Reversal entries cannot be cancelled',
+    'Opening balance cannot be cancelled',
+    'IMEI is already in stock',
+    'Invalid IMEI checksum for Box Pack',
+    'Product ',
+    'That product code',
+    'Existing stock ',
+    'Use a ',
+    'Amount is ',
+    'Count matches ',
+  ];
+  return allowedPrefixes.any(trimmed.startsWith);
+}
+
+/// Maps domain/validation errors to clean user-facing copy without `.toString()`.
+String? extractCleanLedgerError(Object error) {
+  String? raw;
+  if (error is FormatException) {
+    raw = error.message;
+  } else if (error is StateError) {
+    raw = error.message;
+  } else if (error is ArgumentError) {
+    final msg = error.message;
+    if (msg is String) raw = msg;
+  }
+  if (raw == null) return null;
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  if (trimmed.contains('Active IMEI duplicate')) {
+    return 'IMEI is already in stock.';
+  }
+  if (trimmed.startsWith('Invalid IMEI checksum for Box Pack')) {
+    return 'Invalid IMEI checksum for Box Pack.';
+  }
+  return isUserSafeLedgerMessage(trimmed) ? trimmed : null;
 }
 
 /// Responsive metric grid, reflowing at narrow widths or large text.
@@ -139,9 +217,11 @@ class _ReviewPageState extends State<ReviewPage> {
       }
     } catch (e) {
       if (mounted) {
+        final detail = extractCleanLedgerError(e);
         setState(
-          () => error =
-              'Not saved. ${e.toString().replaceFirst('Bad state: ', '')} Your details are still here.',
+          () => error = detail == null
+              ? 'Not saved. Your details are still here. Please retry.'
+              : 'Not saved. $detail Your details are still here.',
         );
       }
     } finally {

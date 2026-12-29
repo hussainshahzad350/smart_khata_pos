@@ -71,7 +71,11 @@ class CashTab extends StatelessWidget {
           children: [
             Text('Cash available', style: TextStyle(color: context.khata.grey)),
             const SizedBox(height: AppTokens.innerGap),
-            AmountText(cash, size: AppTokens.heroAmount),
+            AmountText(
+              cash,
+              size: AppTokens.heroAmount,
+              textAlign: TextAlign.start,
+            ),
           ],
         ),
       ),

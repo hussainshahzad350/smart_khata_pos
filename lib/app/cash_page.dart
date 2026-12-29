@@ -240,7 +240,11 @@ class _CashPageState extends State<CashPage> {
       if (!isExpense && reason.text.trim().isEmpty) {
         throw const FormatException('Enter a reason.');
       }
-      final after = checked(BigInt.from(balance) + BigInt.from(delta));
+      final nextBalance = BigInt.from(balance) + BigInt.from(delta);
+      if (nextBalance < BigInt.zero) {
+        throw FormatException(R.cashGuard(money(balance)));
+      }
+      final after = checked(nextBalance);
       final profitAfter = checkedSigned(
         BigInt.from(profit) + BigInt.from(effect),
       );

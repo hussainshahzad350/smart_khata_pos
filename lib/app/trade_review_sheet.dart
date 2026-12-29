@@ -29,32 +29,40 @@ class TradeReviewSheet extends StatefulWidget {
 
 class _TradeReviewSheetState extends State<TradeReviewSheet> {
   bool busy = false, warning = false, acknowledged = false;
-  String? error, guard;
+  String? error;
   Future<void> confirm({bool continueAnyway = false}) async {
     if (busy) return;
+    final sendAck = acknowledged || continueAnyway;
     setState(() {
       busy = true;
+      warning = false;
       error = null;
-      guard = null;
-      acknowledged = acknowledged || continueAnyway;
+      acknowledged = sendAck;
     });
     try {
-      final id = await widget.onConfirm(acknowledged);
+      final id = await widget.onConfirm(sendAck);
       if (mounted) Navigator.pop(context, id);
     } on SalePriceWarning {
-      if (mounted) setState(() => warning = true);
+      if (mounted) {
+        setState(() {
+          warning = true;
+          acknowledged = false;
+        });
+      }
+    } on ImeiLuhnWarning {
+      if (mounted) {
+        setState(() {
+          warning = false;
+          error = R.imeiInvalidUsedWarning;
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = widget.sale ? R.saleError : R.purchaseError;
-          guard = switch (e) {
-            StateError(:final message) when message.isNotEmpty => message,
-            ArgumentError(:final message)
-                when message != null && '$message'.isNotEmpty =>
-              '$message',
-            ImeiLuhnWarning() => e.toString(),
-            _ => null,
-          };
+          warning = false;
+          error =
+              extractCleanLedgerError(e) ??
+              (widget.sale ? R.saleError : R.purchaseError);
         });
       }
     } finally {
@@ -68,9 +76,9 @@ class _TradeReviewSheetState extends State<TradeReviewSheet> {
     child: ConfirmSheet(
       title: widget.sale ? R.confirmSale : R.confirmPurchase,
       actions: [
-        if (warning)
+        if (warning && !busy)
           FilledButton(
-            onPressed: busy ? null : () => confirm(continueAnyway: true),
+            onPressed: () => confirm(continueAnyway: true),
             child: const Text(R.continueAnyway),
           )
         else
@@ -114,9 +122,8 @@ class _TradeReviewSheetState extends State<TradeReviewSheet> {
           ),
           rowCurrency: true,
         ),
-        if (warning) InfoBanner(R.belowCost, warning: true),
+        if (warning) const InfoBanner(R.belowCost, warning: true),
         if (error != null) InfoBanner(error!, error: true),
-        if (guard != null) InfoBanner(guard!, error: true),
       ],
     ),
   );

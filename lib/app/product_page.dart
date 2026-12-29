@@ -66,7 +66,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          trackingLocked = true;
+          trackingLocked = false;
           checkingMovements = false;
         });
       }
@@ -194,12 +194,11 @@ class _ProductPageState extends ConsumerState<ProductPage> {
       if (fields[0].text.trim().isEmpty) {
         throw const FormatException('Enter a product name.');
       }
-      final price = editableMoney(
-        fields[3].text.isEmpty ? '0' : fields[3].text,
-      );
+      final trimmedPrice = fields[3].text.trim();
+      final price = editableMoney(trimmedPrice.isEmpty ? '0' : trimmedPrice);
       final threshold = fields[4].text.trim().isEmpty
           ? null
-          : int.tryParse(fields[4].text);
+          : int.tryParse(fields[4].text.trim());
       if (fields[4].text.trim().isNotEmpty &&
           (threshold == null || threshold < 0)) {
         throw const FormatException('Use a whole nonnegative threshold.');
@@ -240,7 +239,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
             ],
           ),
         );
-        if (confirmed != true) {
+        if (!mounted || confirmed != true) {
           return;
         }
       }

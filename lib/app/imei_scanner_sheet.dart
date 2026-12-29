@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -108,7 +110,8 @@ class ImeiScannerSheet extends StatefulWidget {
   State<ImeiScannerSheet> createState() => _ImeiScannerSheetState();
 }
 
-class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
+class _ImeiScannerSheetState extends State<ImeiScannerSheet>
+    with WidgetsBindingObserver {
   static const _cooldown = Duration(milliseconds: 1200);
   static const _allowed1DFormats = [
     BarcodeFormat.code128,
@@ -120,14 +123,18 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
   MobileScannerController? _controller;
   final _manualController = TextEditingController();
   final _collected = <ScannedImei>[];
-  final _lastSeen = <String, DateTime>{};
+  final _lastAcceptedAt = <String, DateTime>{};
+  final _dualSimSuppressedAt = <String, DateTime>{};
   final _inFlight = <String>{};
 
+  String? _activeFramePrimaryImei;
+  bool _frameResetScheduled = false;
   bool _torchOn = false;
   bool _popping = false;
   String? _feedbackMessage;
   _FeedbackTone _feedbackTone = _FeedbackTone.positive;
   String? _pendingOverrideImei;
+  bool _pendingOverrideFromCamera = false;
 
   ImeiCameraViewBuilder? get _effectiveCameraBuilder =>
       widget.cameraViewBuilder ?? ImeiScannerSheet.testCameraViewBuilder;
@@ -137,6 +144,7 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (_effectiveCameraBuilder == null) {
       _controller = MobileScannerController(
         formats: _allowed1DFormats,
@@ -147,9 +155,28 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     _manualController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final controller = _controller;
+    if (controller == null) return;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        controller.start().catchError((_) {});
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        if (_torchOn && mounted) {
+          setState(() => _torchOn = false);
+        }
+        controller.stop().catchError((_) {});
+    }
   }
 
   Future<void> _toggleTorch() async {
@@ -173,12 +200,14 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
     String message,
     _FeedbackTone tone, {
     String? overrideImei,
+    bool overrideFromCamera = false,
   }) {
     if (!mounted) return;
     setState(() {
       _feedbackMessage = message;
       _feedbackTone = tone;
       _pendingOverrideImei = overrideImei;
+      _pendingOverrideFromCamera = overrideFromCamera;
     });
   }
 
@@ -186,17 +215,74 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
       widget.initialImeis.contains(normalized) ||
       _collected.any((item) => item.imei == normalized);
 
+  void _pruneExpired(Map<String, DateTime> timestamps, DateTime now) {
+    timestamps.removeWhere((_, seen) => now.difference(seen) >= _cooldown);
+  }
+
+  void _scheduleFrameReset() {
+    if (_frameResetScheduled) return;
+    _frameResetScheduled = true;
+    Timer.run(() {
+      _frameResetScheduled = false;
+      _activeFramePrimaryImei = null;
+    });
+  }
+
+  void _handleBarcodeFrame(Iterable<String?> rawValues) {
+    final frameImeis = <String>[];
+    for (final raw in rawValues) {
+      if (raw == null || raw.isEmpty) continue;
+      final normalized = normalizeImei(raw);
+      if (isValidImeiDigits(normalized) && !frameImeis.contains(normalized)) {
+        frameImeis.add(normalized);
+      }
+    }
+    if (frameImeis.isEmpty) return;
+
+    final now = _now();
+    _pruneExpired(_dualSimSuppressedAt, now);
+    if (widget.continuous && frameImeis.length > 1) {
+      for (final sibling in frameImeis.skip(1)) {
+        _dualSimSuppressedAt[sibling] = now;
+      }
+    }
+    _handleRawScan(frameImeis.first);
+  }
+
   Future<void> _handleRawScan(String rawValue) async {
     final normalized = normalizeImei(rawValue);
     // Silently ignore non-15-digit reads (e.g., EAN-13/SKU/serial barcodes on boxes).
     if (!isValidImeiDigits(normalized)) return;
 
     final now = _now();
-    final previous = _lastSeen[normalized];
-    if (previous != null && now.difference(previous) < _cooldown) {
+    _pruneExpired(_lastAcceptedAt, now);
+    _pruneExpired(_dualSimSuppressedAt, now);
+
+    // Dual-SIM same-frame guard: if a different 15-digit IMEI was already
+    // emitted in the same frame/tick, suppress the secondary barcode so
+    // IMEI 1 & IMEI 2 on one box are never silently added as two phones.
+    if (widget.continuous) {
+      if (_activeFramePrimaryImei != null &&
+          _activeFramePrimaryImei != normalized) {
+        _dualSimSuppressedAt[normalized] = now;
+        return;
+      }
+      final suppressedAt = _dualSimSuppressedAt[normalized];
+      if (suppressedAt != null && now.difference(suppressedAt) < _cooldown) {
+        return;
+      }
+    }
+
+    final previousAccepted = _lastAcceptedAt[normalized];
+    if (previousAccepted != null &&
+        now.difference(previousAccepted) < _cooldown) {
       return;
     }
-    _lastSeen[normalized] = now;
+
+    if (widget.continuous && _activeFramePrimaryImei == null) {
+      _activeFramePrimaryImei = normalized;
+      _scheduleFrameReset();
+    }
     await _processCandidate(normalized, fromCamera: true);
   }
 
@@ -218,6 +304,7 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
     _inFlight.add(normalized);
     try {
       if (widget.allowLookupAny15Digit) {
+        if (fromCamera) _lastAcceptedAt[normalized] = _now();
         HapticFeedback.lightImpact();
         _popSingle(normalized);
         return;
@@ -248,11 +335,15 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
             '${R.imeiInvalidUsedWarning} ($normalized)',
             _FeedbackTone.caution,
             overrideImei: normalized,
+            overrideFromCamera: fromCamera,
           );
           return;
         }
       }
 
+      if (fromCamera) {
+        _lastAcceptedAt[normalized] = _now();
+      }
       HapticFeedback.lightImpact();
       if (!widget.continuous) {
         _popSingle(normalized);
@@ -263,6 +354,7 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
           ScannedImei(imei: normalized, luhnOverridden: !validLuhn),
         );
         _pendingOverrideImei = null;
+        _pendingOverrideFromCamera = false;
         _feedbackMessage = validLuhn
             ? '${R.imeiValid} · $normalized'
             : 'Added with override · $normalized';
@@ -298,14 +390,8 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
     final controller = _controller!;
     return MobileScanner(
       controller: controller,
-      onDetect: (capture) {
-        for (final barcode in capture.barcodes) {
-          final value = barcode.rawValue;
-          if (value != null && value.isNotEmpty) {
-            _handleRawScan(value);
-          }
-        }
-      },
+      onDetect: (capture) =>
+          _handleBarcodeFrame(capture.barcodes.map((b) => b.rawValue)),
       errorBuilder: (context, error) => ColoredBox(
         color: p.heroFill,
         child: Center(
@@ -395,10 +481,11 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet> {
                   ),
                   onPressed: () {
                     final pending = _pendingOverrideImei;
+                    final fromCamera = _pendingOverrideFromCamera;
                     if (pending != null) {
                       _processCandidate(
                         pending,
-                        fromCamera: false,
+                        fromCamera: fromCamera,
                         forceLuhnOverride: true,
                       );
                     }
