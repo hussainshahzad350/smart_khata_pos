@@ -17,12 +17,11 @@ class ScannedImei {
 }
 
 /// Optional camera widget builder for deterministic widget tests without hardware camera.
-typedef ImeiCameraViewBuilder =
-    Widget Function(
-      BuildContext context,
-      void Function(String rawValue) onRawCode,
-      bool torchOn,
-    );
+typedef ImeiCameraViewBuilder = Widget Function(
+  BuildContext context,
+  void Function(String rawValue) onRawCode,
+  bool torchOn,
+);
 
 enum _FeedbackTone { positive, caution, error }
 
@@ -357,7 +356,7 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet>
         _pendingOverrideFromCamera = false;
         _feedbackMessage = validLuhn
             ? '${R.imeiValid} · $normalized'
-            : 'Added with override · $normalized';
+            : 'Added · $normalized';
         _feedbackTone = validLuhn
             ? _FeedbackTone.positive
             : _FeedbackTone.caution;
@@ -673,7 +672,9 @@ class _ImeiScannerSheetState extends State<ImeiScannerSheet>
                               const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
-                                  manualLuhnValid ? R.imeiValid : 'Checksum',
+                                  manualLuhnValid
+                                      ? R.imeiValid
+                                      : 'Check digits',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../tokens.dart';
 import 'cards.dart';
 import 'money.dart';
@@ -198,7 +199,11 @@ class ActionRow extends StatelessWidget {
       style: const TextStyle(fontWeight: AppTokens.weightMedium),
     ),
     subtitle: subtitle == null ? null : Text(subtitle!),
-    trailing: const Icon(Icons.chevron_right),
+    trailing: Icon(
+      Directionality.of(context) == TextDirection.rtl
+          ? Icons.chevron_left
+          : Icons.chevron_right,
+    ),
     onTap: onTap,
   );
 }

@@ -157,7 +157,10 @@ class StockTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsetsDirectional.all(AppTokens.gap),
       children: [
-        if (clockWarning != null) InfoBanner(clockWarning!, warning: true),
+        if (clockWarning != null) ...[
+          InfoBanner(clockWarning!, warning: true),
+          const SizedBox(height: AppTokens.gap),
+        ],
         SurfaceCard(
           padding: const EdgeInsetsDirectional.all(AppTokens.compactGap),
           child: Column(
@@ -180,11 +183,29 @@ class StockTab extends StatelessWidget {
         TextField(
           controller: searchController,
           decoration: InputDecoration(
-            labelText: isArchivedTab
-                ? 'Search name or code'
-                : 'Search name, code, or IMEI',
+            filled: true,
+            fillColor: context.khata.surface,
             hintText: isArchivedTab ? 'Name or code' : 'Name, code, or IMEI',
             prefixIcon: const Icon(Icons.search),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(999),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(999),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(999),
+              borderSide: BorderSide(
+                color: context.khata.brandText,
+                width: 1.5,
+              ),
+            ),
+            contentPadding: const EdgeInsetsDirectional.symmetric(
+              horizontal: AppTokens.gap,
+              vertical: AppTokens.compactGap,
+            ),
             suffixIcon: suffixIcons.isEmpty
                 ? null
                 : Row(mainAxisSize: MainAxisSize.min, children: suffixIcons),
@@ -203,11 +224,29 @@ class StockTab extends StatelessWidget {
                     onPressed: onAddProduct,
                     child: const Text('Add product'),
                   ),
+          )
+        else
+          SurfaceCard(
+            padding: EdgeInsetsDirectional.zero,
+            child: Column(
+              children: [
+                for (var i = 0; i < filteredProducts.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: AppTokens.gap,
+                      endIndent: AppTokens.gap,
+                      color: context.khata.divider,
+                    ),
+                  ProductCard(
+                    product: filteredProducts[i],
+                    onTap: () => onOpenProduct(filteredProducts[i]),
+                  ),
+                ],
+              ],
+            ),
           ),
-        for (final p in filteredProducts) ...[
-          ProductCard(product: p, onTap: () => onOpenProduct(p)),
-          const SizedBox(height: AppTokens.innerGap),
-        ],
       ],
     );
   }

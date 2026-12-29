@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
+
 import '../core/finance.dart';
 import '../core/imei.dart';
 import '../data/shop_database.dart';
@@ -137,7 +138,7 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
               );
               return SavedReceipt(
                 'Existing stock added',
-                'Stock and owner capital updated',
+                '',
                 {
                   'Cash available': await widget.db.cash(),
                   'Stock value': await widget.db.stock(),
@@ -164,6 +165,12 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
       canPop: !reviewing,
       child: KhataScaffold(
         title: 'Add existing stock',
+        actions: const [
+          InfoButton(
+            title: 'About existing stock',
+            body: 'Add stock you already own but skipped during setup. Enter only the missing pieces and their original cost. This adds owner capital without changing cash or profit.',
+          ),
+        ],
         footer: PrimaryButton(
           onPressed: reviewing ? null : review,
           child: const Text('Review existing stock'),
@@ -171,10 +178,11 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
         body: FormList(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text(
-              'Add stock you already own but skipped during setup. Enter only the missing pieces and their original cost. This adds owner capital without changing cash or profit.',
+            Text(
+              "Doesn't change cash or profit.",
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               key: ValueKey(selectedId),
               initialValue: selectedId,

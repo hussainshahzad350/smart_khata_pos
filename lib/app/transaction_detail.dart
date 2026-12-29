@@ -1,9 +1,11 @@
 import '../core/display_dates.dart';
 import '../core/finance.dart';
 import '../l10n/redesign_strings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
 import '../data/shop_database.dart';
 import '../data/trade.dart';
 import 'customer_receipt.dart';
@@ -214,11 +216,7 @@ class _TransactionDetail extends ConsumerWidget {
                       minimumSize: const Size(0, AppTokens.touch),
                     ),
                     onPressed: () => openReturnOrReverse(d),
-                    child: Text(
-                      d.canCancel && d.canReturn
-                          ? R.returnItems
-                          : R.returnOrReverse,
-                    ),
+                    child: Text(d.canReturn ? R.returnItems : 'Reverse entry'),
                   ),
                 if (d.canCancel)
                   TextButton(
@@ -587,7 +585,13 @@ class _LinkedReturnRow extends StatelessWidget {
                             ),
                           ),
                         ),
-                        Icon(Icons.chevron_right, color: p.grey, size: 18),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.chevron_left
+                              : Icons.chevron_right,
+                          color: p.grey,
+                          size: 18,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -638,7 +642,13 @@ class _LinkedReturnRow extends StatelessWidget {
                       child: amount,
                     ),
                     const SizedBox(width: 4),
-                    Icon(Icons.chevron_right, color: p.grey, size: 18),
+                    Icon(
+                      Directionality.of(context) == TextDirection.rtl
+                          ? Icons.chevron_left
+                          : Icons.chevron_right,
+                      color: p.grey,
+                      size: 18,
+                    ),
                   ],
                 ),
         ),
@@ -724,10 +734,7 @@ class _CancelEntrySheetState extends ConsumerState<CancelEntrySheet> {
           controller: reason,
           enabled: !busy,
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            labelText: R.reason,
-            helperText: R.required,
-          ),
+          decoration: const InputDecoration(labelText: R.reason),
         ),
         const SizedBox(height: AppTokens.compactGap),
         Text(
@@ -1059,7 +1066,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
             _SummaryBox(
               children: [
                 MoneyRow(
-                  label: R.cashRefund,
+                  label: _isSale ? R.cashRefund : 'Supplier refund',
                   amount: refund,
                   numberStyle: VisualTokens.numRow.copyWith(
                     fontWeight: AppTokens.weightBold,
@@ -1132,10 +1139,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
             DropdownButtonFormField<String>(
               isExpanded: true,
               initialValue: _selectedReturnReason,
-              decoration: const InputDecoration(
-                labelText: R.returnReason,
-                helperText: R.required,
-              ),
+              decoration: const InputDecoration(labelText: R.returnReason),
               items: [
                 for (final option in kReturnReasonOptions)
                   DropdownMenuItem(
@@ -1161,7 +1165,6 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
                   labelText: R.returnReasonOther,
-                  helperText: R.required,
                 ),
               ),
             ],
@@ -1170,10 +1173,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
               controller: _reason,
               enabled: !_busy && d.reverseBlockedReason == null,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: R.reversalReason,
-                helperText: R.required,
-              ),
+              decoration: const InputDecoration(labelText: R.reversalReason),
             ),
           if (_error != null) ...[
             const SizedBox(height: AppTokens.compactGap),

@@ -64,7 +64,10 @@ class CashTab extends StatelessWidget {
       88,
     ),
     children: [
-      if (clockWarning != null) InfoBanner(clockWarning!, warning: true),
+      if (clockWarning != null) ...[
+        InfoBanner(clockWarning!, warning: true),
+        const SizedBox(height: AppTokens.gap),
+      ],
       SectionCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,7 +88,6 @@ class CashTab extends StatelessWidget {
       ActionRow(
         icon: Icons.calculate_outlined,
         title: 'Count cash',
-        subtitle: 'Compare counted cash with your records',
         onTap: () => onOpenCash(CashKind.adjustment),
       ),
     ],

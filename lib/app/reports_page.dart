@@ -1,7 +1,9 @@
 import 'transaction_detail.dart';
+
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../core/display_dates.dart';
 import '../core/finance.dart';
 import '../data/shop_database.dart';
@@ -270,8 +272,6 @@ class _ReportsPageState extends State<ReportsPage> {
                     size: AppTokens.heroAmount,
                     textAlign: TextAlign.start,
                   ),
-                  const SizedBox(height: AppTokens.innerGap),
-                  const Text('Sales − item costs − expenses'),
                   const Divider(height: AppTokens.sectionGap),
                   for (final item in calculation.entries)
                     Padding(
@@ -284,35 +284,18 @@ class _ReportsPageState extends State<ReportsPage> {
                         signed: true,
                       ),
                     ),
-                  if (calculation.length > 3)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        top: AppTokens.innerGap,
-                      ),
-                      child: Text(
-                        'Also includes the other income, stock losses or cash differences shown above.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  const Divider(),
-                  MoneyRow(label: 'Net profit', amount: d.report.profit),
                 ],
               ),
             ),
             const SizedBox(height: AppTokens.sectionGap),
             group('Owner funds', {
-              'Stock added': d.ownerStock,
+              'Existing stock added': d.ownerStock,
               'Cash added': checkedSigned(
                 BigInt.from(d.report.amounts['investment_paisa']!) -
                     BigInt.from(d.ownerStock),
               ),
               'Cash taken': -d.report.amounts['withdrawal_paisa']!,
             }),
-            if (d.ownerStock != 0)
-              const Padding(
-                padding: EdgeInsetsDirectional.only(bottom: AppTokens.gap),
-                child: Text('Stock added = existing stock at cost.'),
-              ),
             if (d.report.amounts.values.every((v) => v == 0))
               const Padding(
                 padding: EdgeInsetsDirectional.only(
@@ -332,7 +315,7 @@ class _ReportsPageState extends State<ReportsPage> {
                   AmountText(d.worth, textAlign: TextAlign.start),
                   const SizedBox(height: AppTokens.innerGap),
                   Text(
-                    'Cash + stock at cost. Current balance, regardless of the selected date range.',
+                    'Cash + stock at cost (live)',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -342,7 +325,6 @@ class _ReportsPageState extends State<ReportsPage> {
             ActionRow(
               icon: Icons.history,
               title: 'View transactions',
-              subtitle: 'See entries behind your records',
               onTap: () => Navigator.push<void>(
                 context,
                 MaterialPageRoute(

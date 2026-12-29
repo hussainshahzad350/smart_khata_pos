@@ -15,97 +15,116 @@ class ProductCard extends StatelessWidget {
     final threshold = product.readNullable<int>('low_stock_threshold');
     final low = q > 0 && threshold != null && q <= threshold;
     final archived = product.read<int>('active') == 0;
-    final status = StatusChip(
-      label: archived
-          ? 'Archived'
-          : q == 0
-          ? AppStrings.out
-          : low
-          ? AppStrings.low
-          : AppStrings.ok,
-      icon: archived
-          ? Icons.archive_outlined
-          : q == 0
-          ? Icons.remove_circle_outline
-          : low
-          ? Icons.warning_amber_rounded
-          : Icons.check_circle_outline,
-      tone: archived || q == 0
-          ? StatusTone.neutral
-          : low
-          ? StatusTone.caution
-          : StatusTone.positive,
-    );
+    final tracksImei = product.data.containsKey('tracks_imei')
+        ? product.read<int>('tracks_imei') == 1
+        : false;
+    final showException = archived || q == 0 || low;
+    final statusBadge = showException
+        ? StatusChip(
+            label: archived
+                ? 'Archived'
+                : q == 0
+                ? AppStrings.out
+                : AppStrings.low,
+            icon: archived
+                ? Icons.archive_outlined
+                : q == 0
+                ? Icons.remove_circle_outline
+                : Icons.warning_amber_rounded,
+            tone: archived
+                ? StatusTone.neutral
+                : q == 0
+                ? StatusTone.error
+                : StatusTone.caution,
+          )
+        : null;
+    final imeiBadge = tracksImei
+        ? Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: context.khata.divider,
+              borderRadius: BorderRadius.circular(AppTokens.innerGap),
+            ),
+            child: Text(
+              'IMEI',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: context.khata.grey,
+                fontWeight: AppTokens.weightMedium,
+              ),
+            ),
+          )
+        : null;
     final name = Text(
       product.read<String>('name'),
-      style: Theme.of(context).textTheme.titleMedium,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.titleSmall,
     );
-    final quantity = Text(R.pieces(q));
-    final price = Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          AppStrings.sellingPrice,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        AmountText(
-          product.read<int>('default_sale_price_paisa'),
-          textAlign: TextAlign.end,
-        ),
-      ],
+    final qtyText = Text(
+      tracksImei ? '$q ${q == 1 ? 'unit' : 'units'}' : R.pieces(q),
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(color: context.khata.grey),
+    );
+    final price = AmountText(
+      product.read<int>('default_sale_price_paisa'),
+      size: AppTokens.body,
+      textAlign: TextAlign.end,
     );
     final largeText =
         MediaQuery.textScalerOf(context).scale(1) >
         AppTokens.largeTextThreshold;
     final content = Padding(
       padding: const EdgeInsetsDirectional.symmetric(
-        horizontal: AppTokens.compactGap,
-        vertical: AppTokens.innerGap,
+        horizontal: AppTokens.gap,
+        vertical: AppTokens.compactGap,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (largeText) ...[
-            name,
-            const SizedBox(height: AppTokens.fieldInset),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: AppTokens.innerGap,
-              runSpacing: AppTokens.fieldInset,
-              children: [quantity, status],
-            ),
-            const SizedBox(height: AppTokens.fieldInset),
-            price,
-          ] else ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: largeText
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(flex: 3, child: name),
-                const SizedBox(width: AppTokens.innerGap),
+                name,
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: AppTokens.innerGap,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [qtyText, ?imeiBadge, ?statusBadge],
+                ),
+                const SizedBox(height: 4),
+                Align(alignment: AlignmentDirectional.centerEnd, child: price),
+              ],
+            )
+          : Row(
+              children: [
                 Expanded(
-                  flex: 2,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: status,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(child: name),
+                          if (imeiBadge != null) ...[
+                            const SizedBox(width: 6),
+                            imeiBadge,
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [qtyText, ?statusBadge],
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: AppTokens.fieldInset),
-            Row(
-              children: [
-                Expanded(child: quantity),
                 const SizedBox(width: AppTokens.innerGap),
-                Expanded(flex: 2, child: price),
+                price,
               ],
             ),
-          ],
-        ],
-      ),
     );
-    return SectionCard(
-      padding: EdgeInsetsDirectional.zero,
-      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
-    );
+    return onTap == null ? content : InkWell(onTap: onTap, child: content);
   }
 }

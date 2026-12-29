@@ -57,7 +57,7 @@ class MoreTab extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      'Backup${lastBackup == null ? ' · Not yet' : ''}',
+                      'Backup',
                       style: const TextStyle(
                         fontWeight: AppTokens.weightMedium,
                       ),
@@ -109,7 +109,6 @@ class MoreTab extends StatelessWidget {
               ActionRow(
                 icon: Icons.info_outline,
                 title: 'About Smart Khata',
-                subtitle: 'Version and app information',
                 onTap: onAbout,
               ),
             ],
@@ -124,9 +123,8 @@ class MoreTab extends StatelessWidget {
             Flexible(
               child: Text(
                 'Your records stay on this device.',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: context.khata.grey),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: context.khata.grey),
               ),
             ),
           ],

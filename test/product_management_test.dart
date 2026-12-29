@@ -210,7 +210,7 @@ void main() {
       nav.pop();
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextField, 'Search name, code, or IMEI'),
+        find.widgetWithText(TextField, 'Name, code, or IMEI'),
         'WM',
       );
       await tester.pumpAndSettle();
@@ -265,7 +265,7 @@ void main() {
       expect(find.text('USB Mouse'), findsNothing);
       await tap(tester, 'Archived');
       await tester.enterText(
-        find.widgetWithText(TextField, 'Search name or code'),
+        find.widgetWithText(TextField, 'Name or code'),
         'M',
       );
       await tester.pumpAndSettle();
@@ -291,7 +291,7 @@ void main() {
       await mount(tester);
       expect(find.text('1 product'), findsOneWidget);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Search name, code, or IMEI'),
+        find.widgetWithText(TextField, 'Name, code, or IMEI'),
         'Mouse',
       );
       await tester.pumpAndSettle();
@@ -303,7 +303,7 @@ void main() {
       expect(
         tester
             .widget<TextField>(
-              find.widgetWithText(TextField, 'Search name, code, or IMEI'),
+              find.widgetWithText(TextField, 'Name, code, or IMEI'),
             )
             .controller!
             .text,
@@ -314,7 +314,7 @@ void main() {
       expect(
         tester
             .widget<TextField>(
-              find.widgetWithText(TextField, 'Search name, code, or IMEI'),
+              find.widgetWithText(TextField, 'Name, code, or IMEI'),
             )
             .controller!
             .text,
@@ -354,11 +354,11 @@ void main() {
       await tester.tap(find.byTooltip('Edit product'));
       await tester.pumpAndSettle();
       final thresholdField = tester.widget<TextField>(
-        find.widgetWithText(TextField, 'Low-stock alert (pieces)'),
+        find.widgetWithText(TextField, 'Low-stock alert (optional)'),
       );
       expect(thresholdField.keyboardType, TextInputType.number);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Low-stock alert (pieces)'),
+        find.widgetWithText(TextField, 'Low-stock alert (optional)'),
         '1.5',
       );
       await tester.pumpAndSettle();
@@ -403,7 +403,6 @@ void main() {
       await mount(tester);
       expect(find.text('Stock at cost'), findsOneWidget);
       expect(find.text('Stock value'), findsNothing);
-      expect(find.text('Selling price'), findsWidgets);
       expect(find.text('Unit price'), findsNothing);
 
       final cards = tester
