@@ -581,7 +581,8 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
       inputs: inputs,
       sale: widget.sale,
       freight: freight.text,
-      cash: _selectedAccount == null ? cash : null,
+      cash: cash,
+      checkCash: _selectedAccount == null,
     );
     final issue = _draftHelper(draft);
     if (issue != null) return;
@@ -728,7 +729,8 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
       inputs: inputs,
       sale: widget.sale,
       freight: freight.text,
-      cash: _selectedAccount == null ? cash : null,
+      cash: cash,
+      checkCash: _selectedAccount == null,
     );
     final draftIssue = _draftHelper(draft);
     final query = search.text.trim().toLowerCase();

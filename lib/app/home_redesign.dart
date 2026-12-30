@@ -683,10 +683,10 @@ class _BalanceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.khata;
     return Material(
-      color: tint,
+      color: p.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTokens.radius),
-        side: BorderSide(color: color.withValues(alpha: 0.45), width: 1.25),
+        side: BorderSide(color: p.border),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppTokens.radius),
@@ -726,7 +726,7 @@ class _BalanceCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: AppTokens.caption,
                           fontWeight: AppTokens.weightMedium,
-                          color: color,
+                          color: p.grey,
                           height: 1.1,
                         ),
                       ),

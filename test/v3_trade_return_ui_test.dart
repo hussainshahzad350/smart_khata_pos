@@ -90,6 +90,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Paid now'), findsOneWidget);
       expect(find.text('Full udhaar'), findsOneWidget);
+      expect(find.text('Checking cash'), findsNothing);
+
+      // Enter a unit cost for the added product (draft requires a price > 0).
+      await tester.enterText(find.byType(TextField).at(2), '80');
+      await tester.pumpAndSettle();
+
+      // Full udhaar (paidPaisa == 0) enables Review purchase without drawer cash check.
+      await tester.tap(find.text('Full udhaar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Checking cash'), findsNothing);
+      final udhaarBtn = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Review purchase'),
+      );
+      expect(udhaarBtn.onPressed, isNotNull);
     },
   );
 

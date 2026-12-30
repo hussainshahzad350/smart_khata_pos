@@ -354,9 +354,16 @@ SaleDraftView mapDraft({
   required bool sale,
   required String freight,
   int? cash,
+  bool checkCash = true,
 }) {
   try {
-    return _mapDraft(inputs: inputs, sale: sale, freight: freight, cash: cash);
+    return _mapDraft(
+      inputs: inputs,
+      sale: sale,
+      freight: freight,
+      cash: cash,
+      checkCash: checkCash,
+    );
   } on FormatException {
     return SaleDraftView(total: 0, lines: const [], issue: R.amountRange);
   }
@@ -367,6 +374,7 @@ SaleDraftView _mapDraft({
   required bool sale,
   required String freight,
   int? cash,
+  bool checkCash = true,
 }) {
   final lines = <ReceiptLine>[];
   var total = BigInt.zero;
@@ -447,9 +455,9 @@ SaleDraftView _mapDraft({
     lines: lines,
     issue: inputs.isEmpty
         ? R.addAProduct
-        : !sale && cash == null
+        : !sale && checkCash && cash == null
         ? R.checkingCash
-        : !sale && amount > cash!
+        : !sale && checkCash && amount > cash!
         ? R.cashGuard(money(cash))
         : null,
   );
@@ -1244,6 +1252,11 @@ class RedesignQueries {
           sequence: h.read<int>('sequence'),
           amount: type == 'OPENING' || type == 'STOCK_LOSS'
               ? null
+              : (type == 'SALE' || type == 'PURCHASE') &&
+                    (h.readNullable<int>('cash') ?? 0) == 0
+              ? (type == 'SALE'
+                    ? h.read<int>('total_paisa')
+                    : -h.read<int>('total_paisa'))
               : h.readNullable<int>('cash'),
           cancelled: h.read<int>('cancelled') != 0,
         ),
