@@ -464,7 +464,7 @@ void main() {
       final snapshotZip = await BackupService.ensurePreMigrationBackup(dbFile);
       expect(snapshotZip, isNotNull);
       expect(await snapshotZip!.exists(), isTrue);
-      expect(p.basename(snapshotZip.path), startsWith('pre-v2-migration-'));
+      expect(p.basename(snapshotZip.path), startsWith('pre-v3-migration-'));
       expect(
         snapshotZip.parent.path,
         p.join(dir.path, 'smart_khata.sqlite.backups'),
@@ -521,7 +521,7 @@ void main() {
               .data
               .values
               .single,
-          2,
+          3,
         );
         expect(
           await db.customSelect('PRAGMA foreign_key_check').get(),
@@ -531,17 +531,17 @@ void main() {
         expect(integrity.every((r) => r.data.values.single == 'ok'), isTrue);
         await db.verifyLedger();
 
-        // Calling ensurePreMigrationBackup again on v2 returns null (no-op).
+        // Calling ensurePreMigrationBackup again on v3 returns null (no-op).
         expect(await BackupService.ensurePreMigrationBackup(dbFile), isNull);
 
-        // 3. Compare sqlite_master byte-for-byte against a freshly created v2 DB.
+        // 3. Compare sqlite_master byte-for-byte against a freshly created v3 DB.
         final freshFile = File(p.join(dir.path, 'fresh_v2.sqlite'));
         final freshDb = ShopDatabase.testing(NativeDatabase(freshFile));
         await freshDb.isOpen();
         await freshDb.close();
         await db.close();
 
-        await BackupService.validateDatabase(dbFile, expectedSchemaVersion: 2);
+        await BackupService.validateDatabase(dbFile, expectedSchemaVersion: 3);
         final migratedRaw = sql.sqlite3.open(
           dbFile.path,
           mode: sql.OpenMode.readOnly,
@@ -768,7 +768,7 @@ void main() {
         final v2Manifest =
             jsonDecode(utf8.decode(v2Archive.find('manifest.json')!.content))
                 as Map<String, dynamic>;
-        expect(v2Manifest['schemaVersion'], 2);
+        expect(v2Manifest['schemaVersion'], 3);
 
         // Restore v2 archive into a brand-new v2 shop and verify round-trip.
         final cloneFile = File(p.join(dir.path, 'clone_v2.sqlite'));
@@ -877,7 +877,7 @@ void main() {
       } finally {
         await db.close();
       }
-      await BackupService.validateDatabase(dbFile, expectedSchemaVersion: 2);
+      await BackupService.validateDatabase(dbFile, expectedSchemaVersion: 3);
     },
   );
 }

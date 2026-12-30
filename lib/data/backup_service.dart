@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' as sql;
 import 'package:uuid/uuid.dart';
+
 import '../core/app_info.dart';
 import 'shop_database.dart';
 
@@ -50,7 +52,7 @@ class _ParsedArchive {
   final List<int> databaseBytes;
 }
 
-/// Stored ZIP backups (v2 export, v1+v2 restore) and a journalled, recoverable file replacement.
+/// Stored ZIP backups (v3 export, v1+v2+v3 restore) and a journalled, recoverable file replacement.
 class BackupService {
   BackupService(this.db, this.target, {this.onRestoreCheckpoint});
   final ShopDatabase db;
@@ -63,7 +65,7 @@ class BackupService {
   bool connectionClosed = false;
   static const maxArchiveBytes = 100 * 1024 * 1024;
   static const _format = 1;
-  static const _currentSchemaVersion = 2;
+  static const _currentSchemaVersion = 3;
   static const _contributionFields = [
     'sales_paisa',
     'cogs_paisa',
@@ -93,11 +95,12 @@ class BackupService {
     );
   }
 
-  /// Creates and verifies a v1 safety ZIP snapshot before a v1 -> v2 upgrade.
+  /// Creates and verifies a safety ZIP snapshot before any schema upgrade to v3.
   ///
-  /// Returns the verified archive file if [target] is a v1 database, or null if
-  /// [target] does not exist or is not v1. On any backup or verification error,
-  /// throws [StateError] without altering a single byte of [target].
+  /// Returns the verified archive file if [target] has `user_version` in `1..2`,
+  /// or null if [target] does not exist or is already at schema v3. On any backup
+  /// or verification error, throws [StateError] without altering a single byte
+  /// of [target].
   static Future<File?> ensurePreMigrationBackup(
     File target, {
     Future<void> Function()? onBeforeWrite,
@@ -117,7 +120,7 @@ class BackupService {
         'Could not inspect database before migration; live file was not modified. ($error)',
       );
     }
-    if (userVersion != 1) return null;
+    if (userVersion < 1 || userVersion >= _currentSchemaVersion) return null;
 
     final backupDir = _backupDirectoryFor(target);
     File? snapshot;
@@ -134,17 +137,22 @@ class BackupService {
       snapshot = File(
         p.join(
           backupDir.path,
-          'pre-v2-migration-$stamp-${const Uuid().v4()}.sqlite',
+          'pre-v$_currentSchemaVersion-migration-$stamp-${const Uuid().v4()}.sqlite',
         ),
       );
-      archiveFile = File(p.join(backupDir.path, 'pre-v2-migration-$stamp.zip'));
+      archiveFile = File(
+        p.join(
+          backupDir.path,
+          'pre-v$_currentSchemaVersion-migration-$stamp.zip',
+        ),
+      );
       final source = sql.sqlite3.open(target.path, mode: sql.OpenMode.readOnly);
       try {
         source.execute('VACUUM INTO ?', [snapshot.path]);
       } finally {
         source.close();
       }
-      await validateDatabase(snapshot, expectedSchemaVersion: 1);
+      await validateDatabase(snapshot, expectedSchemaVersion: userVersion);
       final bytes = await snapshot.readAsBytes();
       if (bytes.length > maxArchiveBytes - 65536) {
         throw const FormatException(
@@ -154,20 +162,20 @@ class BackupService {
       final encoded = _encodeArchive(
         bytes: bytes,
         created: created,
-        schemaVersion: 1,
+        schemaVersion: userVersion,
       );
       await archiveFile.writeAsBytes(encoded, flush: true);
 
       // Re-verify the written ZIP archive end-to-end before allowing migration.
       final parsed = await _parseArchive(archiveFile);
-      if (parsed.schemaVersion != 1) {
+      if (parsed.schemaVersion != userVersion) {
         throw const FormatException('Pre-migration backup manifest mismatch.');
       }
       verifyStaged = File(
         p.join(backupDir.path, 'verify-${const Uuid().v4()}.sqlite'),
       );
       await verifyStaged.writeAsBytes(parsed.databaseBytes, flush: true);
-      await validateDatabase(verifyStaged, expectedSchemaVersion: 1);
+      await validateDatabase(verifyStaged, expectedSchemaVersion: userVersion);
       return archiveFile;
     } catch (error) {
       if (archiveFile != null && await archiveFile.exists()) {
@@ -276,7 +284,9 @@ class BackupService {
         : null;
     if (raw is! Map<String, dynamic> ||
         raw['formatVersion'] != _format ||
-        (schemaVersion != 1 && schemaVersion != _currentSchemaVersion) ||
+        (schemaVersion != 1 &&
+            schemaVersion != 2 &&
+            schemaVersion != _currentSchemaVersion) ||
         raw['currency'] != 'PKR' ||
         raw['timeZone'] != 'Asia/Karachi' ||
         raw['appVersion'] is! String ||
@@ -351,8 +361,9 @@ class BackupService {
 
   /// Validates bounds, exact archive entries, checksum, schema and ledger in staging.
   ///
-  /// Accepts both schemaVersion 1 (validated as v1, upgraded in staging 1 -> 2,
-  /// and re-validated as v2) and schemaVersion 2 backups.
+  /// Accepts schemaVersion 1 (validated as v1, upgraded 1 -> 2 -> 3 in staging),
+  /// schemaVersion 2 (validated as v2, upgraded 2 -> 3 in staging), and
+  /// schemaVersion 3 backups.
   Future<RestorePreview> inspect(File archiveFile) async {
     final staged = _work('staged.sqlite');
     try {
@@ -362,7 +373,7 @@ class BackupService {
         staged,
         expectedSchemaVersion: parsed.schemaVersion,
       );
-      if (parsed.schemaVersion == 1) {
+      if (parsed.schemaVersion < _currentSchemaVersion) {
         final upgrader = _SnapshotDatabase(staged);
         try {
           await upgrader.isOpen();
@@ -409,7 +420,9 @@ class BackupService {
       final userVersion =
           raw.select('PRAGMA user_version').single.values.single as int;
       final validVersion =
-          userVersion == 1 || userVersion == _currentSchemaVersion;
+          userVersion == 1 ||
+          userVersion == 2 ||
+          userVersion == _currentSchemaVersion;
       if (!validVersion ||
           (expectedSchemaVersion != null &&
               userVersion != expectedSchemaVersion) ||
@@ -423,6 +436,8 @@ class BackupService {
       }
       final expectedStatements = userVersion == 1
           ? ShopDatabase.schemaStatementsV1
+          : userVersion == 2
+          ? ShopDatabase.schemaStatementsV2
           : ShopDatabase.schemaStatements;
       for (final statement in expectedStatements) {
         expected.execute(statement);
@@ -465,6 +480,14 @@ class BackupService {
                   )
                   .single['total']
               as int;
+      final netAccountBalance = userVersion >= 3
+          ? raw
+                    .select(
+                      'SELECT COALESCE(SUM(signed_amount_paisa),0) AS total FROM account_movements',
+                    )
+                    .single['total']
+                as int
+          : 0;
       if (open) {
         if (cashBalance < 0 || stockBalance < 0) {
           throw const FormatException('Negative ledger balance.');
@@ -484,9 +507,15 @@ class BackupService {
         final openingCapital =
             settingsRows.single['opening_capital_paisa'] as int;
         final sums = {for (final f in _contributionFields) f: BigInt.zero};
+        var accountOpeningTotal = BigInt.zero;
         for (final row in history) {
           for (final f in _contributionFields) {
             sums[f] = sums[f]! + BigInt.from(row[f] as int);
+          }
+          if (userVersion >= 3) {
+            accountOpeningTotal += BigInt.from(
+              row['account_opening_paisa'] as int,
+            );
           }
         }
         final profit =
@@ -498,14 +527,19 @@ class BackupService {
             sums['cash_adjustment_paisa']!;
         final expectedTotal =
             BigInt.from(openingCapital) +
+            accountOpeningTotal +
             sums['investment_paisa']! -
             sums['withdrawal_paisa']! +
             profit;
-        if (BigInt.from(cashBalance) + BigInt.from(stockBalance) !=
+        if (BigInt.from(cashBalance) +
+                BigInt.from(stockBalance) +
+                BigInt.from(netAccountBalance) !=
             expectedTotal) {
           throw const FormatException('Ledger reconciliation failed.');
         }
-      } else if (cashBalance != 0 || stockBalance != 0) {
+      } else if (cashBalance != 0 ||
+          stockBalance != 0 ||
+          netAccountBalance != 0) {
         throw const FormatException(
           'Unopened shop contains financial balances.',
         );
@@ -603,6 +637,14 @@ class BackupService {
                   [revId],
                 ).single['n']
                 as int;
+        if (userVersion >= 3 &&
+            BigInt.from(original['account_opening_paisa'] as int) +
+                    BigInt.from(reversal['account_opening_paisa'] as int) !=
+                BigInt.zero) {
+          throw const FormatException(
+            'Cancellation report values do not match.',
+          );
+        }
         if (cashSum != 0 ||
             revLinesCount != 0 ||
             original['total_paisa'] != reversal['total_paisa']) {
@@ -615,9 +657,136 @@ class BackupService {
       if (userVersion >= 2) {
         _validateV2ReturnsAndImei(raw, history, byId);
       }
+      if (userVersion >= 3) {
+        _validateV3Accounts(raw, history);
+      }
     } finally {
       raw.close();
       expected.close();
+    }
+  }
+
+  static void _validateV3Accounts(sql.Database raw, sql.ResultSet history) {
+    final cashSums = <String, int>{
+      for (final row in raw.select(
+        'SELECT transaction_id, COALESCE(SUM(signed_amount_paisa),0) AS n '
+        'FROM cash_movements GROUP BY transaction_id',
+      ))
+        row['transaction_id'] as String: row['n'] as int,
+    };
+    final stockCounts = <String, int>{
+      for (final row in raw.select(
+        'SELECT transaction_id, COUNT(*) AS n '
+        'FROM stock_movements GROUP BY transaction_id',
+      ))
+        row['transaction_id'] as String: row['n'] as int,
+    };
+    final acctSums = <String, int>{
+      for (final row in raw.select(
+        'SELECT transaction_id, COALESCE(SUM(signed_amount_paisa),0) AS n '
+        'FROM account_movements GROUP BY transaction_id',
+      ))
+        row['transaction_id'] as String: row['n'] as int,
+    };
+    final acctCounts = <String, int>{
+      for (final row in raw.select(
+        'SELECT transaction_id, COUNT(*) AS n '
+        'FROM account_movements GROUP BY transaction_id',
+      ))
+        row['transaction_id'] as String: row['n'] as int,
+    };
+
+    for (final tx in history) {
+      final id = tx['id'] as String;
+      final type = tx['type'] as String;
+      final accountId = tx['account_id'] as String?;
+      final total = tx['total_paisa'] as int;
+      final paid = tx['paid_paisa'] as int;
+      final acctOpening = tx['account_opening_paisa'] as int;
+      final cashSum = cashSums[id] ?? 0;
+      final stockCount = stockCounts[id] ?? 0;
+      final acctSum = acctSums[id] ?? 0;
+      final acctCount = acctCounts[id] ?? 0;
+
+      switch (type) {
+        case 'SALE':
+        case 'PURCHASE':
+        case 'SALE_RETURN':
+        case 'PURCHASE_RETURN':
+          final cashSign = (type == 'SALE' || type == 'PURCHASE_RETURN')
+              ? 1
+              : -1;
+          final acctSign = cashSign;
+          final remainder = total - paid;
+          if (accountId == null) {
+            if (paid != total || acctCount != 0) {
+              throw const FormatException(
+                'Walk-in trade must be fully paid with no account movements.',
+              );
+            }
+          } else {
+            if (paid < 0 || paid > total || cashSum != cashSign * paid) {
+              throw const FormatException(
+                'Trade cash payment does not match paid_paisa.',
+              );
+            }
+            if (acctSum != acctSign * remainder) {
+              throw const FormatException(
+                'Trade account movement does not match unpaid balance.',
+              );
+            }
+          }
+        case 'RECEIVE':
+        case 'PAY':
+          final sign = type == 'RECEIVE' ? 1 : -1;
+          if (accountId == null ||
+              total <= 0 ||
+              paid != 0 ||
+              stockCount != 0 ||
+              cashSum != sign * total ||
+              acctSum != -sign * total ||
+              acctOpening != 0 ||
+              _contributionFields.any((f) => (tx[f] as int) != 0)) {
+            throw const FormatException(
+              'Account settlement entry is inconsistent.',
+            );
+          }
+        case 'ACCOUNT_OPENING':
+          if (accountId == null ||
+              total <= 0 ||
+              paid != 0 ||
+              cashSum != 0 ||
+              stockCount != 0 ||
+              acctSum != acctOpening ||
+              acctOpening.abs() != total ||
+              _contributionFields.any((f) => (tx[f] as int) != 0)) {
+            throw const FormatException(
+              'Account opening balance entry is inconsistent.',
+            );
+          }
+        case 'REVERSAL':
+          break;
+        default:
+          if (acctCount != 0 || acctOpening != 0) {
+            throw const FormatException(
+              'Unexpected account movement on non-account entry.',
+            );
+          }
+      }
+    }
+
+    final unbalancedAccountReversals = raw.select(
+      "SELECT r.id FROM transactions r "
+      "JOIN account_movements m ON m.transaction_id IN (r.id, r.reverses_id) "
+      "WHERE r.type='REVERSAL' "
+      "GROUP BY r.id, m.account_id "
+      "HAVING SUM(m.signed_amount_paisa) != 0 "
+      "LIMIT 1",
+    );
+    if (unbalancedAccountReversals.isNotEmpty) {
+      throw const FormatException(
+        'Cancellation account movements do not match.',
+      );
     }
   }
 

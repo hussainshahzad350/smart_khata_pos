@@ -29,6 +29,7 @@ const _contributions = [
   'cash_adjustment_paisa',
   'investment_paisa',
   'withdrawal_paisa',
+  'account_opening_paisa',
 ];
 
 /// Atomic cash, loss, correction and report services on the local ledger.
@@ -68,6 +69,8 @@ extension LedgerCommands on ShopDatabase {
     String? original,
     String? linkedTransactionId,
     String? reason,
+    String? accountId,
+    int paidPaisa = 0,
   }) async {
     if (!await isOpen()) throw StateError('Complete opening setup first.');
     final last = (await customSelect(
@@ -76,7 +79,7 @@ extension LedgerCommands on ShopDatabase {
     final now = DateTime.now().toUtc();
     final id = const Uuid().v4();
     await customStatement(
-      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,reverses_id,linked_transaction_id,reversal_reason,${_contributions.join(',')}) VALUES (${List.filled(19, '?').join(',')})',
+      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,reverses_id,linked_transaction_id,reversal_reason,account_id,paid_paisa,${_contributions.join(',')}) VALUES (${List.filled(22, '?').join(',')})',
       [
         id,
         operation,
@@ -89,6 +92,8 @@ extension LedgerCommands on ShopDatabase {
         original,
         linkedTransactionId,
         reason,
+        accountId,
+        paidPaisa,
         for (final field in _contributions) contributions[field] ?? 0,
       ],
     );
@@ -998,6 +1003,7 @@ extension LedgerCommands on ShopDatabase {
       reason,
       linkedTransactionId: originalSaleId,
       reason: reason.trim(),
+      paidPaisa: totalRefund,
       contributions: {
         'sales_paisa': checkedSigned(-BigInt.from(totalRefund)),
         'cogs_paisa': checkedSigned(-BigInt.from(totalCogs)),
@@ -1271,6 +1277,7 @@ extension LedgerCommands on ShopDatabase {
       reason,
       linkedTransactionId: originalPurchaseId,
       reason: reason.trim(),
+      paidPaisa: totalRefund,
       contributions: {'cogs_paisa': totalVariance},
     );
 
@@ -1487,16 +1494,32 @@ extension LedgerCommands on ShopDatabase {
     if (crossColumnCollision.isNotEmpty) {
       throw StateError('Active IMEI duplicate detected across SIM slots.');
     }
+    final accountsNet = await netAccountBalance();
+    final unbalancedAccountReversals = await customSelect(
+      "SELECT r.id FROM transactions r "
+      "JOIN account_movements m ON m.transaction_id IN (r.id, r.reverses_id) "
+      "WHERE r.type='REVERSAL' "
+      "GROUP BY r.id, m.account_id "
+      "HAVING SUM(m.signed_amount_paisa) != 0 "
+      "LIMIT 1",
+    ).get();
+    if (unbalancedAccountReversals.isNotEmpty) {
+      throw StateError('Cancellation account movements do not match.');
+    }
     final opening = (await customSelect(
       'SELECT opening_capital_paisa AS n FROM settings',
     ).getSingle()).read<int>('n');
     final totals = await report();
     final expected =
         BigInt.from(opening) +
+        BigInt.from(totals.amounts['account_opening_paisa']!) +
         BigInt.from(totals.amounts['investment_paisa']!) -
         BigInt.from(totals.amounts['withdrawal_paisa']!) +
         BigInt.from(totals.profit);
-    if (BigInt.from(balance) + BigInt.from(inventory) != expected) {
+    if (BigInt.from(balance) +
+            BigInt.from(inventory) +
+            BigInt.from(accountsNet) !=
+        expected) {
       throw StateError('Ledger reconciliation failed.');
     }
   }
