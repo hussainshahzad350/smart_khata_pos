@@ -1,8 +1,10 @@
 package com.smartkhata.smart_khata_app
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.ClipData
+import android.net.Uri
 import androidx.core.content.FileProvider
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -15,6 +17,23 @@ class ReceiptSharing(private val activity: Activity, messenger: BinaryMessenger)
     private var image: File? = null
     init {
         MethodChannel(messenger, "smart_khata/receipt_share").setMethodCallHandler { call, result ->
+            if (call.method == "openWhatsApp") {
+                try {
+                    val rawUrl = requireNotNull(call.argument<String>("url"))
+                    val uri = Uri.parse(rawUrl)
+                    require(uri.scheme == "https" && uri.host == "wa.me") {
+                        "Only https://wa.me links are supported."
+                    }
+                    val intent = Intent(Intent.ACTION_VIEW, uri)
+                    activity.startActivity(intent)
+                    result.success(true)
+                } catch (_: ActivityNotFoundException) {
+                    result.success(false)
+                } catch (_: Exception) {
+                    result.error("WHATSAPP_OPEN", "Could not open WhatsApp.", null)
+                }
+                return@setMethodCallHandler
+            }
             if (pending != null) {
                 result.error("BUSY", "Sharing is already running.", null)
             } else try {

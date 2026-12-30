@@ -78,6 +78,10 @@ class HomeRedesign extends ConsumerWidget {
     required this.onBuy,
     required this.onHistory,
     required this.onEntry,
+    this.onReceive,
+    this.onPay,
+    this.receivables = 0,
+    this.payables = 0,
     this.business = 'Smart Khata',
     this.now,
     this.info,
@@ -85,6 +89,9 @@ class HomeRedesign extends ConsumerWidget {
   });
   final HomeSnapshot snapshot;
   final VoidCallback onReports, onSell, onBuy, onHistory;
+  final VoidCallback? onReceive, onPay;
+  final int receivables;
+  final int payables;
   final ValueChanged<String> onEntry;
   final String business;
   final DateTime? now;
@@ -193,14 +200,24 @@ class HomeRedesign extends ConsumerWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: EdgeInsetsDirectional.only(
-              end: profit ? VisualTokens.profitEyeReserve : 0,
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(label.toUpperCase(), maxLines: 1, style: statMicro),
+          SizedBox(
+            height: 14,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(
+                end: profit ? VisualTokens.profitEyeReserve : 0,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    label.toUpperCase(),
+                    maxLines: 1,
+                    style: statMicro,
+                  ),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 2),
@@ -242,8 +259,11 @@ class HomeRedesign extends ConsumerWidget {
       children: [
         if (info != null && onInfo != null)
           Material(
-            color: p.info,
-            borderRadius: BorderRadius.circular(AppTokens.radius),
+            color: p.amberTint,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTokens.radius),
+              side: BorderSide(color: p.amber.withValues(alpha: 0.3)),
+            ),
             child: InkWell(
               borderRadius: BorderRadius.circular(AppTokens.radius),
               onTap: onInfo,
@@ -254,15 +274,31 @@ class HomeRedesign extends ConsumerWidget {
                     horizontal: 12,
                     vertical: 8,
                   ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      info!,
-                      style: TextStyle(
-                        fontSize: AppTokens.caption,
-                        color: p.ink,
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
+                        color: p.amber,
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          info!,
+                          style: TextStyle(
+                            fontSize: AppTokens.caption,
+                            color: p.ink,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Directionality.of(context) == TextDirection.rtl
+                            ? Icons.chevron_left
+                            : Icons.chevron_right,
+                        size: 18,
+                        color: p.amber,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -311,8 +347,11 @@ class HomeRedesign extends ConsumerWidget {
                                     ),
                                   ),
                                 ),
-                                const Icon(
-                                  Icons.chevron_right,
+                                Icon(
+                                  Directionality.of(context) ==
+                                          TextDirection.rtl
+                                      ? Icons.chevron_left
+                                      : Icons.chevron_right,
                                   size: 18,
                                   color: VisualTokens.onHeroMuted,
                                 ),
@@ -349,8 +388,11 @@ class HomeRedesign extends ConsumerWidget {
                                     color: VisualTokens.onHeroMuted,
                                   ),
                                 ),
-                                const Icon(
-                                  Icons.chevron_right,
+                                Icon(
+                                  Directionality.of(context) ==
+                                          TextDirection.rtl
+                                      ? Icons.chevron_left
+                                      : Icons.chevron_right,
                                   size: 18,
                                   color: VisualTokens.onHeroMuted,
                                 ),
@@ -528,6 +570,64 @@ class HomeRedesign extends ConsumerWidget {
             ),
           ],
         ),
+        if (onReceive != null || onPay != null) ...[
+          const SizedBox(height: 8),
+          if (large)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (onReceive != null)
+                  _BalanceCard(
+                    label: 'Receive',
+                    amount: receivables,
+                    icon: Icons.south_west_rounded,
+                    tint: p.greenTint,
+                    color: p.green,
+                    onTap: onReceive!,
+                  ),
+                if (onReceive != null && onPay != null)
+                  const SizedBox(height: 8),
+                if (onPay != null)
+                  _BalanceCard(
+                    label: 'Pay',
+                    amount: payables,
+                    icon: Icons.north_east_rounded,
+                    tint: p.errorTint,
+                    color: p.error,
+                    onTap: onPay!,
+                  ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                if (onReceive != null)
+                  Expanded(
+                    child: _BalanceCard(
+                      label: 'Receive',
+                      amount: receivables,
+                      icon: Icons.south_west_rounded,
+                      tint: p.greenTint,
+                      color: p.green,
+                      onTap: onReceive!,
+                    ),
+                  ),
+                if (onReceive != null && onPay != null)
+                  const SizedBox(width: 12),
+                if (onPay != null)
+                  Expanded(
+                    child: _BalanceCard(
+                      label: 'Pay',
+                      amount: payables,
+                      icon: Icons.north_east_rounded,
+                      tint: p.errorTint,
+                      color: p.error,
+                      onTap: onPay!,
+                    ),
+                  ),
+              ],
+            ),
+        ],
         const SizedBox(height: 8),
         Row(
           children: [
@@ -558,6 +658,86 @@ class HomeRedesign extends ConsumerWidget {
         else
           ActivityCard(children: rows),
       ],
+    );
+  }
+}
+
+class _BalanceCard extends StatelessWidget {
+  const _BalanceCard({
+    required this.label,
+    required this.amount,
+    required this.icon,
+    required this.tint,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final int amount;
+  final IconData icon;
+  final Color tint;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    return Material(
+      color: p.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radius),
+        side: BorderSide(color: p.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppTokens.radius),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppTokens.touch),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AmountText(
+                        wholeRupees(amount),
+                        numberStyle: TextStyle(
+                          fontSize: 16,
+                          fontWeight: AppTokens.weightBold,
+                          color: p.ink,
+                          height: 1.15,
+                        ),
+                        color: p.ink,
+                        textAlign: TextAlign.start,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppTokens.caption,
+                          fontWeight: AppTokens.weightMedium,
+                          color: p.grey,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

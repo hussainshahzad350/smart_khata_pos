@@ -189,16 +189,32 @@ class ReceiptData {
     required this.total,
     required this.cancelled,
     this.returnStatus = ReceiptReturnStatus.none,
+    this.paidPaisa,
+    this.accountName,
   }) : items = List.unmodifiable(items);
   final String shop, number, date, time;
   final List<ReceiptLine> items;
   final int total;
   final bool cancelled;
   final ReceiptReturnStatus returnStatus;
+  final int? paidPaisa;
+  final String? accountName;
+
+  int get effectivePaidPaisa => (paidPaisa ?? total).clamp(0, total);
+  int get balanceDuePaisa => (total - effectivePaidPaisa).clamp(0, total);
+  bool get isFullCash => balanceDuePaisa == 0;
+  String get paymentBadgeLabel {
+    if (isFullCash) return R.paidInCash;
+    if (effectivePaidPaisa == 0) return 'On account';
+    return 'Partial payment';
+  }
+
   String get text => [
     shop,
     R.receiptTitle(number),
     '${readableDate(date)} · $time',
+    if (accountName != null && accountName!.trim().isNotEmpty)
+      accountName!.trim(),
     for (final l in items) ...[
       '${l.name}\n${l.quantity} × ${money(l.unitPrice)}  ${money(l.amount)}',
       for (final u in l.imeiUnits) ...[
@@ -208,7 +224,11 @@ class ReceiptData {
       ],
     ],
     R.totalText(money(total)),
-    R.paidInCash,
+    if (!isFullCash) ...[
+      'Paid: ${money(effectivePaidPaisa)}',
+      'Balance due: ${money(balanceDuePaisa)}',
+    ],
+    paymentBadgeLabel,
     R.thankYou,
     if (cancelled)
       R.cancelled
@@ -334,9 +354,16 @@ SaleDraftView mapDraft({
   required bool sale,
   required String freight,
   int? cash,
+  bool checkCash = true,
 }) {
   try {
-    return _mapDraft(inputs: inputs, sale: sale, freight: freight, cash: cash);
+    return _mapDraft(
+      inputs: inputs,
+      sale: sale,
+      freight: freight,
+      cash: cash,
+      checkCash: checkCash,
+    );
   } on FormatException {
     return SaleDraftView(total: 0, lines: const [], issue: R.amountRange);
   }
@@ -347,6 +374,7 @@ SaleDraftView _mapDraft({
   required bool sale,
   required String freight,
   int? cash,
+  bool checkCash = true,
 }) {
   final lines = <ReceiptLine>[];
   var total = BigInt.zero;
@@ -427,9 +455,9 @@ SaleDraftView _mapDraft({
     lines: lines,
     issue: inputs.isEmpty
         ? R.addAProduct
-        : !sale && cash == null
+        : !sale && checkCash && cash == null
         ? R.checkingCash
-        : !sale && amount > cash!
+        : !sale && checkCash && amount > cash!
         ? R.cashGuard(money(cash))
         : null,
   );
@@ -525,6 +553,10 @@ class TransactionDetail {
     List<List<ImeiUnitView>> itemImeiUnits = const [],
     List<int> itemCosts = const [],
     this.returnProfitAdjustmentPaisa = 0,
+    this.accountId,
+    this.accountName,
+    this.accountBalancePaisa = 0,
+    this.paidPaisa = 0,
   }) : items = List.unmodifiable(items),
        linkedReturns = List.unmodifiable(linkedReturns),
        returnableLines = List.unmodifiable(returnableLines),
@@ -539,7 +571,9 @@ class TransactionDetail {
       freight,
       availableCash,
       reversalCashImpact,
-      returnProfitAdjustmentPaisa;
+      returnProfitAdjustmentPaisa,
+      accountBalancePaisa,
+      paidPaisa;
   final List<ReceiptLine> items;
   final bool cancelled, stockOnly;
   final String? note,
@@ -551,7 +585,9 @@ class TransactionDetail {
       linkedOriginalId,
       linkedOriginalNumber,
       reverseBlockedReason,
-      reason;
+      reason,
+      accountId,
+      accountName;
   final List<LinkedReturnSummary> linkedReturns;
   final List<ReturnableLine> returnableLines;
   final ReceiptReturnStatus returnStatus;
@@ -583,7 +619,15 @@ class TransactionDetail {
   bool get canReverse =>
       !canCancel &&
       !cancelled &&
-      const {'EXPENSE', 'WITHDRAWAL', 'INCOME', 'INVESTMENT'}.contains(type);
+      const {
+        'EXPENSE',
+        'WITHDRAWAL',
+        'INCOME',
+        'INVESTMENT',
+        'ACCOUNT_OPENING',
+        'RECEIVE',
+        'PAY',
+      }.contains(type);
   bool get canReturn =>
       !cancelled &&
       (type == 'SALE' || type == 'PURCHASE') &&
@@ -718,6 +762,9 @@ class RedesignQueries {
       'PURCHASE' => 'P',
       'SALE_RETURN' => 'SR',
       'PURCHASE_RETURN' => 'PR',
+      'ACCOUNT_OPENING' => 'AO',
+      'RECEIVE' => 'RC',
+      'PAY' => 'PY',
       'EXPENSE' => 'E',
       'REVERSAL' => 'R',
       _ => 'T',
@@ -864,6 +911,9 @@ class RedesignQueries {
     final returnable = cancelled
         ? const <ReturnableLine>[]
         : await returnableLines(id);
+    final accountId = h.readNullable<String>('account_id');
+    final account = accountId == null ? null : await db.getAccount(accountId);
+    final paidPaisa = h.readNullable<int>('paid_paisa');
     return ReceiptData(
       shop: shop.read<String>('business_name'),
       number: await number(h),
@@ -873,6 +923,8 @@ class RedesignQueries {
       total: h.read<int>('total_paisa'),
       cancelled: cancelled,
       returnStatus: _returnStatusForLines(returnable, cancelled: cancelled),
+      paidPaisa: paidPaisa,
+      accountName: account?.name,
     );
   }
 
@@ -985,6 +1037,9 @@ class RedesignQueries {
           'WITHDRAWAL',
           'INCOME',
           'INVESTMENT',
+          'ACCOUNT_OPENING',
+          'RECEIVE',
+          'PAY',
         }.contains(type)) {
       if (cashRows.isNotEmpty) {
         if (BigInt.from(availableCash) + BigInt.from(reversalCashImpact) <
@@ -1040,6 +1095,15 @@ class RedesignQueries {
       }
     }
     final returnProfitAdjustmentPaisa = checkedSigned(returnProfitAdjBig);
+    final accountId = h.readNullable<String>('account_id');
+    final paidPaisa = h.read<int>('paid_paisa');
+    String? accountName;
+    int accountBalancePaisa = 0;
+    if (accountId != null) {
+      final acct = await db.getAccount(accountId);
+      accountName = acct?.name;
+      accountBalancePaisa = acct?.balancePaisa ?? 0;
+    }
 
     return TransactionDetail(
       id: id,
@@ -1058,6 +1122,10 @@ class RedesignQueries {
       latestNumber: latestHeader == null ? null : await number(latestHeader),
       reversalId: reversal?.read<String>('id'),
       originalId: h.readNullable<String>('reverses_id'),
+      accountId: accountId,
+      accountName: accountName,
+      accountBalancePaisa: accountBalancePaisa,
+      paidPaisa: paidPaisa,
       linkedOriginalId: linkedOriginalId,
       linkedOriginalNumber: linkedOriginalNumber,
       linkedReturns: linkedReturns,
@@ -1184,6 +1252,18 @@ class RedesignQueries {
           sequence: h.read<int>('sequence'),
           amount: type == 'OPENING' || type == 'STOCK_LOSS'
               ? null
+              : (type == 'SALE' || type == 'PURCHASE') &&
+                    (h.readNullable<int>('cash') ?? 0) == 0
+              ? (type == 'SALE'
+                    ? h.read<int>('total_paisa')
+                    : -h.read<int>('total_paisa'))
+              : type == 'REVERSAL' &&
+                    (h.readNullable<int>('cash') ?? 0) == 0 &&
+                    (h.readNullable<String>('original_type') == 'SALE' ||
+                        h.readNullable<String>('original_type') == 'PURCHASE')
+              ? (h.readNullable<String>('original_type') == 'SALE'
+                    ? -h.read<int>('total_paisa')
+                    : h.read<int>('total_paisa'))
               : h.readNullable<int>('cash'),
           cancelled: h.read<int>('cancelled') != 0,
         ),
@@ -1199,6 +1279,9 @@ String recordLabel(String type, {bool existingStock = false}) => switch (type) {
   'SALE_RETURN' => 'Sale return',
   'PURCHASE_RETURN' => 'Purchase return',
   'OPENING' => R.openingStock,
+  'ACCOUNT_OPENING' => 'Account opening balance',
+  'RECEIVE' => 'Received payment',
+  'PAY' => 'Paid cash',
   'INVESTMENT' => existingStock ? 'Existing stock added' : R.investment,
   'INCOME' => R.income,
   'WITHDRAWAL' => R.withdrawal,
@@ -1246,6 +1329,8 @@ class TradeApplication {
     required String note,
     required String reference,
     bool acknowledge = false,
+    String? accountId,
+    int? paidPaisa,
   }) async {
     final prior = await db
         .customSelect(
@@ -1258,7 +1343,7 @@ class TradeApplication {
       inputs: inputs,
       sale: sale,
       freight: freight,
-      cash: sale ? null : await db.cash(),
+      cash: sale || accountId != null ? null : await db.cash(),
     );
     if (draft.issue != null) throw StateError(draft.issue!);
     return db.postTrade(
@@ -1284,6 +1369,8 @@ class TradeApplication {
       note: note,
       reference: reference,
       acknowledgeLowPrice: acknowledge,
+      accountId: accountId,
+      paidPaisa: paidPaisa,
     );
   }
 }
@@ -1325,11 +1412,13 @@ class ReturnApplication {
     required String originalSaleId,
     required List<SaleReturnLineInput> lines,
     required String reason,
+    ReturnSettlement? settlement,
   }) => db.postSaleReturn(
     operationId: operationId,
     originalSaleId: originalSaleId,
     lines: lines,
     reason: reason,
+    settlement: settlement,
   );
 
   Future<String> postPurchaseReturn({
@@ -1337,10 +1426,12 @@ class ReturnApplication {
     required String originalPurchaseId,
     required List<PurchaseReturnLineInput> lines,
     required String reason,
+    ReturnSettlement? settlement,
   }) => db.postPurchaseReturn(
     operationId: operationId,
     originalPurchaseId: originalPurchaseId,
     lines: lines,
     reason: reason,
+    settlement: settlement,
   );
 }

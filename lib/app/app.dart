@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/shop_database.dart';
 import '../l10n/redesign_strings.dart';
+import 'accounts_page.dart';
 import 'appearance.dart';
 import 'backup_page.dart';
 import 'cash_page.dart';
@@ -56,6 +57,7 @@ final snapshotProvider = FutureProvider((ref) async {
     clockWarning: await db.postingDayWarning(),
     lastBackup: await db.lastBackupAt(),
     business: settings?.read<String>('business_name'),
+    accountsOverview: await db.accountsOverview(includeArchived: true),
   );
 });
 
@@ -388,6 +390,14 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                   _push(TradePage(db: db, sale: true, products: s.products)),
               onBuy: () =>
                   _push(TradePage(db: db, sale: false, products: s.products)),
+              receivables: s.accountsOverview.totalReceivablesPaisa,
+              payables: s.accountsOverview.totalPayablesPaisa,
+              onReceive: () => _push(
+                AccountsPage(db: db, initialFilter: AccountFilter.receivables),
+              ),
+              onPay: () => _push(
+                AccountsPage(db: db, initialFilter: AccountFilter.payables),
+              ),
               onReports: () => _push(ReportsPage(db: db)),
               onHistory: () => selectTab(3),
               onEntry: (id) => _push(TransactionDetailScreen(db: db, id: id)),
@@ -440,9 +450,25 @@ class _ShopHomeState extends ConsumerState<ShopHome>
               lastBackup: s.lastBackup,
               clockWarning: s.clockWarning,
               onBackup: _backup,
+              onAccounts: () => _push(
+                AccountsPage(db: db, shopName: s.business ?? 'Smart Khata'),
+              ),
               onReports: () => _push(ReportsPage(db: db)),
-              onSettings: () =>
-                  _push(SettingsPage(business: s.business ?? 'Not set up')),
+              onSettings: () => _push(
+                SettingsPage(
+                  business: s.business ?? 'Not set up',
+                  onRenameShop: !s.open
+                      ? null
+                      : (name) async {
+                          await db.customStatement(
+                            'UPDATE settings SET business_name=? WHERE id=1',
+                            [name],
+                          );
+                          notifyLedgerChanged();
+                          ref.invalidate(snapshotProvider);
+                        },
+                ),
+              ),
               onAbout: () => _push(MoreTab.aboutPage),
             ),
           },

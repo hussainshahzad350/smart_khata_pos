@@ -1,14 +1,18 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:uuid/uuid.dart';
+
 import 'dart:io';
+
 import 'package:path_provider/path_provider.dart';
+
 import 'backup_service.dart';
 import '../core/finance.dart';
 import '../core/imei.dart';
 import 'trade.dart';
 part 'shop_database.g.dart';
 part 'ledger_commands.dart';
+part 'account_commands.dart';
 
 /// Opening inventory entered before the first financial posting.
 class OpeningLine {
@@ -38,13 +42,16 @@ class ShopDatabase extends _$ShopDatabase {
       );
   ShopDatabase.testing(super.executor);
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
   bool _maintenance = false;
 
   /// Frozen v1 schema fingerprint used to validate legacy backups and snapshots.
   static List<String> get schemaStatementsV1 => List.unmodifiable(_schemaV1);
 
-  /// Current v2 schema fingerprint used to reject incompatible or altered restore files.
+  /// Frozen v2 schema fingerprint used to validate legacy v2 backups and snapshots.
+  static List<String> get schemaStatementsV2 => List.unmodifiable(_schemaV2);
+
+  /// Current v3 schema fingerprint used to reject incompatible or altered restore files.
   static List<String> get schemaStatements => List.unmodifiable(_schema);
 
   /// Blocks commands while an exclusive backup or restore is in progress.
@@ -69,6 +76,10 @@ class ShopDatabase extends _$ShopDatabase {
     onUpgrade: (_, from, to) async {
       if (from == 1 && to == 2) {
         await _migrateV1ToV2();
+      } else if (from == 2 && to == 3) {
+        await _migrateV2ToV3();
+      } else if (from == 1 && to == 3) {
+        await _migrateV1ToV3();
       } else {
         throw StateError('Unsupported schema migration $from -> $to.');
       }
@@ -78,72 +89,132 @@ class ShopDatabase extends _$ShopDatabase {
     },
   );
 
+  Future<void> _applyV1ToV2Ddl() async {
+    // 1. Rebuild products with exact v2 DDL so sqlite_master matches fresh v2 byte-for-byte.
+    await customStatement(
+      'CREATE TEMP TABLE _mig_products AS SELECT * FROM products',
+    );
+    await customStatement('DROP TABLE products');
+    await customStatement(_productsTableV2);
+    await customStatement(_productSearchIndex);
+    await customStatement(
+      "INSERT INTO products (id,name,normalized_name,code,category,default_sale_price_paisa,low_stock_threshold,active,created_at_utc,tracking_mode) "
+      "SELECT id,name,normalized_name,code,category,default_sale_price_paisa,low_stock_threshold,active,created_at_utc,'QUANTITY' FROM _mig_products",
+    );
+    await customStatement('DROP TABLE _mig_products');
+
+    // 2. Rebuild transactions with exact v2 DDL (SALE_RETURN, PURCHASE_RETURN, linked_transaction_id).
+    await customStatement(
+      'CREATE TEMP TABLE _mig_transactions AS SELECT * FROM transactions',
+    );
+    await customStatement('DROP TABLE transactions');
+    await customStatement(_transactionsTableV2);
+    await customStatement(_oneOpeningIndex);
+    await customStatement(_transactionDayIndex);
+    await customStatement(_transactionLinkedIndex);
+    await customStatement(
+      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,reverses_id,linked_transaction_id,reversal_reason,sales_paisa,cogs_paisa,other_income_paisa,expense_paisa,stock_loss_paisa,cash_adjustment_paisa,investment_paisa,withdrawal_paisa) '
+      'SELECT id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,reverses_id,NULL,reversal_reason,sales_paisa,cogs_paisa,other_income_paisa,expense_paisa,stock_loss_paisa,cash_adjustment_paisa,investment_paisa,withdrawal_paisa FROM _mig_transactions',
+    );
+    await customStatement('DROP TABLE _mig_transactions');
+
+    // 3. Rebuild transaction_lines with exact v2 DDL (original_line_id, return_disposition).
+    await customStatement(
+      'CREATE TEMP TABLE _mig_transaction_lines AS SELECT * FROM transaction_lines',
+    );
+    await customStatement('DROP TABLE transaction_lines');
+    await customStatement(_transactionLinesTableV2);
+    await customStatement(_transactionLinesOriginalIndex);
+    await customStatement(
+      'INSERT INTO transaction_lines (id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa,original_line_id,return_disposition) '
+      'SELECT id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa,NULL,NULL FROM _mig_transaction_lines',
+    );
+    await customStatement('DROP TABLE _mig_transaction_lines');
+
+    // 4. Create dormant Phase C IMEI tables and indexes.
+    for (final sql in _imeiSchemaV2) {
+      await customStatement(sql);
+    }
+  }
+
+  Future<void> _applyV2ToV3Ddl() async {
+    // 1. Create unified accounts table and indexes.
+    await customStatement(_accountsTableV3);
+    await customStatement(_accountsSearchIndex);
+    await customStatement(_accountsPhoneIndex);
+
+    // 2. Rebuild transactions with exact v3 DDL (account_id, paid_paisa, account_opening_paisa, new types).
+    await customStatement(
+      'CREATE TEMP TABLE _mig_transactions AS SELECT * FROM transactions',
+    );
+    await customStatement('DROP TABLE transactions');
+    await customStatement(_transactionsTableV3);
+    await customStatement(_oneOpeningIndex);
+    await customStatement(_transactionDayIndex);
+    await customStatement(_transactionLinkedIndex);
+    await customStatement(_transactionAccountIndex);
+    await customStatement(
+      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,reverses_id,linked_transaction_id,reversal_reason,account_id,paid_paisa,sales_paisa,cogs_paisa,other_income_paisa,expense_paisa,stock_loss_paisa,cash_adjustment_paisa,investment_paisa,withdrawal_paisa,account_opening_paisa) '
+      "SELECT id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,reverses_id,linked_transaction_id,reversal_reason,NULL,CASE WHEN type IN ('SALE','PURCHASE','SALE_RETURN','PURCHASE_RETURN') THEN total_paisa ELSE 0 END,sales_paisa,cogs_paisa,other_income_paisa,expense_paisa,stock_loss_paisa,cash_adjustment_paisa,investment_paisa,withdrawal_paisa,0 FROM _mig_transactions",
+    );
+    await customStatement('DROP TABLE _mig_transactions');
+
+    // 3. Create immutable account_movements ledger table and indexes.
+    await customStatement(_accountMovementsTableV3);
+    await customStatement(_accountMovAccountIndex);
+    await customStatement(_accountMovTxIndex);
+  }
+
+  Future<void> _verifyAfterMigration(String label) async {
+    final fkIssues = await customSelect('PRAGMA foreign_key_check').get();
+    if (fkIssues.isNotEmpty) {
+      throw StateError('Foreign key check failed after $label.');
+    }
+    final integrity = await customSelect('PRAGMA integrity_check').get();
+    if (integrity.any((row) => row.data.values.single != 'ok')) {
+      throw StateError('Integrity check failed after $label.');
+    }
+    if (await isOpen()) {
+      await verifyLedger();
+    } else if (await cash() != 0 ||
+        await stock() != 0 ||
+        await netAccountBalance() != 0) {
+      throw StateError('Unopened shop contains financial balances.');
+    }
+  }
+
   Future<void> _migrateV1ToV2() async {
+    await customStatement('PRAGMA foreign_keys = OFF');
+    try {
+      await transaction(() async {
+        await _applyV1ToV2Ddl();
+        await _verifyAfterMigration('v1 to v2 migration');
+      });
+    } finally {
+      await customStatement('PRAGMA foreign_keys = ON');
+    }
+  }
+
+  Future<void> _migrateV2ToV3() async {
+    await customStatement('PRAGMA foreign_keys = OFF');
+    try {
+      await transaction(() async {
+        await _applyV2ToV3Ddl();
+        await _verifyAfterMigration('v2 to v3 migration');
+      });
+    } finally {
+      await customStatement('PRAGMA foreign_keys = ON');
+    }
+  }
+
+  Future<void> _migrateV1ToV3() async {
     // PRAGMA foreign_keys only takes effect outside a transaction in SQLite.
     await customStatement('PRAGMA foreign_keys = OFF');
     try {
       await transaction(() async {
-        // 1. Rebuild products with exact v2 DDL so sqlite_master matches fresh v2 byte-for-byte.
-        await customStatement(
-          'CREATE TEMP TABLE _mig_products AS SELECT * FROM products',
-        );
-        await customStatement('DROP TABLE products');
-        await customStatement(_productsTableV2);
-        await customStatement(_productSearchIndex);
-        await customStatement(
-          "INSERT INTO products (id,name,normalized_name,code,category,default_sale_price_paisa,low_stock_threshold,active,created_at_utc,tracking_mode) "
-          "SELECT id,name,normalized_name,code,category,default_sale_price_paisa,low_stock_threshold,active,created_at_utc,'QUANTITY' FROM _mig_products",
-        );
-        await customStatement('DROP TABLE _mig_products');
-
-        // 2. Rebuild transactions with exact v2 DDL (SALE_RETURN, PURCHASE_RETURN, linked_transaction_id).
-        await customStatement(
-          'CREATE TEMP TABLE _mig_transactions AS SELECT * FROM transactions',
-        );
-        await customStatement('DROP TABLE transactions');
-        await customStatement(_transactionsTableV2);
-        await customStatement(_oneOpeningIndex);
-        await customStatement(_transactionDayIndex);
-        await customStatement(_transactionLinkedIndex);
-        await customStatement(
-          'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,reverses_id,linked_transaction_id,reversal_reason,sales_paisa,cogs_paisa,other_income_paisa,expense_paisa,stock_loss_paisa,cash_adjustment_paisa,investment_paisa,withdrawal_paisa) '
-          'SELECT id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,reverses_id,NULL,reversal_reason,sales_paisa,cogs_paisa,other_income_paisa,expense_paisa,stock_loss_paisa,cash_adjustment_paisa,investment_paisa,withdrawal_paisa FROM _mig_transactions',
-        );
-        await customStatement('DROP TABLE _mig_transactions');
-
-        // 3. Rebuild transaction_lines with exact v2 DDL (original_line_id, return_disposition).
-        await customStatement(
-          'CREATE TEMP TABLE _mig_transaction_lines AS SELECT * FROM transaction_lines',
-        );
-        await customStatement('DROP TABLE transaction_lines');
-        await customStatement(_transactionLinesTableV2);
-        await customStatement(_transactionLinesOriginalIndex);
-        await customStatement(
-          'INSERT INTO transaction_lines (id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa,original_line_id,return_disposition) '
-          'SELECT id,transaction_id,product_id,quantity,unit_price_paisa,allocated_freight_paisa,revenue_paisa,cost_paisa,NULL,NULL FROM _mig_transaction_lines',
-        );
-        await customStatement('DROP TABLE _mig_transaction_lines');
-
-        // 4. Create dormant Phase C IMEI tables and indexes.
-        for (final sql in _imeiSchemaV2) {
-          await customStatement(sql);
-        }
-
-        final fkIssues = await customSelect('PRAGMA foreign_key_check').get();
-        if (fkIssues.isNotEmpty) {
-          throw StateError(
-            'Foreign key check failed after v1 to v2 migration.',
-          );
-        }
-        final integrity = await customSelect('PRAGMA integrity_check').get();
-        if (integrity.any((row) => row.data.values.single != 'ok')) {
-          throw StateError('Integrity check failed after v1 to v2 migration.');
-        }
-        if (await isOpen()) {
-          await verifyLedger();
-        } else if (await cash() != 0 || await stock() != 0) {
-          throw StateError('Unopened shop contains financial balances.');
-        }
+        await _applyV1ToV2Ddl();
+        await _applyV2ToV3Ddl();
+        await _verifyAfterMigration('v1 to v3 migration');
       });
     } finally {
       await customStatement('PRAGMA foreign_keys = ON');
@@ -182,6 +253,11 @@ class ShopDatabase extends _$ShopDatabase {
     'SELECT COALESCE(SUM(value_delta_paisa),0) AS total FROM stock_movements',
   ).getSingle()).read<int>('total');
 
+  /// Derives net shop-wide account balance (+ receivable, - payable) from immutable movements.
+  Future<int> netAccountBalance() async => (await customSelect(
+    'SELECT COALESCE(SUM(signed_amount_paisa),0) AS total FROM account_movements',
+  ).getSingle()).read<int>('total');
+
   /// Today's sales and all-time profit, from immutable report contributions.
   Future<({int sales, int profit})> totals({List<QueryRow>? rows}) async {
     final day = DateTime.now()
@@ -210,7 +286,12 @@ class ShopDatabase extends _$ShopDatabase {
     return (sales: checkedSigned(sales), profit: checkedSigned(profit));
   }
 
-  /// Posts fully paid trades atomically; retries return the original posting.
+  /// Posts cash or credit (udhaar) trades atomically; retries return the original posting.
+  ///
+  /// When [accountId] is null (Walk-in), the trade must be paid in full.
+  /// When [accountId] is provided, [paidPaisa] defaults to the trade total and
+  /// must satisfy `0 <= paidPaisa <= total`; the remainder posts to `account_movements`
+  /// (`+` receivable on sale, `-` payable on purchase).
   Future<String> postTrade({
     required String operationId,
     required bool sale,
@@ -219,6 +300,8 @@ class ShopDatabase extends _$ShopDatabase {
     String note = '',
     String reference = '',
     bool acknowledgeLowPrice = false,
+    String? accountId,
+    int? paidPaisa,
   }) => transaction(() async {
     _assertWritable();
     final prior = await customSelect(
@@ -232,6 +315,18 @@ class ShopDatabase extends _$ShopDatabase {
         freight < 0 ||
         (sale && freight != 0)) {
       throw ArgumentError('Check products and freight.');
+    }
+    final resolvedAccountId = (accountId == null || accountId.trim().isEmpty)
+        ? null
+        : accountId.trim();
+    if (resolvedAccountId != null) {
+      final acct = await customSelect(
+        'SELECT id, active FROM accounts WHERE id=?',
+        variables: [Variable(resolvedAccountId)],
+      ).getSingleOrNull();
+      if (acct == null || acct.read<int>('active') != 1) {
+        throw StateError('Select an active account.');
+      }
     }
     final merged = <String, TradeLine>{};
     for (final line in lines) {
@@ -268,7 +363,21 @@ class ShopDatabase extends _$ShopDatabase {
     final total = checked(
       amounts.fold(BigInt.from(freight), (a, b) => a + BigInt.from(b)),
     );
-    if (!sale && total > await cash()) {
+    final int effectivePaid;
+    if (resolvedAccountId == null) {
+      if (paidPaisa != null && paidPaisa != total) {
+        throw ArgumentError('Walk-in trades must be paid in full.');
+      }
+      effectivePaid = total;
+    } else {
+      effectivePaid = paidPaisa ?? total;
+      if (effectivePaid < 0 || effectivePaid > total) {
+        throw ArgumentError(
+          'Paid amount must be between 0 and the trade total.',
+        );
+      }
+    }
+    if (!sale && effectivePaid > await cash()) {
       throw StateError('Not enough cash. Available ${money(await cash())}');
     }
     final catalogue = {
@@ -398,7 +507,7 @@ class ShopDatabase extends _$ShopDatabase {
     final nowIso = now.toIso8601String();
     final type = sale ? 'SALE' : 'PURCHASE';
     await customStatement(
-      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,sales_paisa,cogs_paisa) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,account_id,paid_paisa,sales_paisa,cogs_paisa) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [
         id,
         operationId,
@@ -409,6 +518,8 @@ class ShopDatabase extends _$ShopDatabase {
         total,
         note.trim(),
         reference.trim(),
+        resolvedAccountId,
+        effectivePaid,
         sale ? total : 0,
         cogs,
       ],
@@ -510,14 +621,29 @@ class ShopDatabase extends _$ShopDatabase {
         }
       }
     }
-    if (total != 0) {
+    if (effectivePaid != 0) {
       await customStatement('INSERT INTO cash_movements VALUES (?,?,?,?,?)', [
         const Uuid().v4(),
         id,
-        sale ? total : -total,
+        sale ? effectivePaid : -effectivePaid,
         type,
         null,
       ]);
+    }
+    final creditPaisa = total - effectivePaid;
+    if (resolvedAccountId != null && creditPaisa != 0) {
+      await customStatement(
+        'INSERT INTO account_movements (id,transaction_id,account_id,signed_amount_paisa,category,reason) '
+        'VALUES (?,?,?,?,?,?)',
+        [
+          const Uuid().v4(),
+          id,
+          resolvedAccountId,
+          sale ? creditPaisa : -creditPaisa,
+          type,
+          note.trim().isEmpty ? null : note.trim(),
+        ],
+      );
     }
     await verifyLedger();
     return id;
@@ -920,7 +1046,27 @@ const _schemaV1 = [
   "CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK(id=1), business_name TEXT NOT NULL, currency TEXT NOT NULL CHECK(currency='PKR'), time_zone TEXT NOT NULL CHECK(time_zone='Asia/Karachi'), opening_completed INTEGER NOT NULL CHECK(opening_completed=1), opening_capital_paisa INTEGER NOT NULL CHECK(opening_capital_paisa>=0), last_backup_at_utc TEXT)",
 ];
 
-const _schema = [
+const _transactionAccountIndex =
+    'CREATE INDEX transaction_account ON transactions(account_id) WHERE account_id IS NOT NULL';
+const _accountsSearchIndex =
+    'CREATE INDEX accounts_search ON accounts(normalized_name)';
+const _accountsPhoneIndex =
+    'CREATE INDEX accounts_phone ON accounts(phone) WHERE phone IS NOT NULL';
+const _accountMovAccountIndex =
+    'CREATE INDEX account_mov_account ON account_movements(account_id,transaction_id)';
+const _accountMovTxIndex =
+    'CREATE INDEX account_mov_tx ON account_movements(transaction_id)';
+
+const _accountsTableV3 =
+    'CREATE TABLE accounts (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL CHECK(length(trim(name))>0), normalized_name TEXT NOT NULL, phone TEXT, note TEXT, active INTEGER NOT NULL CHECK(active IN (0,1)), created_at_utc TEXT NOT NULL, updated_at_utc TEXT NOT NULL)';
+
+const _accountMovementsTableV3 =
+    'CREATE TABLE account_movements (id TEXT PRIMARY KEY NOT NULL, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT, signed_amount_paisa INTEGER NOT NULL CHECK(signed_amount_paisa!=0), category TEXT NOT NULL, reason TEXT)';
+
+const _transactionsTableV3 =
+    '''CREATE TABLE transactions (id TEXT PRIMARY KEY NOT NULL, operation_id TEXT NOT NULL UNIQUE, sequence INTEGER NOT NULL UNIQUE CHECK(sequence>0), type TEXT NOT NULL CHECK(type IN ('OPENING','PURCHASE','SALE','INVESTMENT','WITHDRAWAL','EXPENSE','INCOME','STOCK_LOSS','CASH_ADJUSTMENT','REVERSAL','SALE_RETURN','PURCHASE_RETURN','ACCOUNT_OPENING','RECEIVE','PAY')), posted_at_utc TEXT NOT NULL, local_day TEXT NOT NULL, total_paisa INTEGER NOT NULL CHECK(total_paisa>=0), note TEXT, invoice_reference TEXT, reverses_id TEXT UNIQUE REFERENCES transactions(id) ON DELETE RESTRICT, linked_transaction_id TEXT REFERENCES transactions(id) ON DELETE RESTRICT, reversal_reason TEXT, account_id TEXT REFERENCES accounts(id) ON DELETE RESTRICT, paid_paisa INTEGER NOT NULL DEFAULT 0 CHECK(paid_paisa>=0), sales_paisa INTEGER NOT NULL DEFAULT 0, cogs_paisa INTEGER NOT NULL DEFAULT 0, other_income_paisa INTEGER NOT NULL DEFAULT 0, expense_paisa INTEGER NOT NULL DEFAULT 0, stock_loss_paisa INTEGER NOT NULL DEFAULT 0, cash_adjustment_paisa INTEGER NOT NULL DEFAULT 0, investment_paisa INTEGER NOT NULL DEFAULT 0, withdrawal_paisa INTEGER NOT NULL DEFAULT 0, account_opening_paisa INTEGER NOT NULL DEFAULT 0, CHECK((type='REVERSAL' AND reverses_id IS NOT NULL AND linked_transaction_id IS NULL AND length(trim(reversal_reason))>0) OR (type IN ('SALE_RETURN','PURCHASE_RETURN') AND linked_transaction_id IS NOT NULL AND reverses_id IS NULL AND length(trim(reversal_reason))>0) OR (type NOT IN ('REVERSAL','SALE_RETURN','PURCHASE_RETURN') AND reverses_id IS NULL AND linked_transaction_id IS NULL AND reversal_reason IS NULL)), CHECK(paid_paisa<=total_paisa), CHECK(type NOT IN ('ACCOUNT_OPENING','RECEIVE','PAY') OR (account_id IS NOT NULL AND paid_paisa=0)), CHECK(type NOT IN ('SALE','PURCHASE','SALE_RETURN','PURCHASE_RETURN') OR account_id IS NOT NULL OR paid_paisa=total_paisa))''';
+
+const _schemaV2 = [
   _productsTableV2,
   _productSearchIndex,
   _transactionsTableV2,
@@ -933,6 +1079,31 @@ const _schema = [
   'CREATE INDEX stock_product ON stock_movements(product_id,transaction_id)',
   'CREATE TABLE cash_movements (id TEXT PRIMARY KEY NOT NULL, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, signed_amount_paisa INTEGER NOT NULL, category TEXT NOT NULL, reason TEXT)',
   'CREATE INDEX cash_transaction ON cash_movements(transaction_id)',
+  'CREATE TABLE product_balances (product_id TEXT PRIMARY KEY NOT NULL REFERENCES products(id) ON DELETE RESTRICT, quantity INTEGER NOT NULL CHECK(quantity>=0), value_paisa INTEGER NOT NULL CHECK(value_paisa>=0), CHECK(quantity!=0 OR value_paisa=0))',
+  "CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK(id=1), business_name TEXT NOT NULL, currency TEXT NOT NULL CHECK(currency='PKR'), time_zone TEXT NOT NULL CHECK(time_zone='Asia/Karachi'), opening_completed INTEGER NOT NULL CHECK(opening_completed=1), opening_capital_paisa INTEGER NOT NULL CHECK(opening_capital_paisa>=0), last_backup_at_utc TEXT)",
+  ..._imeiSchemaV2,
+];
+
+const _schema = [
+  _productsTableV2,
+  _productSearchIndex,
+  _accountsTableV3,
+  _accountsSearchIndex,
+  _accountsPhoneIndex,
+  _transactionsTableV3,
+  _oneOpeningIndex,
+  _transactionDayIndex,
+  _transactionLinkedIndex,
+  _transactionAccountIndex,
+  _transactionLinesTableV2,
+  _transactionLinesOriginalIndex,
+  'CREATE TABLE stock_movements (id TEXT PRIMARY KEY NOT NULL, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT, source_line_id TEXT NOT NULL REFERENCES transaction_lines(id) ON DELETE RESTRICT, quantity_delta INTEGER NOT NULL CHECK(quantity_delta!=0), value_delta_paisa INTEGER NOT NULL)',
+  'CREATE INDEX stock_product ON stock_movements(product_id,transaction_id)',
+  'CREATE TABLE cash_movements (id TEXT PRIMARY KEY NOT NULL, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE RESTRICT, signed_amount_paisa INTEGER NOT NULL, category TEXT NOT NULL, reason TEXT)',
+  'CREATE INDEX cash_transaction ON cash_movements(transaction_id)',
+  _accountMovementsTableV3,
+  _accountMovAccountIndex,
+  _accountMovTxIndex,
   'CREATE TABLE product_balances (product_id TEXT PRIMARY KEY NOT NULL REFERENCES products(id) ON DELETE RESTRICT, quantity INTEGER NOT NULL CHECK(quantity>=0), value_paisa INTEGER NOT NULL CHECK(value_paisa>=0), CHECK(quantity!=0 OR value_paisa=0))',
   "CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK(id=1), business_name TEXT NOT NULL, currency TEXT NOT NULL CHECK(currency='PKR'), time_zone TEXT NOT NULL CHECK(time_zone='Asia/Karachi'), opening_completed INTEGER NOT NULL CHECK(opening_completed=1), opening_capital_paisa INTEGER NOT NULL CHECK(opening_capital_paisa>=0), last_backup_at_utc TEXT)",
   ..._imeiSchemaV2,

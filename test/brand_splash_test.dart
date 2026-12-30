@@ -31,6 +31,9 @@ void main() {
               clockWarning: null,
               lastBackup: null,
               business: null,
+              accountsOverview: await db.accountsOverview(
+                includeArchived: true,
+              ),
             );
           }),
         ],

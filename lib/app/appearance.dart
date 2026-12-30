@@ -52,8 +52,9 @@ class AppearanceController extends Notifier<ThemeMode> {
 }
 
 class SettingsPage extends ConsumerStatefulWidget {
-  const SettingsPage({super.key, required this.business});
+  const SettingsPage({super.key, required this.business, this.onRenameShop});
   final String business;
+  final Future<void> Function(String name)? onRenameShop;
   @override
   ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
@@ -61,6 +62,8 @@ class SettingsPage extends ConsumerStatefulWidget {
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool saving = false;
   String? error;
+  late String _business = widget.business;
+
   Future<void> choose(ThemeMode mode) async {
     if (saving) return;
     setState(() {
@@ -78,9 +81,68 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
+  Future<void> _editShopName() async {
+    final onRename = widget.onRenameShop;
+    if (onRename == null || saving) return;
+    final controller = TextEditingController(text: _business);
+    String? dialogError;
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Shop name'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(
+              labelText: 'Shop name',
+              errorText: dialogError,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final trimmed = controller.text.trim();
+                if (trimmed.isEmpty) {
+                  setDialogState(() => dialogError = 'Enter a shop name.');
+                  return;
+                }
+                Navigator.pop(ctx, trimmed);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
+    if (saved == null || !mounted) return;
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await onRename(saved);
+      if (mounted) setState(() => _business = saved);
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = 'Could not update shop name. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final mode = ref.watch(appearanceProvider);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return KhataScaffold(
       title: 'Settings',
       body: ListView(
@@ -133,21 +195,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               children: [
                 ListTile(
                   title: const Text('Shop name'),
-                  subtitle: Text(widget.business),
-                ),
-                const ListTile(title: Text('Currency'), subtitle: Text('PKR')),
-                const ExpansionTile(
-                  title: Text('Advanced'),
-                  children: [
-                    ListTile(
-                      title: Text(AppStrings.timeZone),
-                      subtitle: Text('Asia/Karachi'),
-                    ),
-                  ],
-                ),
-                const ListTile(
-                  title: Text('Payment'),
-                  subtitle: Text('Full cash payment'),
+                  subtitle: Text(_business),
+                  trailing: widget.onRenameShop == null
+                      ? null
+                      : Icon(isRtl ? Icons.chevron_left : Icons.chevron_right),
+                  onTap: widget.onRenameShop == null ? null : _editShopName,
                 ),
               ],
             ),

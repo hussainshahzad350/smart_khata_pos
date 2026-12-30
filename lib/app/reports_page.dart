@@ -36,8 +36,12 @@ class _ReportData {
     this.worth,
     this.productTransactions,
     this.entryItems,
-    this.ownerStock,
-  );
+    this.ownerStock, {
+    this.cashBalance = 0,
+    this.stockBalance = 0,
+    this.receivables = 0,
+    this.payables = 0,
+  });
   final LedgerReport report;
   final List<QueryRow> rows, products;
   final Map<String, int> cash;
@@ -45,6 +49,10 @@ class _ReportData {
   final Set<String>? productTransactions;
   final Map<String, String> entryItems;
   final int ownerStock;
+  final int cashBalance;
+  final int stockBalance;
+  final int receivables;
+  final int payables;
 }
 
 class _ReportsPageState extends State<ReportsPage> {
@@ -129,6 +137,15 @@ class _ReportsPageState extends State<ReportsPage> {
           r.readNullable<String>('reverses_id') ?? r.read<String>('id'),
       };
     }
+    final cashBalance = await widget.db.cash();
+    final stockBalance = await widget.db.stock();
+    final overview = await widget.db.accountsOverview(includeArchived: true);
+    final worth = checkedSigned(
+      BigInt.from(cashBalance) +
+          BigInt.from(stockBalance) +
+          BigInt.from(overview.totalReceivablesPaisa) -
+          BigInt.from(overview.totalPayablesPaisa),
+    );
     return _ReportData(
       await widget.db.report(
         from: range == null ? null : day(range!.start),
@@ -140,10 +157,7 @@ class _ReportsPageState extends State<ReportsPage> {
         for (final m in movements)
           m.read<String>('transaction_id'): m.read<int>('n'),
       },
-      checked(
-        BigInt.from(await widget.db.cash()) +
-            BigInt.from(await widget.db.stock()),
-      ),
+      worth,
       matched,
       widget.history ? await entryItemSummaries(widget.db) : {},
       widget.history
@@ -152,6 +166,10 @@ class _ReportsPageState extends State<ReportsPage> {
               from: range == null ? null : day(range!.start),
               to: range == null ? null : day(range!.end),
             ),
+      cashBalance: cashBalance,
+      stockBalance: stockBalance,
+      receivables: overview.totalReceivablesPaisa,
+      payables: overview.totalPayablesPaisa,
     );
   }
 
@@ -314,10 +332,21 @@ class _ReportsPageState extends State<ReportsPage> {
                   const SizedBox(height: AppTokens.innerGap),
                   AmountText(d.worth, textAlign: TextAlign.start),
                   const SizedBox(height: AppTokens.innerGap),
-                  Text(
-                    'Cash + stock at cost (live)',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
+                  const Divider(height: AppTokens.gap),
+                  MoneyRow(label: 'Cash', amount: d.cashBalance),
+                  MoneyRow(label: 'Stock at cost', amount: d.stockBalance),
+                  if (d.receivables != 0)
+                    MoneyRow(
+                      label: 'Receivables',
+                      amount: d.receivables,
+                      signed: true,
+                    ),
+                  if (d.payables != 0)
+                    MoneyRow(
+                      label: 'Payables',
+                      amount: -d.payables,
+                      signed: true,
+                    ),
                 ],
               ),
             ),

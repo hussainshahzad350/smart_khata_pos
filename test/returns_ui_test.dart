@@ -121,8 +121,16 @@ void main() {
       expect(find.text('Return items · S001'), findsOneWidget);
       expect(
         find.textContaining('Opened-box phone buybacks belong in + Buy'),
+        findsNothing,
+      );
+      await t.tap(find.byTooltip('Return policy'));
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('Opened-box phone buybacks belong in + Buy'),
         findsOneWidget,
       );
+      await t.tap(find.text('Got it'));
+      await t.pumpAndSettle();
 
       final confirmBtn = find.widgetWithText(FilledButton, 'Confirm return');
       expect(t.widget<FilledButton>(confirmBtn).onPressed, isNull);

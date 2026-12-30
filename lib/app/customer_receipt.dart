@@ -66,6 +66,15 @@ class ReceiptCard extends StatelessWidget {
                       fontWeight: AppTokens.weightRegular,
                     ),
                   ),
+                  if (data.accountName != null &&
+                      data.accountName!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      data.accountName!.trim(),
+                      textAlign: TextAlign.center,
+                      style: VisualTokens.title15.copyWith(color: p.ink),
+                    ),
+                  ],
                   const Padding(
                     padding: EdgeInsetsDirectional.symmetric(vertical: 16),
                     child: Padding(
@@ -111,6 +120,63 @@ class ReceiptCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (!data.isFullCash) ...[
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Paid',
+                              style: TextStyle(
+                                fontSize: AppTokens.caption,
+                                color: p.grey,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            money(data.effectivePaidPaisa),
+                            style: TextStyle(
+                              fontSize: AppTokens.caption,
+                              fontWeight: AppTokens.weightMedium,
+                              color: p.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Balance due',
+                              style: TextStyle(
+                                fontSize: AppTokens.caption,
+                                fontWeight: AppTokens.weightMedium,
+                                color: p.amber,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            money(data.balanceDuePaisa),
+                            style: TextStyle(
+                              fontSize: AppTokens.caption,
+                              fontWeight: AppTokens.weightBold,
+                              color: p.amber,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   if (!data.cancelled &&
                       data.returnStatus != ReceiptReturnStatus.none)
@@ -120,9 +186,11 @@ class ReceiptCard extends StatelessWidget {
                       runSpacing: AppTokens.innerGap,
                       children: [
                         _ReceiptPill(
-                          label: R.paidInCash,
-                          background: p.greenTint,
-                          foreground: p.green,
+                          label: data.paymentBadgeLabel,
+                          background: data.isFullCash
+                              ? p.greenTint
+                              : p.amberTint,
+                          foreground: data.isFullCash ? p.green : p.amber,
                         ),
                         _ReceiptPill(
                           label: data.returnStatus == ReceiptReturnStatus.full
@@ -141,9 +209,19 @@ class ReceiptCard extends StatelessWidget {
                     )
                   else
                     _ReceiptPill(
-                      label: data.cancelled ? R.cancelled : R.paidInCash,
-                      background: data.cancelled ? p.errorTint : p.greenTint,
-                      foreground: data.cancelled ? p.error : p.green,
+                      label: data.cancelled
+                          ? R.cancelled
+                          : data.paymentBadgeLabel,
+                      background: data.cancelled
+                          ? p.errorTint
+                          : data.isFullCash
+                          ? p.greenTint
+                          : p.amberTint,
+                      foreground: data.cancelled
+                          ? p.error
+                          : data.isFullCash
+                          ? p.green
+                          : p.amber,
                     ),
                   const SizedBox(height: 14),
                   Text(
@@ -234,7 +312,7 @@ class _ReceiptLineView extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(
-                  '${item.quantity} × ${money(item.unitPrice)}',
+                  '${item.quantity} × ${money(item.unitPrice).replaceFirst('PKR ', '')}',
                   softWrap: false,
                   style: TextStyle(
                     fontSize: AppTokens.caption,

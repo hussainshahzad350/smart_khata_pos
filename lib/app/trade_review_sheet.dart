@@ -16,6 +16,8 @@ class TradeReviewSheet extends StatefulWidget {
     this.freight = 0,
     this.itemProfits = const {},
     this.showProfit = true,
+    this.accountName,
+    this.paidPaisa,
   });
   final bool sale;
   final int total, freight;
@@ -23,6 +25,8 @@ class TradeReviewSheet extends StatefulWidget {
   final Future<String> Function(bool acknowledged) onConfirm;
   final Map<int, ImeiLineProfitSummary> itemProfits;
   final bool showProfit;
+  final String? accountName;
+  final int? paidPaisa;
   @override
   State<TradeReviewSheet> createState() => _TradeReviewSheetState();
 }
@@ -122,6 +126,25 @@ class _TradeReviewSheetState extends State<TradeReviewSheet> {
           ),
           rowCurrency: true,
         ),
+        if (widget.accountName != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Account: ${widget.accountName}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          MoneyRow(
+            label: 'Paid now',
+            amount: widget.paidPaisa ?? widget.total,
+            numberStyle: VisualTokens.numRow,
+            rowCurrency: true,
+          ),
+          MoneyRow(
+            label: 'On account',
+            amount: widget.total - (widget.paidPaisa ?? widget.total),
+            numberStyle: VisualTokens.numRow,
+            rowCurrency: true,
+          ),
+        ],
         if (warning) const InfoBanner(R.belowCost, warning: true),
         if (error != null) InfoBanner(error!, error: true),
       ],

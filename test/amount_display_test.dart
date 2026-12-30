@@ -91,22 +91,21 @@ void main() {
         ),
       );
       final values = find.byType(AmountText);
-      expect(values, findsNWidgets(2));
-      for (var i = 0; i < 2; i++) {
-        final text = find.descendant(
-          of: values.at(i),
-          matching: find.byType(Text),
-        );
-        expect(t.widget<Text>(text).maxLines, 1);
-        expect(paintedRect(t, text).right, lessThanOrEqualTo(360));
-      }
-      final unitAmount = t.widget<AmountText>(
+      expect(values, findsOneWidget);
+      final totalText = find.descendant(
+        of: values.first,
+        matching: find.byType(Text),
+      );
+      expect(t.widget<Text>(totalText).maxLines, 1);
+      expect(paintedRect(t, totalText).right, lessThanOrEqualTo(360));
+      final unitText = t.widget<Text>(
         find.descendant(
           of: find.byType(UnitPriceText),
-          matching: find.byType(AmountText),
+          matching: find.byType(Text),
         ),
       );
-      expect(unitAmount.color, AppTokens.muted);
+      expect(unitText.maxLines, 1);
+      expect(unitText.style?.color, AppTokens.muted);
       expect(t.takeException(), isNull);
     });
   }

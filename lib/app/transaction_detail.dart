@@ -418,10 +418,40 @@ class _TransactionDetail extends ConsumerWidget {
                                 ),
                             ],
                             const SizedBox(height: 4),
-                            Text(
-                              isReturnType ? R.cashRefund : R.paymentCash,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
+                            if (d.accountId != null &&
+                                (d.type == 'SALE' || d.type == 'PURCHASE')) ...[
+                              Text(
+                                'Account: ${d.accountName ?? 'Account'}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              MoneyRow(
+                                label: 'Paid now',
+                                amount: d.paidPaisa,
+                                numberStyle: VisualTokens.numRow,
+                                rowCurrency: true,
+                              ),
+                              MoneyRow(
+                                label: 'On account',
+                                amount: d.total - d.paidPaisa,
+                                numberStyle: VisualTokens.numRow,
+                                rowCurrency: true,
+                              ),
+                            ] else if (d.accountId != null && isReturnType) ...[
+                              Text(
+                                'Account: ${d.accountName ?? 'Account'}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              Text(
+                                d.paidPaisa > 0
+                                    ? R.cashRefund
+                                    : 'Adjusted account balance',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ] else
+                              Text(
+                                isReturnType ? R.cashRefund : R.paymentCash,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
                           ],
                         ],
                       ),
@@ -778,6 +808,10 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
   bool get _isPurchase => widget.detail.type == 'PURCHASE';
   bool get _isTradeReturn => _isSale || _isPurchase;
 
+  late ReturnSettlement _settlement;
+
+  bool get _hasAccount => widget.detail.accountId != null;
+
   @override
   void initState() {
     super.initState();
@@ -790,6 +824,12 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
     _damaged = {
       for (final line in widget.detail.returnableLines) line.lineId: false,
     };
+    final hasOpenBalance = _isSale
+        ? widget.detail.accountBalancePaisa > 0
+        : widget.detail.accountBalancePaisa < 0;
+    _settlement = (_hasAccount && hasOpenBalance)
+        ? ReturnSettlement.adjustAccount
+        : ReturnSettlement.refundCash;
   }
 
   @override
@@ -823,8 +863,11 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
     return checked(sum);
   }
 
+  bool get _isRefundCash =>
+      !_hasAccount || _settlement == ReturnSettlement.refundCash;
+
   bool get _saleCashInsufficient =>
-      _isSale && _refundTotal > widget.detail.availableCash;
+      _isSale && _isRefundCash && _refundTotal > widget.detail.availableCash;
 
   String get _effectiveReason {
     if (_isTradeReturn) {
@@ -917,6 +960,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
           originalSaleId: widget.detail.id,
           lines: lines,
           reason: reasonText,
+          settlement: _hasAccount ? _settlement : null,
         );
       } else if (_isPurchase) {
         final lines = [
@@ -935,6 +979,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
           originalPurchaseId: widget.detail.id,
           lines: lines,
           reason: reasonText,
+          settlement: _hasAccount ? _settlement : null,
         );
       } else {
         await app.reverseEntry(
@@ -1007,8 +1052,14 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
         children: [
           if (_isTradeReturn) ...[
             if (_isSale) ...[
-              const InfoBanner(R.saleReturnPolicyHint),
-              const SizedBox(height: AppTokens.compactGap),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: const InfoButton(
+                  tooltip: 'Return policy',
+                  title: 'Return policy',
+                  body: R.saleReturnPolicyHint,
+                ),
+              ),
             ],
             if (_isPurchase && _totalAvailableToSelect == 0) ...[
               const InfoBanner(R.purchaseReturnNoStockBanner, error: true),
@@ -1063,17 +1114,61 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
               ),
             ],
             const SizedBox(height: AppTokens.compactGap),
+            if (_hasAccount) ...[
+              Text(
+                'Settlement (${d.accountName ?? 'Account'})',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppTokens.innerGap),
+              Wrap(
+                spacing: AppTokens.innerGap,
+                runSpacing: AppTokens.innerGap,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Adjust account balance'),
+                    selected: _settlement == ReturnSettlement.adjustAccount,
+                    onSelected: _busy
+                        ? null
+                        : (_) => setState(
+                            () => _settlement = ReturnSettlement.adjustAccount,
+                          ),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Refund cash'),
+                    selected: _settlement == ReturnSettlement.refundCash,
+                    onSelected: _busy
+                        ? null
+                        : (_) => setState(
+                            () => _settlement = ReturnSettlement.refundCash,
+                          ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppTokens.compactGap),
+            ],
             _SummaryBox(
               children: [
+                if (_hasAccount) ...[
+                  Text(
+                    _isRefundCash
+                        ? 'Cash refund: ${money(refund)} · Account unchanged'
+                        : 'Account reduced by ${money(refund)} · Cash refund: PKR 0',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: AppTokens.weightMedium,
+                      color: p.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
                 MoneyRow(
                   label: _isSale ? R.cashRefund : 'Supplier refund',
-                  amount: refund,
+                  amount: _isRefundCash ? refund : 0,
                   numberStyle: VisualTokens.numRow.copyWith(
                     fontWeight: AppTokens.weightBold,
                   ),
                   rowCurrency: true,
                 ),
-                if (_isSale)
+                if (_isSale && _isRefundCash)
                   MoneyRow(
                     label: R.cashAvailable,
                     amount: d.availableCash,
@@ -1081,7 +1176,7 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
                     rowCurrency: true,
                     color: _saleCashInsufficient ? p.error : p.grey,
                   )
-                else
+                else if (!_isSale && _isRefundCash)
                   Padding(
                     padding: const EdgeInsetsDirectional.only(top: 4),
                     child: Text(

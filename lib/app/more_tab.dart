@@ -14,6 +14,8 @@ class MoreTab extends StatelessWidget {
     required this.onReports,
     required this.onSettings,
     required this.onAbout,
+    this.onAccounts,
+    this.accountsSubtitle = 'Customers and suppliers',
     this.clockWarning,
   });
 
@@ -21,6 +23,8 @@ class MoreTab extends StatelessWidget {
     title: 'About Smart Khata',
     rows: {
       'Version': AppInfo.fullVersion,
+      'Currency': 'PKR',
+      'Time zone': 'Asia/Karachi',
       'Records': 'Offline shop ledger on this device',
       'Backup': 'Manual verified ZIP export',
     },
@@ -31,11 +35,14 @@ class MoreTab extends StatelessWidget {
   final VoidCallback onReports;
   final VoidCallback onSettings;
   final VoidCallback onAbout;
+  final VoidCallback? onAccounts;
+  final String accountsSubtitle;
   final String? clockWarning;
 
   @override
   Widget build(BuildContext context) {
     final due = isBackupDue(lastBackup);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return ListView(
       padding: const EdgeInsetsDirectional.fromSTEB(
         AppTokens.gap,
@@ -56,11 +63,9 @@ class MoreTab extends StatelessWidget {
                   runSpacing: AppTokens.fieldInset,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
+                    const Text(
                       'Backup',
-                      style: const TextStyle(
-                        fontWeight: AppTokens.weightMedium,
-                      ),
+                      style: TextStyle(fontWeight: AppTokens.weightMedium),
                     ),
                     if (due)
                       const StatusChip(
@@ -75,7 +80,9 @@ class MoreTab extends StatelessWidget {
                       ? 'No saved backup'
                       : 'Last saved ${readableTimestamp(lastBackup!)}',
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: Icon(
+                  isRtl ? Icons.chevron_left : Icons.chevron_right,
+                ),
                 onTap: onBackup,
               ),
             ],
@@ -86,6 +93,18 @@ class MoreTab extends StatelessWidget {
           padding: EdgeInsetsDirectional.zero,
           child: Column(
             children: [
+              if (onAccounts != null) ...[
+                ActionRow(
+                  icon: Icons.people_outline,
+                  title: 'Accounts',
+                  subtitle: accountsSubtitle,
+                  onTap: onAccounts!,
+                ),
+                const Padding(
+                  padding: EdgeInsetsDirectional.only(start: AppTokens.appBar),
+                  child: Divider(height: 1),
+                ),
+              ],
               ActionRow(
                 icon: Icons.bar_chart_rounded,
                 title: 'Reports',
@@ -123,8 +142,9 @@ class MoreTab extends StatelessWidget {
             Flexible(
               child: Text(
                 'Your records stay on this device.',
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: context.khata.grey),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: context.khata.grey),
               ),
             ),
           ],
