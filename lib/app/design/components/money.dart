@@ -103,25 +103,24 @@ int roundedRupees(int paisa) {
   );
 }
 
-/// Display-only quantity and unit price; the currency and price stay together.
+/// Display-only quantity and unit price without repeating the PKR prefix.
 class UnitPriceText extends StatelessWidget {
   const UnitPriceText({super.key, required this.quantity, required this.price});
   final int quantity, price;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Text('$quantity × ', style: Theme.of(context).textTheme.bodySmall),
-      Flexible(
-        child: AmountText(
-          price,
-          size: AppTokens.caption,
-          color: context.khata.grey,
-          textAlign: TextAlign.start,
-        ),
+  Widget build(BuildContext context) {
+    final number = money(price).replaceFirst('PKR ', '');
+    return Text(
+      '$quantity × $number',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: context.khata.grey,
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
-    ],
-  );
+    );
+  }
 }
 
 /// A label and amount, aligned to the right edge and stacked for enlarged text.

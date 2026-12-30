@@ -234,7 +234,7 @@ class _ReceiptLineView extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(
-                  '${item.quantity} × ${money(item.unitPrice)}',
+                  '${item.quantity} × ${money(item.unitPrice).replaceFirst('PKR ', '')}',
                   softWrap: false,
                   style: TextStyle(
                     fontSize: AppTokens.caption,

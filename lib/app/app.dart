@@ -449,8 +449,21 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                 AccountsPage(db: db, shopName: s.business ?? 'Smart Khata'),
               ),
               onReports: () => _push(ReportsPage(db: db)),
-              onSettings: () =>
-                  _push(SettingsPage(business: s.business ?? 'Not set up')),
+              onSettings: () => _push(
+                SettingsPage(
+                  business: s.business ?? 'Not set up',
+                  onRenameShop: !s.open
+                      ? null
+                      : (name) async {
+                          await db.customStatement(
+                            'UPDATE settings SET business_name=? WHERE id=1',
+                            [name],
+                          );
+                          notifyLedgerChanged();
+                          ref.invalidate(snapshotProvider);
+                        },
+                ),
+              ),
               onAbout: () => _push(MoreTab.aboutPage),
             ),
           },

@@ -10,6 +10,7 @@ import 'design.dart';
 import 'ledger_events.dart';
 import 'receive_pay_sheet.dart';
 import 'redesign_widgets.dart' show LoadingSkeleton;
+import 'statement_card.dart';
 import 'transaction_detail.dart';
 
 class AccountDetailPage extends StatefulWidget {
@@ -309,6 +310,30 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                     ),
                   ),
                 ],
+                const SizedBox(height: AppTokens.innerGap),
+                SizedBox(
+                  height: AppTokens.touch,
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => StatementPreviewScreen(
+                          data: StatementData.fromAccount(
+                            shopName: widget.shopName,
+                            account: account,
+                            history: _history,
+                          ),
+                        ),
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: p.violet,
+                      side: BorderSide(color: p.border),
+                    ),
+                    icon: const Icon(Icons.image_outlined, size: 18),
+                    label: const Text('Share statement'),
+                  ),
+                ),
                 const SizedBox(height: AppTokens.sectionGap),
                 Text(
                   'History',

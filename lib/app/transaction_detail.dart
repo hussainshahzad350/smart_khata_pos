@@ -1052,8 +1052,14 @@ class _ReturnOrReverseSheetState extends ConsumerState<ReturnOrReverseSheet> {
         children: [
           if (_isTradeReturn) ...[
             if (_isSale) ...[
-              const InfoBanner(R.saleReturnPolicyHint),
-              const SizedBox(height: AppTokens.compactGap),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: const InfoButton(
+                  tooltip: 'Return policy',
+                  title: 'Return policy',
+                  body: R.saleReturnPolicyHint,
+                ),
+              ),
             ],
             if (_isPurchase && _totalAvailableToSelect == 0) ...[
               const InfoBanner(R.purchaseReturnNoStockBanner, error: true),

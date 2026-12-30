@@ -172,7 +172,8 @@ class _BackupPageState extends State<BackupPage> {
       if (mounted) {
         setState(() {
           messageIsError = true;
-          message = 'Backup could not be exported. Check free space and try again. Current records are unchanged.';
+          message =
+              'Backup could not be exported. Check free space and try again. Current records are unchanged.';
         });
       }
     } finally {
@@ -206,7 +207,8 @@ class _BackupPageState extends State<BackupPage> {
       if (mounted) {
         setState(() {
           messageIsError = true;
-          message = 'Backup could not be shared. Check free space and try again. Current records are unchanged.';
+          message =
+              'Backup could not be shared. Check free space and try again. Current records are unchanged.';
         });
       }
     } finally {
@@ -220,7 +222,8 @@ class _BackupPageState extends State<BackupPage> {
   Future<void> restore() async {
     setState(() {
       busy = true;
-      message = 'Choose a Smart Khata backup. Current records stay in place during validation.';
+      message =
+          'Choose a Smart Khata backup. Current records stay in place during validation.';
       messageIsError = false;
     });
     File? imported;
@@ -291,7 +294,8 @@ class _BackupPageState extends State<BackupPage> {
         if (mounted) {
           setState(() {
             messageIsError = true;
-            message = 'Restore stopped: the file is unsupported, damaged or cannot be safely restored. Current records are unchanged.';
+            message =
+                'Restore stopped: the file is unsupported, damaged or cannot be safely restored. Current records are unchanged.';
           });
         }
       }
@@ -403,6 +407,14 @@ class _BackupPageState extends State<BackupPage> {
     canPop: !busy,
     child: KhataScaffold(
       title: 'Backup and restore',
+      actions: const [
+        InfoButton(
+          tooltip: 'Backup details',
+          title: 'Backup details',
+          body:
+              'Create backup verifies your records and asks where to save the file. A completed save updates the last backup date, and Android then offers sharing to Drive, WhatsApp or another app. Share backup verifies your records and opens Android\'s share chooser directly without changing the last saved backup date.\n\nBackups are unencrypted ZIP files, limited to 100 MB. A checksum detects damage, not authenticity. Restore validates the complete file and preserves a safety copy before replacement.',
+        ),
+      ],
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -479,17 +491,6 @@ class _BackupPageState extends State<BackupPage> {
                 'Backup due: save a copy now, then at least every 3 days.',
               ),
             ),
-          const ExpansionTile(
-            title: Text('Details'),
-            children: [
-              Padding(
-                padding: EdgeInsets.all(AppTokens.gap),
-                child: Text(
-                  'Create backup verifies your records and asks where to save the file. A completed save updates the last backup date, and Android then offers sharing to Drive, WhatsApp or another app. Share backup verifies your records and opens Android\'s share chooser directly without changing the last saved backup date.\n\nBackups are unencrypted ZIP files, limited to 100 MB. A checksum detects damage, not authenticity. Restore validates the complete file and preserves a safety copy before replacement.',
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     ),
