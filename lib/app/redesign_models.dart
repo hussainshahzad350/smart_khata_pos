@@ -1257,6 +1257,13 @@ class RedesignQueries {
               ? (type == 'SALE'
                     ? h.read<int>('total_paisa')
                     : -h.read<int>('total_paisa'))
+              : type == 'REVERSAL' &&
+                    (h.readNullable<int>('cash') ?? 0) == 0 &&
+                    (h.readNullable<String>('original_type') == 'SALE' ||
+                        h.readNullable<String>('original_type') == 'PURCHASE')
+              ? (h.readNullable<String>('original_type') == 'SALE'
+                    ? -h.read<int>('total_paisa')
+                    : h.read<int>('total_paisa'))
               : h.readNullable<int>('cash'),
           cancelled: h.read<int>('cancelled') != 0,
         ),

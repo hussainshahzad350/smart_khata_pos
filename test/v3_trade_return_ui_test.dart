@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_khata_app/app/design.dart';
+import 'package:smart_khata_app/app/redesign_models.dart';
 import 'package:smart_khata_app/app/reports_page.dart';
 import 'package:smart_khata_app/app/trade_page.dart';
 import 'package:smart_khata_app/app/transaction_detail.dart';
@@ -166,6 +167,31 @@ void main() {
       expect(find.text('Receivables'), findsOneWidget);
       expect(find.text('Payables'), findsOneWidget);
       expect(find.textContaining('5,600'), findsWidgets);
+    },
+  );
+
+  test(
+    'Full-udhaar SALE and its REVERSAL show non-null signed amounts in ActivityItem',
+    () async {
+      final aliId = await db.createAccount(name: 'Ali');
+      final saleId = await db.postTrade(
+        operationId: 'u-sale-rev',
+        sale: true,
+        lines: [TradeLine(cableId, 1, 100000)],
+        accountId: aliId,
+        paidPaisa: 0,
+      );
+      await db.cancelLatest(
+        operationId: 'op-rev-1',
+        originalId: saleId,
+        reason: 'Wrong entry',
+      );
+
+      final items = await RedesignQueries(db).activity();
+      final revItem = items.firstWhere((i) => i.type == 'REVERSAL');
+      final saleItem = items.firstWhere((i) => i.id == saleId);
+      expect(saleItem.amount, 100000);
+      expect(revItem.amount, -100000);
     },
   );
 }
