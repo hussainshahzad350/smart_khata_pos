@@ -12,6 +12,7 @@ import java.util.UUID
 
 class MainActivity : FlutterActivity() {
     private var receiptSharing: ReceiptSharing? = null
+    private var contactPicker: ContactPicker? = null
     private var pending: MethodChannel.Result? = null
     private var exportFile: File? = null
     private val exportRequest = 7101
@@ -21,6 +22,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         receiptSharing = ReceiptSharing(this, flutterEngine.dartExecutor.binaryMessenger)
+        contactPicker = ContactPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "smart_khata/backup_documents")
             .setMethodCallHandler { call, result ->
                 if (pending != null) {
@@ -87,6 +89,7 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (receiptSharing?.onActivityResult(requestCode) == true) return
+        if (contactPicker?.onActivityResult(requestCode, resultCode, data) == true) return
         if (requestCode != exportRequest && requestCode != importRequest) return
         val result = pending ?: return
         val source = exportFile
