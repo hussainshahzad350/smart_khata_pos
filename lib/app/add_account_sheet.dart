@@ -55,15 +55,27 @@ class _AddEditAccountSheetState extends State<_AddEditAccountSheet> {
 
   /// `true` = "They owe me" (+ receivable), `false` = "I owe them" (- payable).
   bool _theyOweMe = true;
+  bool _showOpeningBalance = false;
   bool _saving = false;
   bool _picking = false;
   String? _error;
 
   bool get _isEditing => widget.existing != null;
 
+  bool get _hasPositiveOpeningBalance {
+    final raw = _openingController.text.trim();
+    if (raw.isEmpty) return false;
+    try {
+      return parseMoney(raw) > 0;
+    } on FormatException {
+      return false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _openingController.addListener(() => setState(() {}));
     final existing = widget.existing;
     if (existing != null) {
       _nameController.text = existing.name;
@@ -250,40 +262,61 @@ class _AddEditAccountSheetState extends State<_AddEditAccountSheet> {
               ),
             ),
             if (!_isEditing) ...[
-              const SizedBox(height: AppTokens.compactGap),
-              TextField(
-                controller: _openingController,
-                enabled: !_saving,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Opening balance (optional)',
-                  prefixText: 'PKR ',
-                  border: OutlineInputBorder(),
-                ),
-              ),
               const SizedBox(height: AppTokens.innerGap),
-              Wrap(
-                spacing: AppTokens.innerGap,
-                runSpacing: AppTokens.innerGap,
-                children: [
-                  ChoiceChip(
-                    label: const Text('They owe me'),
-                    selected: _theyOweMe,
-                    onSelected: _saving
+              if (!_showOpeningBalance)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: _saving
                         ? null
-                        : (_) => setState(() => _theyOweMe = true),
+                        : () => setState(() => _showOpeningBalance = true),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, AppTokens.touch),
+                      foregroundColor: p.violet,
+                    ),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add opening balance'),
                   ),
-                  ChoiceChip(
-                    label: const Text('I owe them'),
-                    selected: !_theyOweMe,
-                    onSelected: _saving
-                        ? null
-                        : (_) => setState(() => _theyOweMe = false),
+                )
+              else ...[
+                const SizedBox(height: 4),
+                TextField(
+                  controller: _openingController,
+                  enabled: !_saving,
+                  autofocus: true,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Opening balance',
+                    prefixText: 'PKR ',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (_hasPositiveOpeningBalance) ...[
+                  const SizedBox(height: AppTokens.innerGap),
+                  Wrap(
+                    spacing: AppTokens.innerGap,
+                    runSpacing: AppTokens.innerGap,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('They owe me'),
+                        selected: _theyOweMe,
+                        onSelected: _saving
+                            ? null
+                            : (_) => setState(() => _theyOweMe = true),
+                      ),
+                      ChoiceChip(
+                        label: const Text('I owe them'),
+                        selected: !_theyOweMe,
+                        onSelected: _saving
+                            ? null
+                            : (_) => setState(() => _theyOweMe = false),
+                      ),
+                    ],
                   ),
                 ],
-              ),
+              ],
             ],
             if (_error != null) ...[
               const SizedBox(height: AppTokens.compactGap),

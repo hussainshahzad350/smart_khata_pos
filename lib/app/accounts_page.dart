@@ -9,19 +9,21 @@ import 'design.dart';
 import 'ledger_events.dart';
 import 'redesign_widgets.dart' show LoadingSkeleton;
 
-enum _AccountFilter { all, receivables, payables, archived }
+enum AccountFilter { all, receivables, payables, archived }
 
 class AccountsPage extends StatefulWidget {
   const AccountsPage({
     super.key,
     required this.db,
     this.shopName = 'Smart Khata',
+    this.initialFilter = AccountFilter.all,
     this.contactPicker = const ContactPickerService(),
     this.whatsAppLauncher = const WhatsAppLauncher(),
   });
 
   final ShopDatabase db;
   final String shopName;
+  final AccountFilter initialFilter;
   final ContactPickerService contactPicker;
   final WhatsAppLauncher whatsAppLauncher;
 
@@ -31,7 +33,7 @@ class AccountsPage extends StatefulWidget {
 
 class _AccountsPageState extends State<AccountsPage> {
   final _searchController = TextEditingController();
-  _AccountFilter _filter = _AccountFilter.all;
+  late AccountFilter _filter = widget.initialFilter;
   AccountsOverview? _overview;
   bool _loading = true;
   String? _error;
@@ -72,10 +74,10 @@ class _AccountsPageState extends State<AccountsPage> {
     final query = _searchController.text.trim().toLowerCase();
     return overview.accounts.where((a) {
       final matchesTab = switch (_filter) {
-        _AccountFilter.all => a.active,
-        _AccountFilter.receivables => a.active && a.balancePaisa > 0,
-        _AccountFilter.payables => a.active && a.balancePaisa < 0,
-        _AccountFilter.archived => !a.active,
+        AccountFilter.all => a.active,
+        AccountFilter.receivables => a.active && a.balancePaisa > 0,
+        AccountFilter.payables => a.active && a.balancePaisa < 0,
+        AccountFilter.archived => !a.active,
       };
       if (!matchesTab) return false;
       if (query.isEmpty) return true;
@@ -175,54 +177,89 @@ class _AccountsPageState extends State<AccountsPage> {
                   ),
                 ),
                 const SizedBox(height: AppTokens.innerGap),
-                Wrap(
-                  spacing: AppTokens.innerGap,
-                  runSpacing: AppTokens.innerGap,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('All'),
-                      selected: _filter == _AccountFilter.all,
-                      onSelected: (_) =>
-                          setState(() => _filter = _AccountFilter.all),
-                    ),
-                    ChoiceChip(
-                      label: const Text("You'll get"),
-                      selected: _filter == _AccountFilter.receivables,
-                      onSelected: (_) =>
-                          setState(() => _filter = _AccountFilter.receivables),
-                    ),
-                    ChoiceChip(
-                      label: const Text("You'll give"),
-                      selected: _filter == _AccountFilter.payables,
-                      onSelected: (_) =>
-                          setState(() => _filter = _AccountFilter.payables),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Archived'),
-                      selected: _filter == _AccountFilter.archived,
-                      onSelected: (_) =>
-                          setState(() => _filter = _AccountFilter.archived),
-                    ),
-                  ],
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('All'),
+                        selected: _filter == AccountFilter.all,
+                        onSelected: (_) =>
+                            setState(() => _filter = AccountFilter.all),
+                      ),
+                      const SizedBox(width: AppTokens.innerGap),
+                      ChoiceChip(
+                        label: const Text('To get'),
+                        selected: _filter == AccountFilter.receivables,
+                        onSelected: (_) =>
+                            setState(() => _filter = AccountFilter.receivables),
+                      ),
+                      const SizedBox(width: AppTokens.innerGap),
+                      ChoiceChip(
+                        label: const Text('To give'),
+                        selected: _filter == AccountFilter.payables,
+                        onSelected: (_) =>
+                            setState(() => _filter = AccountFilter.payables),
+                      ),
+                      const SizedBox(width: AppTokens.innerGap),
+                      ChoiceChip(
+                        label: const Text('Archived'),
+                        selected: _filter == AccountFilter.archived,
+                        onSelected: (_) =>
+                            setState(() => _filter = AccountFilter.archived),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: AppTokens.compactGap),
                 Builder(
                   builder: (context) {
                     final rows = _filtered(overview);
                     if (rows.isEmpty) {
+                      final noAccountsYet =
+                          overview.accounts.isEmpty &&
+                          _searchController.text.trim().isEmpty &&
+                          _filter == AccountFilter.all;
                       return Padding(
                         padding: const EdgeInsets.symmetric(
                           vertical: AppTokens.sectionGap,
                         ),
-                        child: Text(
-                          _filter == _AccountFilter.archived
-                              ? 'No archived accounts.'
-                              : 'No matching accounts.',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodyMedium?.copyWith(color: p.grey),
-                        ),
+                        child: noAccountsYet
+                            ? Column(
+                                children: [
+                                  Icon(
+                                    Icons.people_outline,
+                                    size: 40,
+                                    color: p.grey,
+                                  ),
+                                  const SizedBox(height: AppTokens.innerGap),
+                                  Text(
+                                    'No accounts yet',
+                                    textAlign: TextAlign.center,
+                                    style: VisualTokens.title15.copyWith(
+                                      color: p.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Add a customer or supplier to track udhaar.',
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(color: p.grey),
+                                  ),
+                                ],
+                              )
+                            : Text(
+                                _filter == AccountFilter.archived
+                                    ? 'No archived accounts.'
+                                    : 'No matching accounts.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.bodyMedium?.copyWith(color: p.grey),
+                              ),
                       );
                     }
                     return DecoratedBox(
@@ -283,18 +320,23 @@ class _SummaryPill extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppTokens.radius),
     ),
     child: Padding(
-      padding: const EdgeInsets.all(AppTokens.compactGap),
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: AppTokens.compactGap,
+        vertical: 10,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label.toUpperCase(),
-            style: VisualTokens.micro.copyWith(color: foreground),
+            style: VisualTokens.micro.copyWith(color: foreground, height: 1.1),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           AmountText(
             amount,
-            numberStyle: VisualTokens.numStat,
+            numberStyle: VisualTokens.numStat.copyWith(
+              fontWeight: AppTokens.weightBold,
+            ),
             color: foreground,
             textAlign: TextAlign.start,
           ),

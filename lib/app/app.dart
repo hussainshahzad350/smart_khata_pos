@@ -22,7 +22,6 @@ import 'more_tab.dart';
 import 'opening_page.dart';
 import 'product_detail_page.dart';
 import 'product_page.dart';
-import 'receive_pay_sheet.dart';
 import 'redesign_models.dart';
 import 'redesign_providers.dart';
 import 'redesign_widgets.dart' show LoadingSkeleton;
@@ -58,6 +57,7 @@ final snapshotProvider = FutureProvider((ref) async {
     clockWarning: await db.postingDayWarning(),
     lastBackup: await db.lastBackupAt(),
     business: settings?.read<String>('business_name'),
+    accountsOverview: await db.accountsOverview(includeArchived: true),
   );
 });
 
@@ -390,9 +390,14 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                   _push(TradePage(db: db, sale: true, products: s.products)),
               onBuy: () =>
                   _push(TradePage(db: db, sale: false, products: s.products)),
-              onReceive: () =>
-                  showReceivePaySheet(context, db: db, receive: true),
-              onPay: () => showReceivePaySheet(context, db: db, receive: false),
+              receivables: s.accountsOverview.totalReceivablesPaisa,
+              payables: s.accountsOverview.totalPayablesPaisa,
+              onReceive: () => _push(
+                AccountsPage(db: db, initialFilter: AccountFilter.receivables),
+              ),
+              onPay: () => _push(
+                AccountsPage(db: db, initialFilter: AccountFilter.payables),
+              ),
               onReports: () => _push(ReportsPage(db: db)),
               onHistory: () => selectTab(3),
               onEntry: (id) => _push(TransactionDetailScreen(db: db, id: id)),

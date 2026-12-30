@@ -74,9 +74,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Add account WITH phone + opening balance "They owe me"
+      // Empty state copy & single-row chips
+      expect(find.text('No accounts yet'), findsOneWidget);
+      expect(
+        find.text('Add a customer or supplier to track udhaar.'),
+        findsOneWidget,
+      );
+      expect(find.text('To get'), findsOneWidget);
+      expect(find.text('To give'), findsOneWidget);
+
+      // Add account WITH phone + collapsed opening balance "They owe me"
       await tester.tap(find.text('Add account'));
       await tester.pumpAndSettle();
+      expect(find.text('Opening balance'), findsNothing);
+      expect(find.text('They owe me'), findsNothing);
       await tester.enterText(
         find.widgetWithText(TextField, 'Name *'),
         'Ali Traders',
@@ -85,10 +96,15 @@ void main() {
         find.widgetWithText(TextField, 'Phone (optional)'),
         '0300 1234567',
       );
+      await tester.tap(find.text('Add opening balance'));
+      await tester.pumpAndSettle();
+      expect(find.text('They owe me'), findsNothing);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Opening balance (optional)'),
+        find.widgetWithText(TextField, 'Opening balance'),
         '500',
       );
+      await tester.pumpAndSettle();
+      expect(find.text('They owe me'), findsOneWidget);
       await tester.tap(find.text('Save account'));
       await tester.pumpAndSettle();
 
@@ -197,7 +213,7 @@ void main() {
   });
 
   testWidgets(
-    'Home shows Receive and Pay buttons and stacks vertically at 2.0x text scale without overflow',
+    'Home shows To receive and To pay balance cards and stacks vertically at 2.0x text scale without overflow',
     (tester) async {
       tester.view.physicalSize = const Size(320, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -218,6 +234,8 @@ void main() {
           Scaffold(
             body: HomeRedesign(
               snapshot: snap,
+              receivables: 50000,
+              payables: 20000,
               onReports: () {},
               onSell: () {},
               onBuy: () {},
@@ -233,12 +251,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final receiveRect = tester.getRect(find.text('Receive'));
-      final payRect = tester.getRect(find.text('Pay'));
+      final receiveRect = tester.getRect(find.text('To receive'));
+      final payRect = tester.getRect(find.text('To pay'));
       expect(payRect.top, greaterThan(receiveRect.bottom));
 
-      await tester.tap(find.text('Receive'));
-      await tester.tap(find.text('Pay'));
+      await tester.tap(find.text('To receive'));
+      await tester.tap(find.text('To pay'));
       expect(received, isTrue);
       expect(paid, isTrue);
     },

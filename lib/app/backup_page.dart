@@ -480,17 +480,12 @@ class _BackupPageState extends State<BackupPage> {
             child: const Text('Safety backups'),
           ),
           const SizedBox(height: 16),
-          const InfoBanner(
-            'Backups contain business records. Keep a trusted copy away from this phone.',
+          InfoBanner(
+            !loadingDate && isBackupDue(lastExport)
+                ? 'Backups contain business records. Keep a trusted copy away from this phone. Backup due: save a copy now, then at least every 3 days.'
+                : 'Backups contain business records. Keep a trusted copy away from this phone.',
             warning: true,
           ),
-          if (!loadingDate && isBackupDue(lastExport))
-            const Padding(
-              padding: EdgeInsetsDirectional.only(top: AppTokens.innerGap),
-              child: Text(
-                'Backup due: save a copy now, then at least every 3 days.',
-              ),
-            ),
         ],
       ),
     ),

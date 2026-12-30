@@ -804,10 +804,10 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                     ),
                   ],
                   Material(
-                    color: p.surface,
+                    color: Colors.transparent,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppTokens.radius),
-                      side: BorderSide(color: p.border),
+                      side: BorderSide(color: p.divider),
                     ),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(AppTokens.radius),
@@ -819,14 +819,14 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                         child: Padding(
                           padding: const EdgeInsetsDirectional.symmetric(
                             horizontal: AppTokens.compactGap,
-                            vertical: 8,
+                            vertical: 6,
                           ),
                           child: Row(
                             children: [
                               Icon(
                                 Icons.person_outline,
-                                size: 20,
-                                color: p.violet,
+                                size: 18,
+                                color: p.grey,
                               ),
                               const SizedBox(width: AppTokens.innerGap),
                               Expanded(
@@ -837,8 +837,14 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                                           : 'Walk-in (Cash purchase)'),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: VisualTokens.title15.copyWith(
-                                    color: p.ink,
+                                  style: TextStyle(
+                                    fontSize: AppTokens.body,
+                                    fontWeight: _selectedAccount != null
+                                        ? AppTokens.weightMedium
+                                        : AppTokens.weightRegular,
+                                    color: _selectedAccount != null
+                                        ? p.ink
+                                        : p.grey,
                                   ),
                                 ),
                               ),
