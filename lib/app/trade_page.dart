@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../core/finance.dart';
 import '../data/shop_database.dart';
+import 'add_account_sheet.dart';
 import 'customer_receipt.dart';
 import 'design.dart';
 import 'home_redesign.dart' show profitVisibilityProvider;
@@ -131,15 +132,65 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
   final search = TextEditingController(),
       freight = TextEditingController(),
       reference = TextEditingController(),
-      note = TextEditingController();
+      note = TextEditingController(),
+      _paidNow = TextEditingController();
   final operation = const Uuid().v4();
   late List<QueryRow> products = List.of(widget.products);
   bool loading = true, saving = false;
   String? error;
   int? cash;
+  AccountSummary? _selectedAccount;
+  bool _paidNowEdited = false;
   List<String> recent = [];
   Map<String, String> lastCosts = {};
   Map<String, List<ImeiUnitView>> inStockByProduct = {};
+
+  int? _effectivePaidPaisa(int total) {
+    if (_selectedAccount == null || !_paidNowEdited) return total;
+    final raw = _paidNow.text.trim().replaceAll(',', '');
+    if (raw.isEmpty) return 0;
+    try {
+      final parsed = parseMoney(raw);
+      return (parsed >= 0 && parsed <= total) ? parsed : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> _pickAccount() async {
+    if (saving) return;
+    final activeAccounts = await widget.db.listAccounts();
+    if (!mounted) return;
+    final picked = await showModalBottomSheet<Object?>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.khata.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => _TradeAccountPickerSheet(
+        db: widget.db,
+        sale: widget.sale,
+        accounts: activeAccounts,
+        selectedId: _selectedAccount?.id,
+      ),
+    );
+    if (!mounted) return;
+    if (picked == 'walk_in') {
+      setState(() {
+        _selectedAccount = null;
+        _paidNowEdited = false;
+        _paidNow.clear();
+      });
+    } else if (picked is AccountSummary) {
+      setState(() {
+        _selectedAccount = picked;
+        _paidNowEdited = false;
+        _paidNow.clear();
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -511,7 +562,17 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
         return 'Select at least 1 IMEI for ${e.input.name}';
       }
     }
-    return draft.issue;
+    if (draft.issue != null) return draft.issue;
+    if (_selectedAccount != null) {
+      final paid = _effectivePaidPaisa(draft.total);
+      if (paid == null) {
+        return 'Enter a paid amount between 0 and ${money(draft.total)}.';
+      }
+      if (!widget.sale && cash != null && paid > cash!) {
+        return 'Not enough cash. Available ${money(cash!)}';
+      }
+    }
+    return null;
   }
 
   Future<void> review() async {
@@ -520,7 +581,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
       inputs: inputs,
       sale: widget.sale,
       freight: freight.text,
-      cash: cash,
+      cash: _selectedAccount == null ? cash : null,
     );
     final issue = _draftHelper(draft);
     if (issue != null) return;
@@ -583,6 +644,10 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
           items: reviewItems,
           itemProfits: itemProfits,
           showProfit: profitVisible,
+          accountName: _selectedAccount?.name,
+          paidPaisa: _selectedAccount == null
+              ? null
+              : _effectivePaidPaisa(draft.total),
           freight: widget.sale
               ? 0
               : editableMoney(freight.text.isEmpty ? '0' : freight.text),
@@ -596,6 +661,10 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                 note: note.text,
                 reference: reference.text,
                 acknowledge: acknowledged,
+                accountId: _selectedAccount?.id,
+                paidPaisa: _selectedAccount == null
+                    ? null
+                    : _effectivePaidPaisa(draft.total),
               ),
         ),
       );
@@ -659,7 +728,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
       inputs: inputs,
       sale: widget.sale,
       freight: freight.text,
-      cash: cash,
+      cash: _selectedAccount == null ? cash : null,
     );
     final draftIssue = _draftHelper(draft);
     final query = search.text.trim().toLowerCase();
@@ -734,6 +803,138 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                       child: const Text(R.retry),
                     ),
                   ],
+                  Material(
+                    color: p.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTokens.radius),
+                      side: BorderSide(color: p.border),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(AppTokens.radius),
+                      onTap: saving ? null : _pickAccount,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: AppTokens.touch,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: AppTokens.compactGap,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.person_outline,
+                                size: 20,
+                                color: p.violet,
+                              ),
+                              const SizedBox(width: AppTokens.innerGap),
+                              Expanded(
+                                child: Text(
+                                  _selectedAccount?.name ??
+                                      (widget.sale
+                                          ? 'Walk-in (Cash sale)'
+                                          : 'Walk-in (Cash purchase)'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: VisualTokens.title15.copyWith(
+                                    color: p.ink,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Directionality.of(context) == TextDirection.rtl
+                                    ? Icons.chevron_left
+                                    : Icons.chevron_right,
+                                size: 18,
+                                color: p.grey,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_selectedAccount != null) ...[
+                    const SizedBox(height: AppTokens.innerGap),
+                    SurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            controller: _paidNow,
+                            enabled: !saving,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            onChanged: (_) =>
+                                setState(() => _paidNowEdited = true),
+                            decoration: InputDecoration(
+                              labelText: 'Paid now',
+                              prefixText: 'PKR ',
+                              hintText: _paidNowEdited
+                                  ? '0'
+                                  : money(draft.total).replaceFirst('PKR ', ''),
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: AppTokens.innerGap),
+                          Wrap(
+                            spacing: AppTokens.innerGap,
+                            runSpacing: AppTokens.innerGap,
+                            children: [
+                              ChoiceChip(
+                                label: const Text('Full cash'),
+                                selected:
+                                    _effectivePaidPaisa(draft.total) ==
+                                    draft.total,
+                                onSelected: saving
+                                    ? null
+                                    : (_) => setState(() {
+                                        _paidNowEdited = false;
+                                        _paidNow.clear();
+                                      }),
+                              ),
+                              ChoiceChip(
+                                label: const Text('Full udhaar'),
+                                selected:
+                                    _paidNowEdited &&
+                                    _effectivePaidPaisa(draft.total) == 0,
+                                onSelected: saving
+                                    ? null
+                                    : (_) => setState(() {
+                                        _paidNowEdited = true;
+                                        _paidNow.text = '0';
+                                      }),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Builder(
+                            builder: (_) {
+                              final paid = _effectivePaidPaisa(draft.total);
+                              final onAccount = paid == null
+                                  ? null
+                                  : draft.total - paid;
+                              return Text(
+                                onAccount == null
+                                    ? 'Enter a valid paid amount'
+                                    : 'On account: ${money(onAccount)}',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: (onAccount ?? 0) > 0
+                                          ? (widget.sale ? p.green : p.error)
+                                          : p.grey,
+                                      fontWeight: AppTokens.weightMedium,
+                                    ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppTokens.innerGap),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -2322,6 +2523,136 @@ class _NewTradeProductSheetState extends ConsumerState<NewTradeProductSheet> {
             InfoBanner(error!, error: true),
           ],
           const SizedBox(height: AppTokens.compactGap),
+        ],
+      ),
+    );
+  }
+}
+
+class _TradeAccountPickerSheet extends StatefulWidget {
+  const _TradeAccountPickerSheet({
+    required this.db,
+    required this.sale,
+    required this.accounts,
+    this.selectedId,
+  });
+
+  final ShopDatabase db;
+  final bool sale;
+  final List<AccountSummary> accounts;
+  final String? selectedId;
+
+  @override
+  State<_TradeAccountPickerSheet> createState() =>
+      _TradeAccountPickerSheetState();
+}
+
+class _TradeAccountPickerSheetState extends State<_TradeAccountPickerSheet> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addNew() async {
+    final createdId = await showAddEditAccountSheet(context, db: widget.db);
+    if (createdId == null || !mounted) return;
+    final created = await widget.db.getAccount(createdId);
+    if (mounted && created != null) {
+      Navigator.pop(context, created);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final q = _search.text.trim().toLowerCase();
+    final filtered = widget.accounts.where((a) {
+      if (q.isEmpty) return true;
+      return a.normalizedName.contains(q) ||
+          (a.phone?.toLowerCase().contains(q) ?? false);
+    }).toList();
+
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        AppTokens.gap,
+        AppTokens.gap,
+        AppTokens.gap,
+        MediaQuery.viewInsetsOf(context).bottom + AppTokens.gap,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Select account',
+                  style: VisualTokens.sectionTitle.copyWith(color: p.ink),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _addNew,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(AppTokens.touch, AppTokens.touch),
+                ),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('New'),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTokens.innerGap),
+          TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              hintText: 'Search name or phone',
+              prefixIcon: Icon(Icons.search),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: AppTokens.innerGap),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.storefront_outlined),
+                  title: Text(
+                    widget.sale
+                        ? 'Walk-in (Cash sale)'
+                        : 'Walk-in (Cash purchase)',
+                  ),
+                  trailing: widget.selectedId == null
+                      ? Icon(Icons.check, color: p.violet)
+                      : null,
+                  onTap: () => Navigator.pop(context, 'walk_in'),
+                ),
+                const Divider(height: 1),
+                for (final account in filtered) ...[
+                  ListTile(
+                    leading: const Icon(Icons.person_outline),
+                    title: Text(account.name),
+                    subtitle: account.balancePaisa == 0
+                        ? const Text('Settled')
+                        : Text(
+                            account.balancePaisa > 0
+                                ? "You'll get ${money(account.balancePaisa)}"
+                                : "You'll give ${money(-account.balancePaisa)}",
+                          ),
+                    trailing: widget.selectedId == account.id
+                        ? Icon(Icons.check, color: p.violet)
+                        : null,
+                    onTap: () => Navigator.pop(context, account),
+                  ),
+                  const Divider(height: 1),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );

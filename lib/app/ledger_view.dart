@@ -31,7 +31,14 @@ bool matchesHistoryType(
   'SALE' => type == 'SALE' || type == 'SALE_RETURN',
   'PURCHASE' => type == 'PURCHASE' || type == 'PURCHASE_RETURN',
   'CASH' =>
-    const {'WITHDRAWAL', 'INCOME', 'CASH_ADJUSTMENT'}.contains(type) ||
+    const {
+          'WITHDRAWAL',
+          'INCOME',
+          'CASH_ADJUSTMENT',
+          'RECEIVE',
+          'PAY',
+          'ACCOUNT_OPENING',
+        }.contains(type) ||
         (type == 'INVESTMENT' && !existingStock),
   'STOCK' =>
     type == 'STOCK_LOSS' ||

@@ -251,7 +251,9 @@ void main() {
         matching: find.byType(SectionCard),
       );
       final shopValueAmount = tester.widget<AmountText>(
-        find.descendant(of: shopValueCard, matching: find.byType(AmountText)),
+        find
+            .descendant(of: shopValueCard, matching: find.byType(AmountText))
+            .first,
       );
       expect(shopValueAmount.textAlign, TextAlign.start);
 
