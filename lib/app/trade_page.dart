@@ -861,85 +861,6 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                       ),
                     ),
                   ),
-                  if (_selectedAccount != null) ...[
-                    const SizedBox(height: AppTokens.innerGap),
-                    SurfaceCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextField(
-                            controller: _paidNow,
-                            enabled: !saving,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            onChanged: (_) =>
-                                setState(() => _paidNowEdited = true),
-                            decoration: InputDecoration(
-                              labelText: 'Paid now',
-                              prefixText: 'PKR ',
-                              hintText: _paidNowEdited
-                                  ? '0'
-                                  : money(draft.total).replaceFirst('PKR ', ''),
-                              border: const OutlineInputBorder(),
-                            ),
-                          ),
-                          const SizedBox(height: AppTokens.innerGap),
-                          Wrap(
-                            spacing: AppTokens.innerGap,
-                            runSpacing: AppTokens.innerGap,
-                            children: [
-                              ChoiceChip(
-                                label: const Text('Full cash'),
-                                selected:
-                                    _effectivePaidPaisa(draft.total) ==
-                                    draft.total,
-                                onSelected: saving
-                                    ? null
-                                    : (_) => setState(() {
-                                        _paidNowEdited = false;
-                                        _paidNow.clear();
-                                      }),
-                              ),
-                              ChoiceChip(
-                                label: const Text('Full udhaar'),
-                                selected:
-                                    _paidNowEdited &&
-                                    _effectivePaidPaisa(draft.total) == 0,
-                                onSelected: saving
-                                    ? null
-                                    : (_) => setState(() {
-                                        _paidNowEdited = true;
-                                        _paidNow.text = '0';
-                                      }),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Builder(
-                            builder: (_) {
-                              final paid = _effectivePaidPaisa(draft.total);
-                              final onAccount = paid == null
-                                  ? null
-                                  : draft.total - paid;
-                              return Text(
-                                onAccount == null
-                                    ? 'Enter a valid paid amount'
-                                    : 'On account: ${money(onAccount)}',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: (onAccount ?? 0) > 0
-                                          ? (widget.sale ? p.green : p.error)
-                                          : p.grey,
-                                      fontWeight: AppTokens.weightMedium,
-                                    ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: AppTokens.innerGap),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -1174,6 +1095,88 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                         ],
                       ],
                     ),
+                    if (_selectedAccount != null) ...[
+                      const SizedBox(height: AppTokens.innerGap),
+                      SurfaceCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextField(
+                              controller: _paidNow,
+                              enabled: !saving,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              onChanged: (_) =>
+                                  setState(() => _paidNowEdited = true),
+                              decoration: InputDecoration(
+                                labelText: 'Paid now',
+                                prefixText: 'PKR ',
+                                hintText: _paidNowEdited
+                                    ? '0'
+                                    : money(
+                                        draft.total,
+                                      ).replaceFirst('PKR ', ''),
+                                border: const OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: AppTokens.innerGap),
+                            Wrap(
+                              spacing: AppTokens.innerGap,
+                              runSpacing: AppTokens.innerGap,
+                              children: [
+                                ChoiceChip(
+                                  label: const Text('Full cash'),
+                                  selected:
+                                      _effectivePaidPaisa(draft.total) ==
+                                      draft.total,
+                                  onSelected: saving
+                                      ? null
+                                      : (_) => setState(() {
+                                          _paidNowEdited = false;
+                                          _paidNow.clear();
+                                        }),
+                                ),
+                                ChoiceChip(
+                                  label: const Text('Full udhaar'),
+                                  selected:
+                                      _paidNowEdited &&
+                                      _effectivePaidPaisa(draft.total) == 0,
+                                  onSelected: saving
+                                      ? null
+                                      : (_) => setState(() {
+                                          _paidNowEdited = true;
+                                          _paidNow.text = '0';
+                                        }),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Builder(
+                              builder: (_) {
+                                final paid = _effectivePaidPaisa(draft.total);
+                                final onAccount = paid == null
+                                    ? null
+                                    : draft.total - paid;
+                                return Text(
+                                  onAccount == null
+                                      ? 'Enter a valid paid amount'
+                                      : 'On account: ${money(onAccount)}',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: (onAccount ?? 0) > 0
+                                            ? (widget.sale ? p.green : p.error)
+                                            : p.grey,
+                                        fontWeight: AppTokens.weightMedium,
+                                      ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                   const SizedBox(height: 8),
                   ExpansionTile(

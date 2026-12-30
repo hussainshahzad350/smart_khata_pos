@@ -79,8 +79,15 @@ void main() {
       await tester.tap(find.text('Save account'));
       await tester.pumpAndSettle();
 
-      // Newly created account is immediately selected and Paid now card is visible.
+      // Newly created account is immediately selected; Paid now stays hidden until an item is added.
       expect(find.text('Bilal Supplier'), findsOneWidget);
+      expect(find.text('Paid now'), findsNothing);
+
+      // Add a product and verify Paid now appears below ITEMS.
+      await tester.enterText(find.byType(TextField).first, 'Cable');
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Cable').last);
+      await tester.pumpAndSettle();
       expect(find.text('Paid now'), findsOneWidget);
       expect(find.text('Full udhaar'), findsOneWidget);
     },

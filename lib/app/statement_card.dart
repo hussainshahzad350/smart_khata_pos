@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/display_dates.dart';
-import '../core/finance.dart' show money;
 import '../data/shop_database.dart';
 import 'customer_receipt.dart' show ReceiptShare, receiptShareProvider;
 import 'design.dart';
@@ -88,6 +87,7 @@ class StatementData {
   }
 
   static String _publicLabel(AccountHistoryEntry entry) {
+    if (entry.type == 'REVERSAL') return 'Reversal';
     final prefix = switch (entry.type) {
       'SALE' => 'S',
       'PURCHASE' => 'P',
@@ -96,7 +96,6 @@ class StatementData {
       'ACCOUNT_OPENING' => 'AO',
       'RECEIVE' => 'RC',
       'PAY' => 'PY',
-      'REVERSAL' => 'R',
       _ => 'T',
     };
     final ref = '$prefix${entry.sequence.toString().padLeft(3, '0')}';
@@ -108,7 +107,6 @@ class StatementData {
       'ACCOUNT_OPENING' => 'Opening balance',
       'RECEIVE' => 'Payment received',
       'PAY' => 'Payment',
-      'REVERSAL' => 'Cancelled',
       _ => 'Entry',
     };
     return '$kind $ref';
@@ -154,16 +152,6 @@ class StatementCard extends StatelessWidget {
             : bal < 0
             ? 'Advance credit'
             : 'Settled';
-        final statusBg = bal > 0
-            ? p.amberTint
-            : bal < 0
-            ? p.greenTint
-            : p.info;
-        final statusFg = bal > 0
-            ? p.amber
-            : bal < 0
-            ? p.green
-            : p.ink;
         final shownEntries = data.entries
             .take(StatementData.maxEntries)
             .toList();
@@ -281,29 +269,6 @@ class StatementCard extends StatelessWidget {
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: statusBg,
-                      shape: const StadiumBorder(),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.symmetric(
-                        vertical: 5,
-                        horizontal: 12,
-                      ),
-                      child: Text(
-                        bal == 0
-                            ? 'Settled'
-                            : '$statusLabel: ${money(bal.abs())}',
-                        style: TextStyle(
-                          fontSize: AppTokens.caption,
-                          fontWeight: AppTokens.weightMedium,
-                          color: statusFg,
-                        ),
                       ),
                     ),
                   ),

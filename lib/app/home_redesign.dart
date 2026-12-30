@@ -578,7 +578,7 @@ class HomeRedesign extends ConsumerWidget {
               children: [
                 if (onReceive != null)
                   _BalanceCard(
-                    label: 'To receive',
+                    label: 'Receive',
                     amount: receivables,
                     icon: Icons.south_west_rounded,
                     tint: p.greenTint,
@@ -589,7 +589,7 @@ class HomeRedesign extends ConsumerWidget {
                   const SizedBox(height: 8),
                 if (onPay != null)
                   _BalanceCard(
-                    label: 'To pay',
+                    label: 'Pay',
                     amount: payables,
                     icon: Icons.north_east_rounded,
                     tint: p.errorTint,
@@ -604,7 +604,7 @@ class HomeRedesign extends ConsumerWidget {
                 if (onReceive != null)
                   Expanded(
                     child: _BalanceCard(
-                      label: 'To receive',
+                      label: 'Receive',
                       amount: receivables,
                       icon: Icons.south_west_rounded,
                       tint: p.greenTint,
@@ -617,7 +617,7 @@ class HomeRedesign extends ConsumerWidget {
                 if (onPay != null)
                   Expanded(
                     child: _BalanceCard(
-                      label: 'To pay',
+                      label: 'Pay',
                       amount: payables,
                       icon: Icons.north_east_rounded,
                       tint: p.errorTint,
@@ -686,7 +686,7 @@ class _BalanceCard extends StatelessWidget {
       color: tint,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTokens.radius),
-        side: BorderSide(color: color.withValues(alpha: 0.25)),
+        side: BorderSide(color: color.withValues(alpha: 0.45), width: 1.25),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppTokens.radius),
@@ -696,17 +696,29 @@ class _BalanceCard extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsetsDirectional.symmetric(
               horizontal: 12,
-              vertical: 8,
+              vertical: 10,
             ),
             child: Row(
               children: [
-                Icon(icon, size: 18, color: color),
+                Icon(icon, size: 20, color: color),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      AmountText(
+                        wholeRupees(amount),
+                        numberStyle: TextStyle(
+                          fontSize: 16,
+                          fontWeight: AppTokens.weightBold,
+                          color: p.ink,
+                          height: 1.15,
+                        ),
+                        color: p.ink,
+                        textAlign: TextAlign.start,
+                      ),
+                      const SizedBox(height: 2),
                       Text(
                         label,
                         maxLines: 1,
@@ -717,18 +729,6 @@ class _BalanceCard extends StatelessWidget {
                           color: color,
                           height: 1.1,
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      AmountText(
-                        wholeRupees(amount),
-                        numberStyle: TextStyle(
-                          fontSize: AppTokens.body,
-                          fontWeight: AppTokens.weightBold,
-                          color: p.ink,
-                          height: 1.1,
-                        ),
-                        color: p.ink,
-                        textAlign: TextAlign.start,
                       ),
                     ],
                   ),

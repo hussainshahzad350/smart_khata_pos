@@ -201,20 +201,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       : Icon(isRtl ? Icons.chevron_left : Icons.chevron_right),
                   onTap: widget.onRenameShop == null ? null : _editShopName,
                 ),
-                const ListTile(title: Text('Currency'), subtitle: Text('PKR')),
-                const ExpansionTile(
-                  title: Text('Advanced'),
-                  children: [
-                    ListTile(
-                      title: Text(AppStrings.timeZone),
-                      subtitle: Text('Asia/Karachi'),
-                    ),
-                  ],
-                ),
-                const ListTile(
-                  title: Text('Payment'),
-                  subtitle: Text('Full cash payment'),
-                ),
               ],
             ),
           ),

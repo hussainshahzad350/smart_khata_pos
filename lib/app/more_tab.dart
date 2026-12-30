@@ -23,6 +23,8 @@ class MoreTab extends StatelessWidget {
     title: 'About Smart Khata',
     rows: {
       'Version': AppInfo.fullVersion,
+      'Currency': 'PKR',
+      'Time zone': 'Asia/Karachi',
       'Records': 'Offline shop ledger on this device',
       'Backup': 'Manual verified ZIP export',
     },

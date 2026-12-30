@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_khata_app/app/appearance.dart';
 import 'package:smart_khata_app/app/backup_page.dart';
+import 'package:smart_khata_app/app/customer_receipt.dart';
 import 'package:smart_khata_app/app/design.dart';
+import 'package:smart_khata_app/app/more_tab.dart';
+import 'package:smart_khata_app/app/redesign_models.dart';
 import 'package:smart_khata_app/app/statement_card.dart';
 import 'package:smart_khata_app/data/shop_database.dart';
 import 'package:smart_khata_app/data/trade.dart';
@@ -50,7 +53,8 @@ void main() {
       expect(find.text('Al-Fajar Mobiles'), findsOneWidget);
       expect(find.text('Ali Traders'), findsOneWidget);
       expect(find.text('0300 1234567'), findsOneWidget);
-      expect(find.text('Balance due: PKR 5,000'), findsOneWidget);
+      expect(find.text('BALANCE DUE'), findsOneWidget);
+      expect(find.text('Balance due: PKR 5,000'), findsNothing);
       expect(find.text('Sale S015'), findsOneWidget);
       expect(find.text('Sale S016'), findsNothing);
       expect(find.text('Statement by Smart Khata'), findsOneWidget);
@@ -163,7 +167,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Old Shop'), findsOneWidget);
-      expect(find.text('PKR'), findsOneWidget);
+      expect(find.text('Currency'), findsNothing);
+      expect(find.text('PKR'), findsNothing);
+      expect(find.text('Full cash payment'), findsNothing);
+      expect(find.text('Advanced'), findsNothing);
 
       await tester.tap(find.text('Shop name'));
       await tester.pumpAndSettle();
@@ -181,6 +188,123 @@ void main() {
       await tester.pumpAndSettle();
       expect(renamed, 'New Mobiles');
       expect(find.text('New Mobiles'), findsOneWidget);
+    },
+  );
+
+  testWidgets('About Smart Khata shows Currency and Time zone', (tester) async {
+    await tester.pumpWidget(_wrap(MoreTab.aboutPage));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Currency'), findsOneWidget);
+    expect(find.text('PKR'), findsOneWidget);
+    expect(find.text('Time zone'), findsOneWidget);
+    expect(find.text('Asia/Karachi'), findsOneWidget);
+  });
+
+  testWidgets(
+    'StatementCard settled state shows single status without duplicate pill',
+    (tester) async {
+      final data = const StatementData(
+        shopName: 'Al-Fajar Mobiles',
+        generatedDate: '2026-12-29',
+        accountName: 'Zain',
+        balancePaisa: 0,
+        entries: [
+          StatementEntry(
+            date: '2026-12-28',
+            label: 'Reversal',
+            amountPaisa: -100000,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        _wrap(
+          Scaffold(
+            body: SingleChildScrollView(child: StatementCard(data: data)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('SETTLED'), findsOneWidget);
+      expect(find.text('Settled'), findsNothing);
+      expect(find.text('Reversal'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ReceiptCard shows customer name, Paid, Balance due, and NEVER Paid in cash on partial and full udhaar',
+    (tester) async {
+      final partial = ReceiptData(
+        shop: 'Al-Fajar Mobiles',
+        number: 'S010',
+        date: '2026-12-30',
+        time: '10:30 AM',
+        items: [
+          ReceiptLine(
+            name: 'Cable',
+            quantity: 2,
+            unitPrice: 50000,
+            amount: 100000,
+          ),
+        ],
+        total: 100000,
+        cancelled: false,
+        paidPaisa: 40000,
+        accountName: 'Ali Traders',
+      );
+      await tester.pumpWidget(
+        _wrap(
+          Scaffold(
+            body: SingleChildScrollView(child: ReceiptCard(data: partial)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ali Traders'), findsOneWidget);
+      expect(find.text('Paid'), findsOneWidget);
+      expect(find.text('PKR 400'), findsOneWidget);
+      expect(find.text('Balance due'), findsOneWidget);
+      expect(find.text('PKR 600'), findsOneWidget);
+      expect(find.text('Partial payment'), findsOneWidget);
+      expect(find.text('Paid in cash'), findsNothing);
+      expect(partial.text, isNot(contains('Paid in cash')));
+
+      final fullUdhaar = ReceiptData(
+        shop: 'Al-Fajar Mobiles',
+        number: 'S011',
+        date: '2026-12-30',
+        time: '11:00 AM',
+        items: [
+          ReceiptLine(
+            name: 'Charger',
+            quantity: 1,
+            unitPrice: 120000,
+            amount: 120000,
+          ),
+        ],
+        total: 120000,
+        cancelled: false,
+        paidPaisa: 0,
+        accountName: 'Bilal Wholesale',
+      );
+      await tester.pumpWidget(
+        _wrap(
+          Scaffold(
+            body: SingleChildScrollView(child: ReceiptCard(data: fullUdhaar)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bilal Wholesale'), findsOneWidget);
+      expect(find.text('Paid'), findsOneWidget);
+      expect(find.text('PKR 0'), findsOneWidget);
+      expect(find.text('Balance due'), findsOneWidget);
+      expect(find.text('On account'), findsOneWidget);
+      expect(find.text('Paid in cash'), findsNothing);
+      expect(fullUdhaar.text, isNot(contains('Paid in cash')));
     },
   );
 }

@@ -189,16 +189,32 @@ class ReceiptData {
     required this.total,
     required this.cancelled,
     this.returnStatus = ReceiptReturnStatus.none,
+    this.paidPaisa,
+    this.accountName,
   }) : items = List.unmodifiable(items);
   final String shop, number, date, time;
   final List<ReceiptLine> items;
   final int total;
   final bool cancelled;
   final ReceiptReturnStatus returnStatus;
+  final int? paidPaisa;
+  final String? accountName;
+
+  int get effectivePaidPaisa => (paidPaisa ?? total).clamp(0, total);
+  int get balanceDuePaisa => (total - effectivePaidPaisa).clamp(0, total);
+  bool get isFullCash => balanceDuePaisa == 0;
+  String get paymentBadgeLabel {
+    if (isFullCash) return R.paidInCash;
+    if (effectivePaidPaisa == 0) return 'On account';
+    return 'Partial payment';
+  }
+
   String get text => [
     shop,
     R.receiptTitle(number),
     '${readableDate(date)} · $time',
+    if (accountName != null && accountName!.trim().isNotEmpty)
+      accountName!.trim(),
     for (final l in items) ...[
       '${l.name}\n${l.quantity} × ${money(l.unitPrice)}  ${money(l.amount)}',
       for (final u in l.imeiUnits) ...[
@@ -208,7 +224,11 @@ class ReceiptData {
       ],
     ],
     R.totalText(money(total)),
-    R.paidInCash,
+    if (!isFullCash) ...[
+      'Paid: ${money(effectivePaidPaisa)}',
+      'Balance due: ${money(balanceDuePaisa)}',
+    ],
+    paymentBadgeLabel,
     R.thankYou,
     if (cancelled)
       R.cancelled
@@ -883,6 +903,9 @@ class RedesignQueries {
     final returnable = cancelled
         ? const <ReturnableLine>[]
         : await returnableLines(id);
+    final accountId = h.readNullable<String>('account_id');
+    final account = accountId == null ? null : await db.getAccount(accountId);
+    final paidPaisa = h.readNullable<int>('paid_paisa');
     return ReceiptData(
       shop: shop.read<String>('business_name'),
       number: await number(h),
@@ -892,6 +915,8 @@ class RedesignQueries {
       total: h.read<int>('total_paisa'),
       cancelled: cancelled,
       returnStatus: _returnStatusForLines(returnable, cancelled: cancelled),
+      paidPaisa: paidPaisa,
+      accountName: account?.name,
     );
   }
 

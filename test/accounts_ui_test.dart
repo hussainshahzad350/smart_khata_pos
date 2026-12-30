@@ -251,12 +251,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final receiveRect = tester.getRect(find.text('To receive'));
-      final payRect = tester.getRect(find.text('To pay'));
+      final receiveRect = tester.getRect(find.text('Receive'));
+      final payRect = tester.getRect(find.text('Pay'));
       expect(payRect.top, greaterThan(receiveRect.bottom));
 
-      await tester.tap(find.text('To receive'));
-      await tester.tap(find.text('To pay'));
+      await tester.tap(find.text('Receive'));
+      await tester.tap(find.text('Pay'));
       expect(received, isTrue);
       expect(paid, isTrue);
     },
