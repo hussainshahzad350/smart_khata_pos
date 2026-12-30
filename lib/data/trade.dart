@@ -46,6 +46,15 @@ enum ReturnDisposition {
   final String sqlValue;
 }
 
+/// How a return against an account-linked trade is settled.
+enum ReturnSettlement {
+  adjustAccount('ADJUST_ACCOUNT'),
+  refundCash('REFUND_CASH');
+
+  const ReturnSettlement(this.sqlValue);
+  final String sqlValue;
+}
+
 /// One returned line against a previously posted sale.
 class SaleReturnLineInput {
   const SaleReturnLineInput({

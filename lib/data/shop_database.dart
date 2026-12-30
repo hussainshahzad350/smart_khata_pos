@@ -12,6 +12,7 @@ import '../core/imei.dart';
 import 'trade.dart';
 part 'shop_database.g.dart';
 part 'ledger_commands.dart';
+part 'account_commands.dart';
 
 /// Opening inventory entered before the first financial posting.
 class OpeningLine {
@@ -285,7 +286,12 @@ class ShopDatabase extends _$ShopDatabase {
     return (sales: checkedSigned(sales), profit: checkedSigned(profit));
   }
 
-  /// Posts fully paid trades atomically; retries return the original posting.
+  /// Posts cash or credit (udhaar) trades atomically; retries return the original posting.
+  ///
+  /// When [accountId] is null (Walk-in), the trade must be paid in full.
+  /// When [accountId] is provided, [paidPaisa] defaults to the trade total and
+  /// must satisfy `0 <= paidPaisa <= total`; the remainder posts to `account_movements`
+  /// (`+` receivable on sale, `-` payable on purchase).
   Future<String> postTrade({
     required String operationId,
     required bool sale,
@@ -294,6 +300,8 @@ class ShopDatabase extends _$ShopDatabase {
     String note = '',
     String reference = '',
     bool acknowledgeLowPrice = false,
+    String? accountId,
+    int? paidPaisa,
   }) => transaction(() async {
     _assertWritable();
     final prior = await customSelect(
@@ -307,6 +315,18 @@ class ShopDatabase extends _$ShopDatabase {
         freight < 0 ||
         (sale && freight != 0)) {
       throw ArgumentError('Check products and freight.');
+    }
+    final resolvedAccountId = (accountId == null || accountId.trim().isEmpty)
+        ? null
+        : accountId.trim();
+    if (resolvedAccountId != null) {
+      final acct = await customSelect(
+        'SELECT id, active FROM accounts WHERE id=?',
+        variables: [Variable(resolvedAccountId)],
+      ).getSingleOrNull();
+      if (acct == null || acct.read<int>('active') != 1) {
+        throw StateError('Select an active account.');
+      }
     }
     final merged = <String, TradeLine>{};
     for (final line in lines) {
@@ -343,7 +363,21 @@ class ShopDatabase extends _$ShopDatabase {
     final total = checked(
       amounts.fold(BigInt.from(freight), (a, b) => a + BigInt.from(b)),
     );
-    if (!sale && total > await cash()) {
+    final int effectivePaid;
+    if (resolvedAccountId == null) {
+      if (paidPaisa != null && paidPaisa != total) {
+        throw ArgumentError('Walk-in trades must be paid in full.');
+      }
+      effectivePaid = total;
+    } else {
+      effectivePaid = paidPaisa ?? total;
+      if (effectivePaid < 0 || effectivePaid > total) {
+        throw ArgumentError(
+          'Paid amount must be between 0 and the trade total.',
+        );
+      }
+    }
+    if (!sale && effectivePaid > await cash()) {
       throw StateError('Not enough cash. Available ${money(await cash())}');
     }
     final catalogue = {
@@ -473,7 +507,7 @@ class ShopDatabase extends _$ShopDatabase {
     final nowIso = now.toIso8601String();
     final type = sale ? 'SALE' : 'PURCHASE';
     await customStatement(
-      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,paid_paisa,sales_paisa,cogs_paisa) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO transactions (id,operation_id,sequence,type,posted_at_utc,local_day,total_paisa,note,invoice_reference,account_id,paid_paisa,sales_paisa,cogs_paisa) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [
         id,
         operationId,
@@ -484,7 +518,8 @@ class ShopDatabase extends _$ShopDatabase {
         total,
         note.trim(),
         reference.trim(),
-        total,
+        resolvedAccountId,
+        effectivePaid,
         sale ? total : 0,
         cogs,
       ],
@@ -586,14 +621,29 @@ class ShopDatabase extends _$ShopDatabase {
         }
       }
     }
-    if (total != 0) {
+    if (effectivePaid != 0) {
       await customStatement('INSERT INTO cash_movements VALUES (?,?,?,?,?)', [
         const Uuid().v4(),
         id,
-        sale ? total : -total,
+        sale ? effectivePaid : -effectivePaid,
         type,
         null,
       ]);
+    }
+    final creditPaisa = total - effectivePaid;
+    if (resolvedAccountId != null && creditPaisa != 0) {
+      await customStatement(
+        'INSERT INTO account_movements (id,transaction_id,account_id,signed_amount_paisa,category,reason) '
+        'VALUES (?,?,?,?,?,?)',
+        [
+          const Uuid().v4(),
+          id,
+          resolvedAccountId,
+          sale ? creditPaisa : -creditPaisa,
+          type,
+          note.trim().isEmpty ? null : note.trim(),
+        ],
+      );
     }
     await verifyLedger();
     return id;

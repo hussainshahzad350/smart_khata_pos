@@ -411,6 +411,7 @@ extension LedgerCommands on ShopDatabase {
     }
     final original = await transactionHeader(originalId);
     final cashRows = await cashDetails(originalId);
+    final accountRows = await accountDetails(originalId);
     final stockRows = await customSelect(
       'SELECT * FROM stock_movements WHERE transaction_id=?',
       variables: [Variable(originalId)],
@@ -549,6 +550,7 @@ extension LedgerCommands on ShopDatabase {
       reason,
       original: originalId,
       reason: reason.trim(),
+      accountId: original.readNullable<String>('account_id'),
       contributions: {
         for (final f in _contributions)
           f: checkedSigned(-BigInt.from(original.read<int>(f))),
@@ -562,6 +564,20 @@ extension LedgerCommands on ShopDatabase {
         row.read<String>('category'),
         reason.trim(),
       ]);
+    }
+    for (final row in accountRows) {
+      await customStatement(
+        'INSERT INTO account_movements (id,transaction_id,account_id,signed_amount_paisa,category,reason) '
+        'VALUES (?,?,?,?,?,?)',
+        [
+          const Uuid().v4(),
+          id,
+          row.read<String>('account_id'),
+          checkedSigned(-BigInt.from(row.read<int>('signed_amount_paisa'))),
+          row.read<String>('category'),
+          reason.trim(),
+        ],
+      );
     }
     for (final row in stockRows) {
       final productId = row.read<String>('product_id');
@@ -639,10 +655,14 @@ extension LedgerCommands on ShopDatabase {
       'WITHDRAWAL',
       'INCOME',
       'INVESTMENT',
+      'ACCOUNT_OPENING',
+      'RECEIVE',
+      'PAY',
     }.contains(type)) {
       throw StateError('This entry type cannot be reversed directly.');
     }
     final cashRows = await cashDetails(originalId);
+    final accountRows = await accountDetails(originalId);
     final stockRows = await customSelect(
       'SELECT m.*, p.name, p.tracking_mode FROM stock_movements m '
       'JOIN products p ON p.id=m.product_id '
@@ -650,7 +670,7 @@ extension LedgerCommands on ShopDatabase {
       variables: [Variable(originalId)],
     ).get();
 
-    // Cash-op reversal (EXPENSE, WITHDRAWAL, INCOME, or cash-only INVESTMENT).
+    // Cash-op / account-op reversal (EXPENSE, WITHDRAWAL, INCOME, cash-only INVESTMENT, ACCOUNT_OPENING, RECEIVE, PAY).
     if (stockRows.isEmpty) {
       final inverseCash = -cashRows.fold(
         BigInt.zero,
@@ -668,6 +688,7 @@ extension LedgerCommands on ShopDatabase {
         reason,
         original: originalId,
         reason: reason.trim(),
+        accountId: original.readNullable<String>('account_id'),
         contributions: {
           for (final f in _contributions)
             f: checkedSigned(-BigInt.from(original.read<int>(f))),
@@ -681,6 +702,20 @@ extension LedgerCommands on ShopDatabase {
           row.read<String>('category'),
           reason.trim(),
         ]);
+      }
+      for (final row in accountRows) {
+        await customStatement(
+          'INSERT INTO account_movements (id,transaction_id,account_id,signed_amount_paisa,category,reason) '
+          'VALUES (?,?,?,?,?,?)',
+          [
+            const Uuid().v4(),
+            id,
+            row.read<String>('account_id'),
+            checkedSigned(-BigInt.from(row.read<int>('signed_amount_paisa'))),
+            row.read<String>('category'),
+            reason.trim(),
+          ],
+        );
       }
       await verifyLedger();
       return id;
@@ -824,11 +859,17 @@ extension LedgerCommands on ShopDatabase {
   });
 
   /// Posts a full or partial customer return against a prior unreversed sale.
+  ///
+  /// Walk-in sales always refund cash. Account-linked sales require an explicit
+  /// [settlement] choice: [ReturnSettlement.adjustAccount] reduces the account
+  /// balance without moving cash; [ReturnSettlement.refundCash] refunds cash
+  /// from the drawer without changing the account balance.
   Future<String> postSaleReturn({
     required String operationId,
     required String originalSaleId,
     required List<SaleReturnLineInput> lines,
     required String reason,
+    ReturnSettlement? settlement,
   }) => transaction(() async {
     final prior = await _priorOperation(operationId);
     if (prior != null) return prior;
@@ -991,9 +1032,34 @@ extension LedgerCommands on ShopDatabase {
     final totalRefund = checked(totalRefundBig);
     final totalCogs = checked(totalCogsBig);
     final totalStockLoss = checked(totalStockLossBig);
-    final balance = await cash();
-    if (totalRefund > balance) {
-      throw StateError('Not enough cash. Available ${money(balance)}.');
+    final origAccountId = original.readNullable<String>('account_id');
+    final int cashRefund;
+    final int creditAdjustment;
+    if (origAccountId == null) {
+      if (settlement == ReturnSettlement.adjustAccount) {
+        throw ArgumentError(
+          'Account settlement is only available for account-linked sales.',
+        );
+      }
+      cashRefund = totalRefund;
+      creditAdjustment = 0;
+    } else {
+      if (settlement == null) {
+        throw ArgumentError('Choose how to settle this account sale return.');
+      }
+      if (settlement == ReturnSettlement.adjustAccount) {
+        cashRefund = 0;
+        creditAdjustment = totalRefund;
+      } else {
+        cashRefund = totalRefund;
+        creditAdjustment = 0;
+      }
+    }
+    if (cashRefund > 0) {
+      final balance = await cash();
+      if (cashRefund > balance) {
+        throw StateError('Not enough cash. Available ${money(balance)}.');
+      }
     }
 
     final txId = await _header(
@@ -1003,7 +1069,8 @@ extension LedgerCommands on ShopDatabase {
       reason,
       linkedTransactionId: originalSaleId,
       reason: reason.trim(),
-      paidPaisa: totalRefund,
+      accountId: origAccountId,
+      paidPaisa: cashRefund,
       contributions: {
         'sales_paisa': checkedSigned(-BigInt.from(totalRefund)),
         'cogs_paisa': checkedSigned(-BigInt.from(totalCogs)),
@@ -1079,25 +1146,45 @@ extension LedgerCommands on ShopDatabase {
       }
     }
 
-    if (totalRefund != 0) {
+    if (cashRefund != 0) {
       await customStatement('INSERT INTO cash_movements VALUES (?,?,?,?,?)', [
         const Uuid().v4(),
         txId,
-        checkedSigned(-BigInt.from(totalRefund)),
+        checkedSigned(-BigInt.from(cashRefund)),
         'SALE_RETURN',
         reason.trim(),
       ]);
+    }
+    if (origAccountId != null && creditAdjustment != 0) {
+      await customStatement(
+        'INSERT INTO account_movements (id,transaction_id,account_id,signed_amount_paisa,category,reason) '
+        'VALUES (?,?,?,?,?,?)',
+        [
+          const Uuid().v4(),
+          txId,
+          origAccountId,
+          checkedSigned(-BigInt.from(creditAdjustment)),
+          'SALE_RETURN',
+          reason.trim(),
+        ],
+      );
     }
     await verifyLedger();
     return txId;
   });
 
   /// Posts a full or partial supplier return of unsold stock against a prior purchase.
+  ///
+  /// Walk-in purchases always refund cash. Account-linked purchases require an
+  /// explicit [settlement] choice: [ReturnSettlement.adjustAccount] reduces the
+  /// payable balance without moving cash; [ReturnSettlement.refundCash] receives
+  /// cash into the drawer without changing the account balance.
   Future<String> postPurchaseReturn({
     required String operationId,
     required String originalPurchaseId,
     required List<PurchaseReturnLineInput> lines,
     required String reason,
+    ReturnSettlement? settlement,
   }) => transaction(() async {
     final prior = await _priorOperation(operationId);
     if (prior != null) return prior;
@@ -1268,7 +1355,34 @@ extension LedgerCommands on ShopDatabase {
 
     final totalRefund = checked(totalRefundBig);
     final totalVariance = checkedSigned(totalVarianceBig);
-    checked(BigInt.from(await cash()) + BigInt.from(totalRefund));
+    final origAccountId = original.readNullable<String>('account_id');
+    final int cashRefund;
+    final int creditAdjustment;
+    if (origAccountId == null) {
+      if (settlement == ReturnSettlement.adjustAccount) {
+        throw ArgumentError(
+          'Account settlement is only available for account-linked purchases.',
+        );
+      }
+      cashRefund = totalRefund;
+      creditAdjustment = 0;
+    } else {
+      if (settlement == null) {
+        throw ArgumentError(
+          'Choose how to settle this account purchase return.',
+        );
+      }
+      if (settlement == ReturnSettlement.adjustAccount) {
+        cashRefund = 0;
+        creditAdjustment = totalRefund;
+      } else {
+        cashRefund = totalRefund;
+        creditAdjustment = 0;
+      }
+    }
+    if (cashRefund > 0) {
+      checked(BigInt.from(await cash()) + BigInt.from(cashRefund));
+    }
 
     final txId = await _header(
       operationId,
@@ -1277,7 +1391,8 @@ extension LedgerCommands on ShopDatabase {
       reason,
       linkedTransactionId: originalPurchaseId,
       reason: reason.trim(),
-      paidPaisa: totalRefund,
+      accountId: origAccountId,
+      paidPaisa: cashRefund,
       contributions: {'cogs_paisa': totalVariance},
     );
 
@@ -1322,14 +1437,28 @@ extension LedgerCommands on ShopDatabase {
       }
     }
 
-    if (totalRefund != 0) {
+    if (cashRefund != 0) {
       await customStatement('INSERT INTO cash_movements VALUES (?,?,?,?,?)', [
         const Uuid().v4(),
         txId,
-        totalRefund,
+        cashRefund,
         'PURCHASE_RETURN',
         reason.trim(),
       ]);
+    }
+    if (origAccountId != null && creditAdjustment != 0) {
+      await customStatement(
+        'INSERT INTO account_movements (id,transaction_id,account_id,signed_amount_paisa,category,reason) '
+        'VALUES (?,?,?,?,?,?)',
+        [
+          const Uuid().v4(),
+          txId,
+          origAccountId,
+          creditAdjustment,
+          'PURCHASE_RETURN',
+          reason.trim(),
+        ],
+      );
     }
     await verifyLedger();
     return txId;

@@ -175,16 +175,14 @@ We use the **Running Account Balance** model (no per-invoice aging or settlement
 - **Walk-in return (`original.account_id IS NULL`):**
   - `credit_reduction = 0`, `cash_refund = totalRefund` (identical to v2).
 - **Account `SALE_RETURN` (`original.account_id IS NOT NULL`, return value `R`):**
-  - Current receivable balance `B_pos = max(0, accountBalance(accountId))`.
-  - If **"Adjust account balance"**: `credit_reduction = min(R, B_pos)`, `cash_refund = R - credit_reduction`.
+  - If **"Adjust account balance"**: `credit_reduction = R`, `cash_refund = 0` (lowers account balance by `R`, allowing advance/store credit when `R` exceeds open balance; leaves drawer cash untouched).
   - If **"Refund cash"**: `credit_reduction = 0`, `cash_refund = R`.
   - Check `cash_refund <= await cash()` (drawer guard replaces `totalRefund > balance` at [`ledger_commands.dart:990`](file:///home/antigravity/hussainshahzad350/smart_khata_pos/lib/data/ledger_commands.dart#L990)).
   - Post `account_movements`: `-credit_reduction` (if `> 0`).
   - Post `cash_movements`: `-cash_refund` (if `> 0`).
   - Store `paid_paisa = cash_refund`, `account_id = original.account_id` on the `SALE_RETURN` header.
 - **Account `PURCHASE_RETURN` (`original.account_id IS NOT NULL`, return value `R`):**
-  - Current payable balance `B_neg = max(0, -accountBalance(accountId))`.
-  - If **"Adjust account balance"**: `credit_reduction = min(R, B_neg)`, `cash_refund = R - credit_reduction`.
+  - If **"Adjust account balance"**: `credit_reduction = R`, `cash_refund = 0` (reduces payable by `R`, allowing supplier advance when `R` exceeds open payable; leaves drawer cash untouched).
   - If **"Refund cash"**: `credit_reduction = 0`, `cash_refund = R`.
   - Post `account_movements`: `+credit_reduction` (if `> 0`).
   - Post `cash_movements`: `+cash_refund` (if `> 0`).
