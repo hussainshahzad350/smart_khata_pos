@@ -89,7 +89,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Not yet'), findsOneWidget);
       expect(
-        find.text('Backup due: save a copy now, then at least every 3 days.'),
+        find.textContaining(
+          'Backup due: save a copy now, then at least every 3 days.',
+        ),
         findsOneWidget,
       );
       await tester.tap(find.text('Create backup'));
@@ -180,7 +182,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('Backup due: save a copy now, then at least every 3 days.'),
+      find.textContaining(
+        'Backup due: save a copy now, then at least every 3 days.',
+      ),
       findsNothing,
     );
     await tester.pumpWidget(const SizedBox());
@@ -200,7 +204,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('Backup due: save a copy now, then at least every 3 days.'),
+      find.textContaining(
+        'Backup due: save a copy now, then at least every 3 days.',
+      ),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox());

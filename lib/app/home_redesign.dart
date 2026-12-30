@@ -201,7 +201,7 @@ class HomeRedesign extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            height: 16,
+            height: 14,
             child: Padding(
               padding: EdgeInsetsDirectional.only(
                 end: profit ? VisualTokens.profitEyeReserve : 0,
