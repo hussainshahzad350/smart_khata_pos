@@ -459,8 +459,8 @@ class _AccountHistoryRow extends StatelessWidget {
               '${entry.imeiUnits.length > 1 ? ' +${entry.imeiUnits.length - 1}' : ''}';
     final subtitleParts = [
       readableDate(entry.localDay),
-      if (itemsSummary != null) itemsSummary,
-      if (imeiSummary != null) imeiSummary,
+      ?itemsSummary,
+      ?imeiSummary,
       if (entry.cancelled) 'Cancelled',
     ];
     final delta = entry.accountDeltaPaisa;
