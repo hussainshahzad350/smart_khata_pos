@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/shop_database.dart';
 import '../l10n/redesign_strings.dart';
+import 'accounts_page.dart';
 import 'appearance.dart';
 import 'backup_page.dart';
 import 'cash_page.dart';
@@ -21,6 +22,7 @@ import 'more_tab.dart';
 import 'opening_page.dart';
 import 'product_detail_page.dart';
 import 'product_page.dart';
+import 'receive_pay_sheet.dart';
 import 'redesign_models.dart';
 import 'redesign_providers.dart';
 import 'redesign_widgets.dart' show LoadingSkeleton;
@@ -388,6 +390,9 @@ class _ShopHomeState extends ConsumerState<ShopHome>
                   _push(TradePage(db: db, sale: true, products: s.products)),
               onBuy: () =>
                   _push(TradePage(db: db, sale: false, products: s.products)),
+              onReceive: () =>
+                  showReceivePaySheet(context, db: db, receive: true),
+              onPay: () => showReceivePaySheet(context, db: db, receive: false),
               onReports: () => _push(ReportsPage(db: db)),
               onHistory: () => selectTab(3),
               onEntry: (id) => _push(TransactionDetailScreen(db: db, id: id)),
@@ -440,6 +445,9 @@ class _ShopHomeState extends ConsumerState<ShopHome>
               lastBackup: s.lastBackup,
               clockWarning: s.clockWarning,
               onBackup: _backup,
+              onAccounts: () => _push(
+                AccountsPage(db: db, shopName: s.business ?? 'Smart Khata'),
+              ),
               onReports: () => _push(ReportsPage(db: db)),
               onSettings: () =>
                   _push(SettingsPage(business: s.business ?? 'Not set up')),

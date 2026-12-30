@@ -78,6 +78,8 @@ class HomeRedesign extends ConsumerWidget {
     required this.onBuy,
     required this.onHistory,
     required this.onEntry,
+    this.onReceive,
+    this.onPay,
     this.business = 'Smart Khata',
     this.now,
     this.info,
@@ -85,6 +87,7 @@ class HomeRedesign extends ConsumerWidget {
   });
   final HomeSnapshot snapshot;
   final VoidCallback onReports, onSell, onBuy, onHistory;
+  final VoidCallback? onReceive, onPay;
   final ValueChanged<String> onEntry;
   final String business;
   final DateTime? now;
@@ -311,8 +314,11 @@ class HomeRedesign extends ConsumerWidget {
                                     ),
                                   ),
                                 ),
-                                const Icon(
-                                  Icons.chevron_right,
+                                Icon(
+                                  Directionality.of(context) ==
+                                          TextDirection.rtl
+                                      ? Icons.chevron_left
+                                      : Icons.chevron_right,
                                   size: 18,
                                   color: VisualTokens.onHeroMuted,
                                 ),
@@ -349,8 +355,11 @@ class HomeRedesign extends ConsumerWidget {
                                     color: VisualTokens.onHeroMuted,
                                   ),
                                 ),
-                                const Icon(
-                                  Icons.chevron_right,
+                                Icon(
+                                  Directionality.of(context) ==
+                                          TextDirection.rtl
+                                      ? Icons.chevron_left
+                                      : Icons.chevron_right,
                                   size: 18,
                                   color: VisualTokens.onHeroMuted,
                                 ),
@@ -528,6 +537,93 @@ class HomeRedesign extends ConsumerWidget {
             ),
           ],
         ),
+        if (onReceive != null || onPay != null) ...[
+          const SizedBox(height: 8),
+          if (large)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (onReceive != null)
+                  SizedBox(
+                    height: AppTokens.touch,
+                    child: OutlinedButton(
+                      onPressed: onReceive,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: p.surface,
+                        foregroundColor: p.green,
+                        side: BorderSide(color: p.divider, width: 1),
+                        textStyle: VisualTokens.title15,
+                      ),
+                      child: const _HomeAction(
+                        'Receive',
+                        Icons.south_west_rounded,
+                      ),
+                    ),
+                  ),
+                if (onReceive != null && onPay != null)
+                  const SizedBox(height: 8),
+                if (onPay != null)
+                  SizedBox(
+                    height: AppTokens.touch,
+                    child: OutlinedButton(
+                      onPressed: onPay,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: p.surface,
+                        foregroundColor: p.error,
+                        side: BorderSide(color: p.divider, width: 1),
+                        textStyle: VisualTokens.title15,
+                      ),
+                      child: const _HomeAction('Pay', Icons.north_east_rounded),
+                    ),
+                  ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                if (onReceive != null)
+                  Expanded(
+                    child: SizedBox(
+                      height: AppTokens.touch,
+                      child: OutlinedButton(
+                        onPressed: onReceive,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: p.surface,
+                          foregroundColor: p.green,
+                          side: BorderSide(color: p.divider, width: 1),
+                          textStyle: VisualTokens.title15,
+                        ),
+                        child: const _HomeAction(
+                          'Receive',
+                          Icons.south_west_rounded,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (onReceive != null && onPay != null)
+                  const SizedBox(width: 12),
+                if (onPay != null)
+                  Expanded(
+                    child: SizedBox(
+                      height: AppTokens.touch,
+                      child: OutlinedButton(
+                        onPressed: onPay,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: p.surface,
+                          foregroundColor: p.error,
+                          side: BorderSide(color: p.divider, width: 1),
+                          textStyle: VisualTokens.title15,
+                        ),
+                        child: const _HomeAction(
+                          'Pay',
+                          Icons.north_east_rounded,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+        ],
         const SizedBox(height: 8),
         Row(
           children: [
