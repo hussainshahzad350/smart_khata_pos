@@ -184,21 +184,38 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              key: ValueKey(selectedId),
-              initialValue: selectedId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Product'),
-              items: [
-                for (final p in eligible)
-                  DropdownMenuItem(
-                    value: p.read<String>('id'),
-                    child: Text(p.read<String>('name')),
-                  ),
-              ],
-              onChanged: reviewing
+            KhataPickerField(
+              label: 'Product',
+              valueText: selectedId == null
                   ? null
-                  : (value) => setState(() => product = value),
+                  : eligible
+                        .where((p) => p.read<String>('id') == selectedId)
+                        .firstOrNull
+                        ?.read<String>('name'),
+              hintText: 'Select product',
+              enabled: !reviewing,
+              onTap: () async {
+                final picked = await showKhataOptionPicker<String>(
+                  context: context,
+                  title: 'Select product',
+                  selectedValue: selectedId,
+                  searchable: true,
+                  searchHint: 'Search product name or code',
+                  emptyText: 'No matching products.',
+                  options: [
+                    for (final p in eligible)
+                      KhataOption<String>(
+                        value: p.read<String>('id'),
+                        label: p.read<String>('name'),
+                        subtitle: R.inStock(p.read<int>('quantity')),
+                        searchText: p.readNullable<String>('code'),
+                      ),
+                  ],
+                );
+                if (picked != null && mounted) {
+                  setState(() => product = picked);
+                }
+              },
             ),
             const SizedBox(height: AppTokens.fieldInset),
             Text(

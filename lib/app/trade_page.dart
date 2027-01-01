@@ -145,6 +145,18 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
   Map<String, String> lastCosts = {};
   Map<String, List<ImeiUnitView>> inStockByProduct = {};
 
+  int? _lastCostPaisa(String productId) {
+    final raw = lastCosts[productId];
+    if (raw == null) return null;
+    final cleaned = raw.replaceFirst('PKR ', '').replaceAll(',', '').trim();
+    if (cleaned.isEmpty) return null;
+    try {
+      return parseMoney(cleaned);
+    } on FormatException {
+      return null;
+    }
+  }
+
   int? _effectivePaidPaisa(int total) {
     if (_selectedAccount == null || !_paidNowEdited) return total;
     final raw = _paidNow.text.trim().replaceAll(',', '');
@@ -762,6 +774,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
               available.where((p) => p.read<String>('id') == id).firstOrNull,
         )
         .whereType<QueryRow>()
+        .where((p) => !widget.sale || p.read<int>('quantity') > 0)
         .toList();
     var filledExtras = 0;
     if (!widget.sale && freight.text.trim().isNotEmpty) {
@@ -904,7 +917,9 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                             ProductResultTile(
                               compact: true,
                               name: prod.read<String>('name'),
-                              price: prod.read<int>('default_sale_price_paisa'),
+                              price: widget.sale
+                                  ? prod.read<int>('default_sale_price_paisa')
+                                  : _lastCostPaisa(prod.read<String>('id')),
                               stock: prod.read<int>('quantity'),
                               added: addedIds.contains(prod.read<String>('id')),
                               disabled:
@@ -939,36 +954,39 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                   if (entries.isEmpty && query.isEmpty) ...[
                     if (recents.isNotEmpty) ...[
                       const Text(R.recentlyUsed),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final prod in recents)
-                              Padding(
-                                padding: const EdgeInsetsDirectional.only(
-                                  end: AppTokens.innerGap,
-                                ),
-                                child: ActionChip(
-                                  backgroundColor: p.surface,
-                                  side: BorderSide(color: p.border),
-                                  shape: const StadiumBorder(),
-                                  labelStyle: const TextStyle(
-                                    fontSize: AppTokens.body,
+                      HorizontalEdgeFade(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsetsDirectional.only(end: 24),
+                          child: Row(
+                            children: [
+                              for (final prod in recents)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    end: AppTokens.innerGap,
                                   ),
-                                  padding:
-                                      const EdgeInsetsDirectional.symmetric(
-                                        vertical: 8,
-                                      ),
-                                  label: Text(prod.read<String>('name')),
-                                  onPressed:
-                                      saving ||
-                                          (widget.sale &&
-                                              prod.read<int>('quantity') <= 0)
-                                      ? null
-                                      : () => select(prod),
+                                  child: ActionChip(
+                                    backgroundColor: p.surface,
+                                    side: BorderSide(color: p.border),
+                                    shape: const StadiumBorder(),
+                                    labelStyle: const TextStyle(
+                                      fontSize: AppTokens.body,
+                                    ),
+                                    padding:
+                                        const EdgeInsetsDirectional.symmetric(
+                                          vertical: 8,
+                                        ),
+                                    label: Text(prod.read<String>('name')),
+                                    onPressed:
+                                        saving ||
+                                            (widget.sale &&
+                                                prod.read<int>('quantity') <= 0)
+                                        ? null
+                                        : () => select(prod),
+                                  ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -1103,25 +1121,40 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            TextField(
-                              controller: _paidNow,
-                              enabled: !saving,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
+                            Builder(
+                              builder: (_) {
+                                if (!_paidNowEdited) {
+                                  final expected = draft.total > 0
+                                      ? money(
+                                          draft.total,
+                                        ).replaceFirst('PKR ', '')
+                                      : '';
+                                  if (_paidNow.text != expected) {
+                                    _paidNow.value = TextEditingValue(
+                                      text: expected,
+                                      selection: TextSelection.collapsed(
+                                        offset: expected.length,
+                                      ),
+                                    );
+                                  }
+                                }
+                                return TextField(
+                                  controller: _paidNow,
+                                  enabled: !saving,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  onChanged: (_) =>
+                                      setState(() => _paidNowEdited = true),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Paid now',
+                                    prefixText: 'PKR ',
+                                    hintText: '0',
+                                    border: OutlineInputBorder(),
                                   ),
-                              onChanged: (_) =>
-                                  setState(() => _paidNowEdited = true),
-                              decoration: InputDecoration(
-                                labelText: 'Paid now',
-                                prefixText: 'PKR ',
-                                hintText: _paidNowEdited
-                                    ? '0'
-                                    : money(
-                                        draft.total,
-                                      ).replaceFirst('PKR ', ''),
-                                border: const OutlineInputBorder(),
-                              ),
+                                );
+                              },
                             ),
                             const SizedBox(height: AppTokens.innerGap),
                             Wrap(
@@ -1137,7 +1170,11 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
                                       ? null
                                       : (_) => setState(() {
                                           _paidNowEdited = false;
-                                          _paidNow.clear();
+                                          _paidNow.text = draft.total > 0
+                                              ? money(
+                                                  draft.total,
+                                                ).replaceFirst('PKR ', '')
+                                              : '';
                                         }),
                                 ),
                                 ChoiceChip(
