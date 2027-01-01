@@ -99,8 +99,9 @@ class _CashPageState extends State<CashPage> {
       _selectedImeiIds.clear();
     });
     try {
-      final units = await RedesignQueries(widget.db)
-          .inStockImeiUnits(productId);
+      final units = await RedesignQueries(
+        widget.db,
+      ).inStockImeiUnits(productId);
       if (mounted && seq == _imeiLoadSeq) {
         setState(() {
           _inStockImeis = units;
@@ -386,9 +387,6 @@ class _CashPageState extends State<CashPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MoneyRow(label: 'Current cash', amount: currentCash),
-          MoneyRow(label: 'Entered count', amount: enteredCount),
-          const Divider(height: AppTokens.gap),
           LayoutBuilder(
             builder: (context, bounds) => Padding(
               padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
@@ -445,10 +443,14 @@ class _CashPageState extends State<CashPage> {
               body: loss
                   ? 'Remove missing or damaged pieces at recorded stock cost. Cash stays the same.'
                   : switch (widget.kind!) {
-                      CashKind.investment => 'New owner money increases capital. Reinvested sale receipts are already cash.',
-                      CashKind.withdrawal => 'Personal withdrawals reduce capital without reducing profit.',
-                      CashKind.expense => 'Operating expense reduces cash and profit. Add purchase freight on the Buy screen.',
-                      CashKind.adjustment => 'Enter actual cash counted. Any shortage or surplus changes recorded profit.',
+                      CashKind.investment =>
+                        'New owner money increases capital. Reinvested sale receipts are already cash.',
+                      CashKind.withdrawal =>
+                        'Personal withdrawals reduce capital without reducing profit.',
+                      CashKind.expense =>
+                        'Operating expense reduces cash and profit. Add purchase freight on the Buy screen.',
+                      CashKind.adjustment =>
+                        'Enter actual cash counted. Any shortage or surplus changes recorded profit.',
                       CashKind.income => '',
                     },
             ),
@@ -461,7 +463,8 @@ class _CashPageState extends State<CashPage> {
             ? const SingleChildScrollView(
                 child: EmptyMessage(
                   title: 'No stock in hand',
-                  message: 'Only products with available stock can be recorded as stock loss.',
+                  message:
+                      'Only products with available stock can be recorded as stock loss.',
                   icon: Icons.inventory_2_outlined,
                 ),
               )

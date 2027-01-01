@@ -406,22 +406,28 @@ class _AccountFlatRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppTokens.innerGap),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    bal == 0 ? 'Settled' : money(bal.abs()),
-                    style: VisualTokens.numRow.copyWith(color: balColor),
-                  ),
-                  Text(
-                    balCaption,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontSize: AppTokens.caption,
-                      color: balColor,
+              if (bal == 0)
+                Text(
+                  'Settled',
+                  style: VisualTokens.numRow.copyWith(color: balColor),
+                )
+              else
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      money(bal.abs()),
+                      style: VisualTokens.numRow.copyWith(color: balColor),
                     ),
-                  ),
-                ],
-              ),
+                    Text(
+                      balCaption,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: AppTokens.caption,
+                        color: balColor,
+                      ),
+                    ),
+                  ],
+                ),
               const SizedBox(width: 4),
               Icon(
                 isRtl ? Icons.chevron_left : Icons.chevron_right,

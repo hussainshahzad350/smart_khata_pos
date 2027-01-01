@@ -368,9 +368,11 @@ void main() {
       );
       expect(
         chipScroll.padding,
-        const EdgeInsetsDirectional.symmetric(
-          horizontal: AppTokens.gap,
-          vertical: AppTokens.innerGap,
+        const EdgeInsetsDirectional.fromSTEB(
+          AppTokens.gap,
+          AppTokens.innerGap,
+          AppTokens.gap + 16,
+          AppTokens.innerGap,
         ),
       );
 

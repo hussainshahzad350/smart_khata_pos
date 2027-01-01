@@ -169,7 +169,8 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
         actions: const [
           InfoButton(
             title: 'About existing stock',
-            body: 'Add stock you already own but skipped during setup. Enter only the missing pieces and their original cost. This adds owner capital without changing cash or profit.',
+            body:
+                'Add stock you already own but skipped during setup. Enter only the missing pieces and their original cost. This adds owner capital without changing cash or profit.',
           ),
         ],
         footer: PrimaryButton(

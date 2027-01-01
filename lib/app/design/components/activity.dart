@@ -108,7 +108,12 @@ class ActivityRow extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: VisualTokens.title15.copyWith(color: p.ink),
+                        style: VisualTokens.title15.copyWith(
+                          color: cancelled ? p.grey : p.ink,
+                          decoration: cancelled
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
                       ),
                       Text(
                         cancelled ? '${R.cancelled} · $subtitle' : subtitle,
@@ -134,7 +139,10 @@ class ActivityRow extends StatelessWidget {
                       signed: true,
                       rowCurrency: true,
                       numberStyle: VisualTokens.numRow,
-                      color: value < 0
+                      decoration: cancelled ? TextDecoration.lineThrough : null,
+                      color: cancelled
+                          ? p.grey
+                          : value < 0
                           ? (type == 'SALE_RETURN' ? p.error : p.amber)
                           : p.green,
                     ),

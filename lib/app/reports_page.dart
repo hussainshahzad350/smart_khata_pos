@@ -229,21 +229,45 @@ class _ReportsPageState extends State<ReportsPage> {
             : periods[4];
         final children = <Widget>[
           if (!widget.history)
-            Wrap(
-              spacing: AppTokens.innerGap,
-              runSpacing: AppTokens.innerGap,
-              children: [
-                for (var i = 0; i < 5; i++)
-                  ChoiceChip(
-                    avatar: i == 4
-                        ? const Icon(Icons.calendar_today_outlined, size: 16)
-                        : null,
-                    tooltip: i == 4 ? R.dateRange : null,
-                    label: Text(i == 4 ? customLabel : periods[i]),
-                    selected: period == i,
-                    onSelected: (_) => selectPeriod(i),
-                  ),
-              ],
+            HorizontalEdgeFade(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsetsDirectional.only(end: 24),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < 5; i++)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: Builder(
+                          builder: (chipContext) => ChoiceChip(
+                            avatar: i == 4
+                                ? const Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 16,
+                                  )
+                                : null,
+                            tooltip: i == 4 ? R.dateRange : null,
+                            label: Text(i == 4 ? customLabel : periods[i]),
+                            labelPadding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: 6,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            selected: period == i,
+                            onSelected: (_) {
+                              selectPeriod(i);
+                              Scrollable.ensureVisible(
+                                chipContext,
+                                alignment: 0.5,
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOut,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             )
           else
             Align(

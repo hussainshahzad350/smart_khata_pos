@@ -148,35 +148,49 @@ class HistoryRedesignState extends ConsumerState<HistoryRedesign> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: AppTokens.gap,
-            vertical: AppTokens.innerGap,
-          ),
-          child: Row(
-            children: [
-              for (final pair in <(String, String?)>[
-                (R.all, null),
-                (R.sales, 'SALE'),
-                (R.purchases, 'PURCHASE'),
-                (R.cash, 'CASH'),
-                (R.stock, 'STOCK'),
-              ])
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                    end: AppTokens.innerGap,
+        HorizontalEdgeFade(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              AppTokens.gap,
+              AppTokens.innerGap,
+              AppTokens.gap + 16,
+              AppTokens.innerGap,
+            ),
+            child: Row(
+              children: [
+                for (final pair in <(String, String?)>[
+                  (R.all, null),
+                  (R.sales, 'SALE'),
+                  (R.purchases, 'PURCHASE'),
+                  (R.cash, 'CASH'),
+                  (R.stock, 'STOCK'),
+                ])
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: Builder(
+                      builder: (chipContext) => ChoiceChip(
+                        label: Text(pair.$1),
+                        labelPadding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: 6,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        selected: filter == pair.$2,
+                        onSelected: (_) {
+                          setState(() => filter = pair.$2);
+                          fetch(reset: true);
+                          Scrollable.ensureVisible(
+                            chipContext,
+                            alignment: 0.5,
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOut,
+                          );
+                        },
+                      ),
+                    ),
                   ),
-                  child: ChoiceChip(
-                    label: Text(pair.$1),
-                    selected: filter == pair.$2,
-                    onSelected: (_) {
-                      setState(() => filter = pair.$2);
-                      fetch(reset: true);
-                    },
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
         if (range != null)

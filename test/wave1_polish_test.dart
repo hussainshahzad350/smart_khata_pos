@@ -273,7 +273,7 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Add IMEI-tracked phones in Buy.'), findsOneWidget);
-      await t.tap(find.byType(DropdownButtonFormField<String>));
+      await t.tap(find.byType(KhataPickerField));
       await t.pumpAndSettle();
       expect(find.text('USB Cable'), findsWidgets);
       expect(find.text('iPhone 15'), findsNothing);
@@ -469,7 +469,7 @@ void main() {
       );
       await t.pumpAndSettle();
       await t.enterText(find.widgetWithText(TextField, 'Amount (PKR)'), '500');
-      await t.tap(find.byType(DropdownButtonFormField<String>));
+      await t.tap(find.byType(KhataPickerField));
       await t.pumpAndSettle();
       await t.tap(find.text('Transport').last);
       await t.pumpAndSettle();

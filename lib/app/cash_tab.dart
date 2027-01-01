@@ -85,10 +85,13 @@ class CashTab extends StatelessWidget {
       ..._group(context, 'Money in', [CashKind.investment, CashKind.income]),
       ..._group(context, 'Money out', [CashKind.expense, CashKind.withdrawal]),
       const SizedBox(height: AppTokens.sectionGap),
-      ActionRow(
-        icon: Icons.calculate_outlined,
-        title: 'Count cash',
-        onTap: () => onOpenCash(CashKind.adjustment),
+      SectionCard(
+        padding: EdgeInsetsDirectional.zero,
+        child: ActionRow(
+          icon: Icons.calculate_outlined,
+          title: 'Count cash',
+          onTap: () => onOpenCash(CashKind.adjustment),
+        ),
       ),
     ],
   );

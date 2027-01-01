@@ -161,26 +161,28 @@ class StockTab extends StatelessWidget {
           InfoBanner(clockWarning!, warning: true),
           const SizedBox(height: AppTokens.gap),
         ],
-        SurfaceCard(
-          padding: const EdgeInsetsDirectional.all(AppTokens.compactGap),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              MoneyRow(
-                label: AppStrings.stockValue,
-                amount: displayedStockValue,
-                size: 24,
-                color: context.khata.violet,
-                wholeRupees: true,
-              ),
-              Text(
-                R.productsCount(filteredProducts.length),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+        if (!isLowStockTab && !isArchivedTab) ...[
+          SurfaceCard(
+            padding: const EdgeInsetsDirectional.all(AppTokens.compactGap),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                MoneyRow(
+                  label: AppStrings.stockValue,
+                  amount: displayedStockValue,
+                  size: 24,
+                  color: context.khata.violet,
+                  wholeRupees: true,
+                ),
+                Text(
+                  R.productsCount(filteredProducts.length),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: AppTokens.gap),
+          const SizedBox(height: AppTokens.gap),
+        ],
         TextField(
           controller: searchController,
           decoration: InputDecoration(

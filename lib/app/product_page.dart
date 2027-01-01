@@ -39,8 +39,9 @@ class _ProductPageState extends ConsumerState<ProductPage> {
       fields[0].text = p.read<String>('name');
       fields[1].text = p.readNullable<String>('code') ?? '';
       fields[2].text = p.readNullable<String>('category') ?? '';
-      fields[3].text = money(p.read<int>('default_sale_price_paisa'))
-          .replaceFirst('PKR ', '');
+      fields[3].text = money(
+        p.read<int>('default_sale_price_paisa'),
+      ).replaceFirst('PKR ', '');
       fields[4].text =
           p.readNullable<int>('low_stock_threshold')?.toString() ?? '';
       trackingMode = p.data.containsKey('tracking_mode')
