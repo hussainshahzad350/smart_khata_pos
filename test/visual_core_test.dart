@@ -45,8 +45,8 @@ void main() {
       );
       expect(t.getSize(find.byType(DateBand)).height, 28);
       expect(t.getSize(find.byType(ActivityRow).first).height, 56);
-      expect(find.text('PKR +1,400'), findsOneWidget);
-      expect(find.text('PKR −1,800'), findsOneWidget);
+      expect(find.text('+1,400'), findsOneWidget);
+      expect(find.text('−1,800'), findsOneWidget);
       expect(t.takeException(), isNull);
     },
   );

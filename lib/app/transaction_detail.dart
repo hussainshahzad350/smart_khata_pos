@@ -396,6 +396,7 @@ class _TransactionDetail extends ConsumerWidget {
                                       : p.grey,
                                   numberStyle: VisualTokens.numRow,
                                   rowCurrency: true,
+                                  wholeRupees: true,
                                 )
                               else
                                 Row(

@@ -159,7 +159,7 @@ void main() {
             .first,
         '500',
       );
-      await tap(tester, 'Extras');
+      await tap(tester, 'More details');
       await tester.enterText(
         find.widgetWithText(TextField, 'Freight (PKR)'),
         '12.50',
@@ -169,10 +169,10 @@ void main() {
         tester.widget<StickyTotalBar>(find.byType(StickyTotalBar)).total,
         51250,
       );
-      await tap(tester, 'Extras');
+      await tap(tester, 'More details');
       expect(find.widgetWithText(TextField, 'Freight (PKR)'), findsNothing);
       expect(find.textContaining('Included in stock'), findsNothing);
-      await tap(tester, 'Extras');
+      await tap(tester, 'More details');
       expect(
         tester
             .widget<TextField>(find.widgetWithText(TextField, 'Freight (PKR)'))

@@ -378,8 +378,9 @@ class _ReceiptLineView extends StatelessWidget {
   }
 }
 
-class _ReceiptPreview extends StatelessWidget {
-  const _ReceiptPreview({
+class ReceiptPreview extends StatelessWidget {
+  const ReceiptPreview({
+    super.key,
     required this.receipt,
     required this.captureKey,
     required this.capture,
@@ -476,6 +477,53 @@ class _ReceiptView extends ConsumerStatefulWidget {
   ConsumerState<_ReceiptView> createState() => _ReceiptViewState();
 }
 
+Future<String?> shareReceiptAction({
+  required WidgetRef ref,
+  required ShopDatabase db,
+  required String transactionId,
+  required GlobalKey boundaryKey,
+  required bool asText,
+  required bool Function() isMounted,
+}) async {
+  File? file;
+  ui.Image? captured;
+  try {
+    final current = await ref
+        .read(redesignQueriesProvider(db))
+        .receipt(transactionId);
+    if (!isMounted()) return null;
+    if (current.cancelled) {
+      ref.invalidate(receiptDataProvider((db: db, id: transactionId)));
+      return null;
+    }
+    final service = ref.read(receiptShareProvider);
+    if (asText) {
+      await service.text(current.text);
+      return null;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!isMounted()) return null;
+    final renderObject = boundaryKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderRepaintBoundary) {
+      return R.shareError;
+    }
+    captured = await renderObject.toImage(pixelRatio: AppTokens.receiptRatio);
+    final bytes = await captured.toByteData(format: ui.ImageByteFormat.png);
+    if (bytes == null) {
+      return R.shareError;
+    }
+    file = await service.temporaryPng(bytes.buffer.asUint8List());
+    if (!isMounted()) return null;
+    await service.image(file);
+    return null;
+  } catch (_) {
+    return R.shareError;
+  } finally {
+    captured?.dispose();
+    if (file != null && await file.exists()) await file.delete();
+  }
+}
+
 class _ReceiptViewState extends ConsumerState<_ReceiptView> {
   final boundaryKey = GlobalKey();
   bool sharing = false;
@@ -487,46 +535,19 @@ class _ReceiptViewState extends ConsumerState<_ReceiptView> {
       sharing = true;
       error = null;
     });
-    File? file;
-    ui.Image? captured;
-    try {
-      final current = await ref
-          .read(redesignQueriesProvider(widget.db))
-          .receipt(widget.id);
-      if (!mounted) return;
-      if (current.cancelled) {
-        ref.invalidate(receiptDataProvider(record));
-        return;
-      }
-      final service = ref.read(receiptShareProvider);
-      if (asText) {
-        await service.text(current.text);
-      } else {
-        await WidgetsBinding.instance.endOfFrame;
-        if (!mounted) return;
-        final renderObject = boundaryKey.currentContext?.findRenderObject();
-        if (renderObject is! RenderRepaintBoundary) {
-          setState(() => error = R.shareError);
-          return;
-        }
-        captured = await renderObject.toImage(
-          pixelRatio: AppTokens.receiptRatio,
-        );
-        final bytes = await captured.toByteData(format: ui.ImageByteFormat.png);
-        if (bytes == null) {
-          if (mounted) setState(() => error = R.shareError);
-          return;
-        }
-        file = await service.temporaryPng(bytes.buffer.asUint8List());
-        if (!mounted) return;
-        await service.image(file);
-      }
-    } catch (_) {
-      if (mounted) setState(() => error = R.shareError);
-    } finally {
-      captured?.dispose();
-      if (file != null && await file.exists()) await file.delete();
-      if (mounted) setState(() => sharing = false);
+    final result = await shareReceiptAction(
+      ref: ref,
+      db: widget.db,
+      transactionId: widget.id,
+      boundaryKey: boundaryKey,
+      asText: asText,
+      isMounted: () => mounted,
+    );
+    if (mounted) {
+      setState(() {
+        error = result;
+        sharing = false;
+      });
     }
   }
 
@@ -588,7 +609,7 @@ class _ReceiptViewState extends ConsumerState<_ReceiptView> {
               ],
             ),
           ),
-          data: (value) => _ReceiptPreview(
+          data: (value) => ReceiptPreview(
             receipt: value,
             captureKey: boundaryKey,
             capture: sharing,

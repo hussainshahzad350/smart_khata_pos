@@ -176,7 +176,7 @@ void main() {
       await tester.tap(find.byTooltip('Stock options'));
       await tester.pumpAndSettle();
       await tap(tester, 'Add existing stock');
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byType(KhataPickerField));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mouse').last);
       await tester.pumpAndSettle();

@@ -125,6 +125,7 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
               'Owner capital increase': value,
               if (savedNote.isNotEmpty) 'Note': savedNote,
             },
+            wholeRupeeRows: const {'Stock value after'},
             confirmLabel: 'Confirm existing stock',
             note:
                 '${warning == null ? '' : '$warning\n'}Only add pieces already owned that are missing from your records. Cash and profit stay the same. New purchases belong in Buy.',
@@ -168,7 +169,8 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
         actions: const [
           InfoButton(
             title: 'About existing stock',
-            body: 'Add stock you already own but skipped during setup. Enter only the missing pieces and their original cost. This adds owner capital without changing cash or profit.',
+            body:
+                'Add stock you already own but skipped during setup. Enter only the missing pieces and their original cost. This adds owner capital without changing cash or profit.',
           ),
         ],
         footer: PrimaryButton(
@@ -183,31 +185,47 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              key: ValueKey(selectedId),
-              initialValue: selectedId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Product'),
-              items: [
-                for (final p in eligible)
-                  DropdownMenuItem(
-                    value: p.read<String>('id'),
-                    child: Text(p.read<String>('name')),
-                  ),
-              ],
-              onChanged: reviewing
+            KhataPickerField(
+              label: 'Product',
+              valueText: selectedId == null
                   ? null
-                  : (value) => setState(() => product = value),
+                  : eligible
+                        .where((p) => p.read<String>('id') == selectedId)
+                        .firstOrNull
+                        ?.read<String>('name'),
+              hintText: 'Select product',
+              enabled: !reviewing,
+              onTap: () async {
+                final picked = await showKhataOptionPicker<String>(
+                  context: context,
+                  title: 'Select product',
+                  selectedValue: selectedId,
+                  searchable: true,
+                  searchHint: 'Search product name or code',
+                  emptyText: 'No matching products.',
+                  options: [
+                    for (final p in eligible)
+                      KhataOption<String>(
+                        value: p.read<String>('id'),
+                        label: p.read<String>('name'),
+                        subtitle: R.inStock(p.read<int>('quantity')),
+                        searchText: p.readNullable<String>('code'),
+                      ),
+                  ],
+                );
+                if (picked != null && mounted) {
+                  setState(() => product = picked);
+                }
+              },
             ),
             const SizedBox(height: AppTokens.fieldInset),
             Text(
               'Add IMEI-tracked phones in Buy.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            TextButton.icon(
+            TextButton(
               onPressed: reviewing ? null : addProduct,
-              icon: const Icon(Icons.add),
-              label: const Text('Add product'),
+              child: const Text('Add product'),
             ),
             const SizedBox(height: 16),
             TextField(

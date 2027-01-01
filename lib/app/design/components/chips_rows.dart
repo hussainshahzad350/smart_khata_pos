@@ -207,3 +207,255 @@ class ActionRow extends StatelessWidget {
     onTap: onTap,
   );
 }
+
+/// Subtle directional fade on the trailing edge of horizontal chip strips.
+class HorizontalEdgeFade extends StatelessWidget {
+  const HorizontalEdgeFade({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: isRtl ? Alignment.centerRight : Alignment.centerLeft,
+        end: isRtl ? Alignment.centerLeft : Alignment.centerRight,
+        colors: const [Colors.white, Colors.white, Colors.transparent],
+        stops: const [0.0, 0.90, 1.0],
+      ).createShader(bounds),
+      child: child,
+    );
+  }
+}
+
+class KhataOption<T> {
+  const KhataOption({
+    required this.value,
+    required this.label,
+    this.subtitle,
+    this.searchText,
+  });
+  final T value;
+  final String label;
+  final String? subtitle;
+  final String? searchText;
+}
+
+/// Displays a rounded bottom-sheet picker matching the Select account style.
+Future<T?> showKhataOptionPicker<T>({
+  required BuildContext context,
+  required String title,
+  required List<KhataOption<T>> options,
+  T? selectedValue,
+  bool searchable = false,
+  String searchHint = 'Search',
+  String emptyText = 'No matches found.',
+}) => showModalBottomSheet<T>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  backgroundColor: context.khata.surface,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+  ),
+  builder: (ctx) => _KhataOptionPickerSheet<T>(
+    title: title,
+    options: options,
+    selectedValue: selectedValue,
+    searchable: searchable,
+    searchHint: searchHint,
+    emptyText: emptyText,
+  ),
+);
+
+class _KhataOptionPickerSheet<T> extends StatefulWidget {
+  const _KhataOptionPickerSheet({
+    required this.title,
+    required this.options,
+    required this.selectedValue,
+    required this.searchable,
+    required this.searchHint,
+    required this.emptyText,
+  });
+  final String title;
+  final List<KhataOption<T>> options;
+  final T? selectedValue;
+  final bool searchable;
+  final String searchHint;
+  final String emptyText;
+
+  @override
+  State<_KhataOptionPickerSheet<T>> createState() =>
+      _KhataOptionPickerSheetState<T>();
+}
+
+class _KhataOptionPickerSheetState<T>
+    extends State<_KhataOptionPickerSheet<T>> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final query = _search.text.trim().toLowerCase();
+    final filtered = widget.options.where((o) {
+      if (query.isEmpty) return true;
+      final hay = '${o.label} ${o.subtitle ?? ''} ${o.searchText ?? ''}'
+          .toLowerCase();
+      return hay.contains(query);
+    }).toList();
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight + bottomInset),
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          AppTokens.gap,
+          AppTokens.innerGap,
+          AppTokens.gap,
+          bottomInset + AppTokens.gap,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: p.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppTokens.compactGap),
+            Text(
+              widget.title,
+              style: VisualTokens.sectionTitle.copyWith(color: p.ink),
+            ),
+            if (widget.searchable) ...[
+              const SizedBox(height: AppTokens.innerGap),
+              TextField(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: widget.searchHint,
+                  prefixIcon: const Icon(Icons.search),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+            const SizedBox(height: AppTokens.innerGap),
+            if (filtered.isEmpty)
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  vertical: AppTokens.sectionGap,
+                ),
+                child: Text(
+                  widget.emptyText,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: p.grey),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) =>
+                      Divider(height: 1, color: p.divider),
+                  itemBuilder: (context, index) {
+                    final option = filtered[index];
+                    final selected = option.value == widget.selectedValue;
+                    return ListTile(
+                      minVerticalPadding: 12,
+                      contentPadding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 4,
+                      ),
+                      title: Text(
+                        option.label,
+                        style: TextStyle(
+                          fontWeight: selected
+                              ? AppTokens.weightMedium
+                              : AppTokens.weightRegular,
+                          color: p.ink,
+                        ),
+                      ),
+                      subtitle: option.subtitle == null
+                          ? null
+                          : Text(
+                              option.subtitle!,
+                              style: TextStyle(color: p.grey),
+                            ),
+                      trailing: selected
+                          ? Icon(Icons.check, color: p.violet)
+                          : null,
+                      onTap: () => Navigator.pop(context, option.value),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Outlined form field that triggers a rounded bottom-sheet picker.
+class KhataPickerField extends StatelessWidget {
+  const KhataPickerField({
+    super.key,
+    required this.label,
+    required this.valueText,
+    required this.onTap,
+    this.hintText,
+    this.enabled = true,
+  });
+  final String label;
+  final String? valueText;
+  final String? hintText;
+  final VoidCallback? onTap;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.khata;
+    final hasValue = valueText != null && valueText!.isNotEmpty;
+    return InkWell(
+      onTap: enabled ? onTap : null,
+      borderRadius: BorderRadius.circular(AppTokens.radius),
+      child: InputDecorator(
+        isEmpty: !hasValue,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hintText,
+          enabled: enabled,
+          suffixIcon: Icon(
+            Icons.keyboard_arrow_down,
+            color: enabled ? p.grey : p.border,
+          ),
+        ),
+        child: hasValue
+            ? Text(
+                valueText!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppTokens.body,
+                  color: enabled ? p.ink : p.grey,
+                ),
+              )
+            : const SizedBox.shrink(),
+      ),
+    );
+  }
+}

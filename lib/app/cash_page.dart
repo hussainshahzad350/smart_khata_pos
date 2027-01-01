@@ -99,8 +99,9 @@ class _CashPageState extends State<CashPage> {
       _selectedImeiIds.clear();
     });
     try {
-      final units = await RedesignQueries(widget.db)
-          .inStockImeiUnits(productId);
+      final units = await RedesignQueries(
+        widget.db,
+      ).inStockImeiUnits(productId);
       if (mounted && seq == _imeiLoadSeq) {
         setState(() {
           _inStockImeis = units;
@@ -296,6 +297,7 @@ class _CashPageState extends State<CashPage> {
                         size: AppTokens.body,
                         signed: entry.key == 'Profit change',
                         textAlign: TextAlign.start,
+                        wholeRupees: entry.key == 'Recorded profit after',
                       ),
                     ],
                   ),
@@ -385,9 +387,6 @@ class _CashPageState extends State<CashPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MoneyRow(label: 'Current cash', amount: currentCash),
-          MoneyRow(label: 'Entered count', amount: enteredCount),
-          const Divider(height: AppTokens.gap),
           LayoutBuilder(
             builder: (context, bounds) => Padding(
               padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
@@ -444,10 +443,14 @@ class _CashPageState extends State<CashPage> {
               body: loss
                   ? 'Remove missing or damaged pieces at recorded stock cost. Cash stays the same.'
                   : switch (widget.kind!) {
-                      CashKind.investment => 'New owner money increases capital. Reinvested sale receipts are already cash.',
-                      CashKind.withdrawal => 'Personal withdrawals reduce capital without reducing profit.',
-                      CashKind.expense => 'Operating expense reduces cash and profit. Add purchase freight on the Buy screen.',
-                      CashKind.adjustment => 'Enter actual cash counted. Any shortage or surplus changes recorded profit.',
+                      CashKind.investment =>
+                        'New owner money increases capital. Reinvested sale receipts are already cash.',
+                      CashKind.withdrawal =>
+                        'Personal withdrawals reduce capital without reducing profit.',
+                      CashKind.expense =>
+                        'Operating expense reduces cash and profit. Add purchase freight on the Buy screen.',
+                      CashKind.adjustment =>
+                        'Enter actual cash counted. Any shortage or surplus changes recorded profit.',
                       CashKind.income => '',
                     },
             ),
@@ -460,7 +463,8 @@ class _CashPageState extends State<CashPage> {
             ? const SingleChildScrollView(
                 child: EmptyMessage(
                   title: 'No stock in hand',
-                  message: 'Only products with available stock can be recorded as stock loss.',
+                  message:
+                      'Only products with available stock can be recorded as stock loss.',
                   icon: Icons.inventory_2_outlined,
                 ),
               )
@@ -604,29 +608,36 @@ class _CashPageState extends State<CashPage> {
                   ],
                   if (isExpense) ...[
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: category.text.isEmpty
-                          ? null
-                          : category.text,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Category'),
-                      items: [
-                        for (final label in [
+                    KhataPickerField(
+                      label: 'Category',
+                      valueText: category.text.isEmpty ? null : category.text,
+                      hintText: 'Select category',
+                      enabled: !saving,
+                      onTap: () async {
+                        const categories = [
                           'Rent',
                           'Electricity',
                           'Transport',
                           'Household',
                           'Repairs',
                           'Other',
-                          'Owner',
                           'Services',
-                        ])
-                          DropdownMenuItem(value: label, child: Text(label)),
-                      ],
-                      onChanged: saving
-                          ? null
-                          : (value) =>
-                                setState(() => category.text = value ?? ''),
+                        ];
+                        final picked = await showKhataOptionPicker<String>(
+                          context: context,
+                          title: 'Select category',
+                          selectedValue: category.text.isEmpty
+                              ? null
+                              : category.text,
+                          options: [
+                            for (final label in categories)
+                              KhataOption<String>(value: label, label: label),
+                          ],
+                        );
+                        if (picked != null && mounted) {
+                          setState(() => category.text = picked);
+                        }
+                      },
                     ),
                   ],
                   const SizedBox(height: 12),

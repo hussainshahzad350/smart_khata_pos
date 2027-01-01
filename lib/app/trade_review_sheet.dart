@@ -118,19 +118,36 @@ class _TradeReviewSheetState extends State<TradeReviewSheet> {
             rowCurrency: true,
           ),
         const Divider(height: AppTokens.compactGap),
-        MoneyRow(
-          label: widget.sale ? R.collect : R.pay,
-          amount: widget.total,
-          numberStyle: VisualTokens.numRow.copyWith(
-            fontWeight: AppTokens.weightBold,
+        if (widget.accountName == null ||
+            (widget.paidPaisa ?? widget.total) != widget.total)
+          MoneyRow(
+            label: widget.sale ? R.collect : R.pay,
+            amount: widget.total,
+            numberStyle: VisualTokens.numRow.copyWith(
+              fontWeight: AppTokens.weightBold,
+            ),
+            rowCurrency: true,
           ),
-          rowCurrency: true,
-        ),
         if (widget.accountName != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            'Account: ${widget.accountName}',
-            style: Theme.of(context).textTheme.bodySmall,
+          Padding(
+            padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Expanded(flex: 3, child: Text('Account')),
+                const SizedBox(width: AppTokens.innerGap),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    widget.accountName!,
+                    textAlign: TextAlign.end,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: AppTokens.weightMedium),
+                  ),
+                ),
+              ],
+            ),
           ),
           MoneyRow(
             label: 'Paid now',

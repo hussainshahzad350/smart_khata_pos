@@ -123,7 +123,8 @@ class ProductResultTile extends StatelessWidget {
     this.added = false,
   });
   final String name;
-  final int price, stock;
+  final int? price;
+  final int stock;
   final bool disabled, low, compact, added;
   final VoidCallback onTap;
   @override
@@ -193,12 +194,18 @@ class ProductResultTile extends StatelessWidget {
                     minWidth: 64,
                     maxWidth: AppTokens.activityAmountWidth,
                   ),
-                  child: AmountText(
-                    price,
-                    numberStyle: VisualTokens.numRow,
-                    rowCurrency: true,
-                    color: disabled ? p.grey : p.ink,
-                  ),
+                  child: price == null
+                      ? Text(
+                          '—',
+                          textAlign: TextAlign.end,
+                          style: VisualTokens.numRow.copyWith(color: p.grey),
+                        )
+                      : AmountText(
+                          price!,
+                          numberStyle: VisualTokens.numRow,
+                          rowCurrency: true,
+                          color: disabled ? p.grey : p.ink,
+                        ),
                 ),
               ],
             ),
@@ -222,11 +229,20 @@ class ProductResultTile extends StatelessWidget {
             ),
           )
         : null;
-    final amount = AmountText(
-      price,
-      size: AppTokens.body,
-      textAlign: large ? TextAlign.start : TextAlign.end,
-    );
+    final amount = price == null
+        ? Text(
+            '—',
+            textAlign: large ? TextAlign.start : TextAlign.end,
+            style: TextStyle(
+              fontSize: AppTokens.body,
+              color: context.khata.grey,
+            ),
+          )
+        : AmountText(
+            price!,
+            size: AppTokens.body,
+            textAlign: large ? TextAlign.start : TextAlign.end,
+          );
     return ListTile(
       enabled: !blocked,
       onTap: blocked ? null : onTap,
@@ -445,7 +461,7 @@ class LineItemCard extends StatelessWidget {
               bounds.maxWidth < AppTokens.compactLineWidth;
           final amount = total == null
               ? null
-              : AmountText(total!, size: AppTokens.body);
+              : AmountText(total!, size: AppTokens.body, currency: '');
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

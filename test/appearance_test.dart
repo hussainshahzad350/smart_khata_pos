@@ -141,17 +141,19 @@ void main() {
               .height,
           greaterThanOrEqualTo(AppTokens.appBar),
         );
+        final reportsVerticalScroll = find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axis == Axis.vertical,
+            )
+            .last;
         await tester.scrollUntilVisible(
           find.text('View transactions'),
           150,
-          scrollable: find.byType(Scrollable).last,
+          scrollable: reportsVerticalScroll,
         );
         expect(find.text('View transactions'), findsOneWidget);
         for (var i = 0; i < 9; i++) {
-          await tester.drag(
-            find.byType(Scrollable).last,
-            const Offset(0, -300),
-          );
+          await tester.drag(reportsVerticalScroll, const Offset(0, -300));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: 'Reports scroll $i');
         }

@@ -458,22 +458,19 @@ class _BackupPageState extends State<BackupPage> {
             InfoBanner(message!, error: messageIsError),
           ],
           const SizedBox(height: 16),
-          PrimaryButton.icon(
+          PrimaryButton(
             onPressed: busy ? null : export,
-            icon: const Icon(Icons.save_alt),
-            label: const Text('Create backup'),
+            child: const Text('Create backup'),
           ),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
+          OutlinedButton(
             onPressed: busy ? null : shareBackup,
-            icon: const Icon(Icons.share_outlined),
-            label: const Text('Share backup'),
+            child: const Text('Share backup'),
           ),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
+          OutlinedButton(
             onPressed: busy ? null : restore,
-            icon: const Icon(Icons.restore),
-            label: const Text('Restore backup'),
+            child: const Text('Restore backup'),
           ),
           TextButton(
             onPressed: busy ? null : safetyCopies,

@@ -36,7 +36,7 @@ void main() {
         await t.pumpAndSettle();
         final tile = find.byType(ExpansionTile);
         await t.ensureVisible(tile);
-        await t.tap(find.text(sale ? 'More details' : 'Extras'));
+        await t.tap(find.text('More details'));
         await t.pumpAndSettle();
         final fields = find.descendant(
           of: tile,
@@ -96,7 +96,7 @@ void main() {
 
   for (final sale in [true, false]) {
     testWidgets(
-      '${sale ? 'More details' : 'Extras'} shows filled indicator when collapsed',
+      '${sale ? 'Sell' : 'Buy'} More details shows filled indicator when collapsed',
       (t) async {
         final db = ShopDatabase.testing(NativeDatabase.memory());
         addTearDown(db.close);
@@ -117,7 +117,7 @@ void main() {
         );
         await t.pumpAndSettle();
 
-        final title = sale ? 'More details' : 'Extras';
+        const title = 'More details';
         expect(find.text(title), findsOneWidget);
         expect(find.textContaining('filled'), findsNothing);
 

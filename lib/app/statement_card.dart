@@ -426,11 +426,10 @@ class _StatementPreviewScreenState
           if (_error != null) InfoBanner(_error!, error: true),
           SizedBox(
             height: AppTokens.touch,
-            child: FilledButton.icon(
+            child: FilledButton(
               onPressed: _sharing ? null : _sharePng,
               style: FilledButton.styleFrom(textStyle: VisualTokens.actionText),
-              icon: const Icon(Icons.share_outlined, size: 18),
-              label: const Text('Share statement'),
+              child: const Text('Share statement'),
             ),
           ),
         ],

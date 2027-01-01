@@ -229,21 +229,45 @@ class _ReportsPageState extends State<ReportsPage> {
             : periods[4];
         final children = <Widget>[
           if (!widget.history)
-            Wrap(
-              spacing: AppTokens.innerGap,
-              runSpacing: AppTokens.innerGap,
-              children: [
-                for (var i = 0; i < 5; i++)
-                  ChoiceChip(
-                    avatar: i == 4
-                        ? const Icon(Icons.calendar_today_outlined, size: 16)
-                        : null,
-                    tooltip: i == 4 ? R.dateRange : null,
-                    label: Text(i == 4 ? customLabel : periods[i]),
-                    selected: period == i,
-                    onSelected: (_) => selectPeriod(i),
-                  ),
-              ],
+            HorizontalEdgeFade(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsetsDirectional.only(end: 24),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < 5; i++)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: Builder(
+                          builder: (chipContext) => ChoiceChip(
+                            avatar: i == 4
+                                ? const Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 16,
+                                  )
+                                : null,
+                            tooltip: i == 4 ? R.dateRange : null,
+                            label: Text(i == 4 ? customLabel : periods[i]),
+                            labelPadding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: 6,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            selected: period == i,
+                            onSelected: (_) {
+                              selectPeriod(i);
+                              Scrollable.ensureVisible(
+                                chipContext,
+                                alignment: 0.5,
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOut,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             )
           else
             Align(
@@ -289,6 +313,7 @@ class _ReportsPageState extends State<ReportsPage> {
                     d.report.profit,
                     size: AppTokens.heroAmount,
                     textAlign: TextAlign.start,
+                    wholeRupees: true,
                   ),
                   const Divider(height: AppTokens.sectionGap),
                   for (final item in calculation.entries)
@@ -300,6 +325,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         label: item.key,
                         amount: item.value,
                         signed: true,
+                        wholeRupees: item.key == AppStrings.costOfItemsSold,
                       ),
                     ),
                 ],
@@ -330,11 +356,19 @@ class _ReportsPageState extends State<ReportsPage> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: AppTokens.innerGap),
-                  AmountText(d.worth, textAlign: TextAlign.start),
+                  AmountText(
+                    d.worth,
+                    textAlign: TextAlign.start,
+                    wholeRupees: true,
+                  ),
                   const SizedBox(height: AppTokens.innerGap),
                   const Divider(height: AppTokens.gap),
                   MoneyRow(label: 'Cash', amount: d.cashBalance),
-                  MoneyRow(label: 'Stock at cost', amount: d.stockBalance),
+                  MoneyRow(
+                    label: 'Stock at cost',
+                    amount: d.stockBalance,
+                    wholeRupees: true,
+                  ),
                   if (d.receivables != 0)
                     MoneyRow(
                       label: 'Receivables',

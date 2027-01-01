@@ -40,7 +40,7 @@ void main() {
       find.widgetWithText(TextField, 'Amount (PKR)'),
       '200',
     );
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byType(KhataPickerField));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Transport').last);
     await tester.pumpAndSettle();
@@ -209,8 +209,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Expense category dropdown must be hidden on Count cash.
-      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      // Expense category picker must be hidden on Count cash.
+      expect(find.byType(KhataPickerField), findsNothing);
 
       final countField = find.widgetWithText(
         TextField,
@@ -219,8 +219,8 @@ void main() {
       await tester.enterText(countField, '50500');
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(countField).controller!.text, '50,500');
-      expect(find.text('Current cash'), findsOneWidget);
-      expect(find.text('Entered count'), findsOneWidget);
+      expect(find.text('Current cash'), findsNothing);
+      expect(find.text('Entered count'), findsNothing);
       expect(find.text('Difference'), findsOneWidget);
       expect(find.text('Surplus'), findsOneWidget);
       expect(find.text('PKR +500'), findsOneWidget);

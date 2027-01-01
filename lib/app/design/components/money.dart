@@ -58,22 +58,24 @@ class AmountText extends StatelessWidget {
       child: Text.rich(
         TextSpan(
           children: [
-            TextSpan(
-              text: numberStyle == null || rowCurrency
-                  ? '$currency '
-                  : currency,
-              style: TextStyle(
-                fontSize: numberStyle == null
-                    ? AppTokens.caption
-                    : rowCurrency
-                    ? VisualTokens.micro.fontSize
-                    : style.fontSize! * VisualTokens.currencyFraction,
+            if (currency.isNotEmpty) ...[
+              TextSpan(
+                text: numberStyle == null || rowCurrency
+                    ? '$currency '
+                    : currency,
+                style: TextStyle(
+                  fontSize: numberStyle == null
+                      ? AppTokens.caption
+                      : rowCurrency
+                      ? VisualTokens.micro.fontSize
+                      : style.fontSize! * VisualTokens.currencyFraction,
+                ),
               ),
-            ),
-            if (numberStyle != null && !rowCurrency)
-              const WidgetSpan(
-                child: SizedBox(width: VisualTokens.currencyGap),
-              ),
+              if (numberStyle != null && !rowCurrency)
+                const WidgetSpan(
+                  child: SizedBox(width: VisualTokens.currencyGap),
+                ),
+            ],
             if (sign.isNotEmpty) TextSpan(text: sign),
             TextSpan(text: number),
           ],
@@ -87,7 +89,7 @@ class AmountText extends StatelessWidget {
                 ? 'minus '
                 : signed && value > 0
                 ? 'plus '
-                : ''}$currency $number',
+                : ''}${currency.isNotEmpty ? '$currency ' : ''}$number',
       ),
     );
   }
@@ -134,6 +136,7 @@ class MoneyRow extends StatelessWidget {
     this.color,
     this.numberStyle,
     this.rowCurrency = false,
+    this.wholeRupees = false,
   });
   final String label;
   final int amount;
@@ -142,6 +145,7 @@ class MoneyRow extends StatelessWidget {
   final Color? color;
   final TextStyle? numberStyle;
   final bool rowCurrency;
+  final bool wholeRupees;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
@@ -152,6 +156,7 @@ class MoneyRow extends StatelessWidget {
         color: color,
         numberStyle: numberStyle,
         rowCurrency: rowCurrency,
+        wholeRupees: wholeRupees,
         textAlign: TextAlign.end,
       );
       return Padding(

@@ -246,7 +246,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                     Expanded(
                       child: SizedBox(
                         height: AppTokens.touch,
-                        child: FilledButton.icon(
+                        child: FilledButton(
                           onPressed: !account.active
                               ? null
                               : () async {
@@ -262,8 +262,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                             backgroundColor: p.green,
                             foregroundColor: VisualTokens.onHero,
                           ),
-                          icon: const Icon(Icons.south_west_rounded, size: 18),
-                          label: const Text('Receive'),
+                          child: const Text('Receive'),
                         ),
                       ),
                     ),
@@ -271,7 +270,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                     Expanded(
                       child: SizedBox(
                         height: AppTokens.touch,
-                        child: OutlinedButton.icon(
+                        child: OutlinedButton(
                           onPressed: !account.active
                               ? null
                               : () async {
@@ -287,8 +286,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                             foregroundColor: p.error,
                             side: BorderSide(color: p.error),
                           ),
-                          icon: const Icon(Icons.north_east_rounded, size: 18),
-                          label: const Text('Pay'),
+                          child: const Text('Pay'),
                         ),
                       ),
                     ),
@@ -313,7 +311,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 const SizedBox(height: AppTokens.innerGap),
                 SizedBox(
                   height: AppTokens.touch,
-                  child: OutlinedButton.icon(
+                  child: OutlinedButton(
                     onPressed: () => Navigator.push<void>(
                       context,
                       MaterialPageRoute(
@@ -330,8 +328,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                       foregroundColor: p.violet,
                       side: BorderSide(color: p.border),
                     ),
-                    icon: const Icon(Icons.image_outlined, size: 18),
-                    label: const Text('Share statement'),
+                    child: const Text('Share statement'),
                   ),
                 ),
                 const SizedBox(height: AppTokens.sectionGap),

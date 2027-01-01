@@ -661,12 +661,10 @@ void main() {
       expect(srAmount.amount, -120000);
       expect(srAmount.signed, isTrue);
       expect(srAmount.color, light.error);
+      expect(srAmount.currency, isEmpty);
       expect(
-        find.descendant(
-          of: srTile,
-          matching: find.byIcon(Icons.assignment_return_outlined),
-        ),
-        findsOneWidget,
+        find.descendant(of: srTile, matching: find.byType(Icon)),
+        findsNothing,
       );
 
       final prAmount = t.widget<AmountText>(
@@ -675,12 +673,10 @@ void main() {
       expect(prAmount.amount, 70000);
       expect(prAmount.signed, isTrue);
       expect(prAmount.color, light.green);
+      expect(prAmount.currency, isEmpty);
       expect(
-        find.descendant(
-          of: prTile,
-          matching: find.byIcon(Icons.keyboard_return_rounded),
-        ),
-        findsOneWidget,
+        find.descendant(of: prTile, matching: find.byType(Icon)),
+        findsNothing,
       );
       await t.pumpWidget(const SizedBox());
 

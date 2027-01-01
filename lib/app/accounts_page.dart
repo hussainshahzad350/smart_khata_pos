@@ -108,15 +108,14 @@ class _AccountsPageState extends State<AccountsPage> {
       footer: SizedBox(
         width: double.infinity,
         height: AppTokens.touch,
-        child: FilledButton.icon(
+        child: FilledButton(
           onPressed: _addAccount,
           style: FilledButton.styleFrom(
             backgroundColor: p.primaryButton,
             foregroundColor: VisualTokens.onHero,
             textStyle: VisualTokens.actionText,
           ),
-          icon: const Icon(Icons.person_add_alt_1_outlined),
-          label: const Text('Add account'),
+          child: const Text('Add account'),
         ),
       ),
       body: _loading
@@ -406,22 +405,28 @@ class _AccountFlatRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppTokens.innerGap),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    bal == 0 ? 'Settled' : money(bal.abs()),
-                    style: VisualTokens.numRow.copyWith(color: balColor),
-                  ),
-                  Text(
-                    balCaption,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontSize: AppTokens.caption,
-                      color: balColor,
+              if (bal == 0)
+                Text(
+                  'Settled',
+                  style: VisualTokens.numRow.copyWith(color: balColor),
+                )
+              else
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      money(bal.abs()).replaceFirst('PKR ', ''),
+                      style: VisualTokens.numRow.copyWith(color: balColor),
                     ),
-                  ),
-                ],
-              ),
+                    Text(
+                      balCaption,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: AppTokens.caption,
+                        color: balColor,
+                      ),
+                    ),
+                  ],
+                ),
               const SizedBox(width: 4),
               Icon(
                 isRtl ? Icons.chevron_left : Icons.chevron_right,
