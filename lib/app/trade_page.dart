@@ -1435,6 +1435,7 @@ class _ImeiBuyLineCard extends StatelessWidget {
                   ),
                   child: AmountText(
                     total!,
+                    currency: '',
                     numberStyle: VisualTokens.numRow,
                     rowCurrency: true,
                   ),

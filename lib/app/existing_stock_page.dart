@@ -223,10 +223,9 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
               'Add IMEI-tracked phones in Buy.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            TextButton.icon(
+            TextButton(
               onPressed: reviewing ? null : addProduct,
-              icon: const Icon(Icons.add),
-              label: const Text('Add product'),
+              child: const Text('Add product'),
             ),
             const SizedBox(height: 16),
             TextField(

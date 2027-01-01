@@ -110,7 +110,7 @@ void main() {
 
       expect(find.text('Ali Traders'), findsOneWidget);
       expect(find.text('0300 1234567'), findsOneWidget);
-      expect(find.text('PKR 500'), findsWidgets);
+      expect(find.text('500'), findsOneWidget);
 
       // Add account WITHOUT phone
       await tester.tap(find.text('Add account'));

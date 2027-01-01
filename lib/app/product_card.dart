@@ -69,6 +69,7 @@ class ProductCard extends StatelessWidget {
     final price = AmountText(
       product.read<int>('default_sale_price_paisa'),
       size: AppTokens.body,
+      currency: '',
       textAlign: TextAlign.end,
     );
     final largeText =

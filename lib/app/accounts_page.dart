@@ -108,15 +108,14 @@ class _AccountsPageState extends State<AccountsPage> {
       footer: SizedBox(
         width: double.infinity,
         height: AppTokens.touch,
-        child: FilledButton.icon(
+        child: FilledButton(
           onPressed: _addAccount,
           style: FilledButton.styleFrom(
             backgroundColor: p.primaryButton,
             foregroundColor: VisualTokens.onHero,
             textStyle: VisualTokens.actionText,
           ),
-          icon: const Icon(Icons.person_add_alt_1_outlined),
-          label: const Text('Add account'),
+          child: const Text('Add account'),
         ),
       ),
       body: _loading
@@ -416,7 +415,7 @@ class _AccountFlatRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      money(bal.abs()),
+                      money(bal.abs()).replaceFirst('PKR ', ''),
                       style: VisualTokens.numRow.copyWith(color: balColor),
                     ),
                     Text(

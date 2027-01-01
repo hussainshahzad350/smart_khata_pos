@@ -58,22 +58,24 @@ class AmountText extends StatelessWidget {
       child: Text.rich(
         TextSpan(
           children: [
-            TextSpan(
-              text: numberStyle == null || rowCurrency
-                  ? '$currency '
-                  : currency,
-              style: TextStyle(
-                fontSize: numberStyle == null
-                    ? AppTokens.caption
-                    : rowCurrency
-                    ? VisualTokens.micro.fontSize
-                    : style.fontSize! * VisualTokens.currencyFraction,
+            if (currency.isNotEmpty) ...[
+              TextSpan(
+                text: numberStyle == null || rowCurrency
+                    ? '$currency '
+                    : currency,
+                style: TextStyle(
+                  fontSize: numberStyle == null
+                      ? AppTokens.caption
+                      : rowCurrency
+                      ? VisualTokens.micro.fontSize
+                      : style.fontSize! * VisualTokens.currencyFraction,
+                ),
               ),
-            ),
-            if (numberStyle != null && !rowCurrency)
-              const WidgetSpan(
-                child: SizedBox(width: VisualTokens.currencyGap),
-              ),
+              if (numberStyle != null && !rowCurrency)
+                const WidgetSpan(
+                  child: SizedBox(width: VisualTokens.currencyGap),
+                ),
+            ],
             if (sign.isNotEmpty) TextSpan(text: sign),
             TextSpan(text: number),
           ],
@@ -87,7 +89,7 @@ class AmountText extends StatelessWidget {
                 ? 'minus '
                 : signed && value > 0
                 ? 'plus '
-                : ''}$currency $number',
+                : ''}${currency.isNotEmpty ? '$currency ' : ''}$number',
       ),
     );
   }

@@ -48,6 +48,7 @@ class TradeLineLayout extends StatelessWidget {
           ? null
           : AmountText(
               amount!,
+              currency: '',
               numberStyle: VisualTokens.numRow,
               rowCurrency: true,
             ),

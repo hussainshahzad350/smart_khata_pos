@@ -67,13 +67,20 @@ class ActivityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.khata;
-    final (tint, color, glyph) = switch (type) {
-      'SALE' => (p.greenTint, p.green, Icons.shopping_bag_outlined),
-      'PURCHASE' => (p.amberTint, p.amber, Icons.download_outlined),
-      'SALE_RETURN' => (p.errorTint, p.error, Icons.assignment_return_outlined),
-      'PURCHASE_RETURN' => (p.info, p.violet, Icons.keyboard_return_rounded),
-      _ => (p.info, p.violet, icon),
-    };
+    final dotColor = cancelled
+        ? p.grey
+        : switch (type) {
+            'SALE' => p.green,
+            'PURCHASE' => p.amber,
+            'SALE_RETURN' => p.error,
+            'PURCHASE_RETURN' => p.violet,
+            _ =>
+              amount != null && amount! > 0
+                  ? p.green
+                  : amount != null && amount! < 0
+                  ? p.amber
+                  : p.grey,
+          };
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -93,10 +100,13 @@ class ActivityRow extends StatelessWidget {
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: VisualTokens.activityAvatar / 2,
-                  backgroundColor: tint,
-                  child: Icon(glyph, color: color, size: 20),
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
                 ),
                 const SizedBox(width: AppTokens.compactGap),
                 Expanded(
@@ -137,6 +147,7 @@ class ActivityRow extends StatelessWidget {
                     child: AmountText(
                       value,
                       signed: true,
+                      currency: '',
                       rowCurrency: true,
                       numberStyle: VisualTokens.numRow,
                       decoration: cancelled ? TextDecoration.lineThrough : null,

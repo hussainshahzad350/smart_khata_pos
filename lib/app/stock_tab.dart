@@ -34,10 +34,9 @@ class StockAddBar extends StatelessWidget {
           AppTokens.gap,
           AppTokens.compactGap,
         ),
-        child: PrimaryButton.icon(
+        child: PrimaryButton(
           onPressed: onAddProduct,
-          icon: const Icon(Icons.add),
-          label: const Text('Add product'),
+          child: const Text('Add product'),
         ),
       ),
     ),

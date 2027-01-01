@@ -461,7 +461,7 @@ class LineItemCard extends StatelessWidget {
               bounds.maxWidth < AppTokens.compactLineWidth;
           final amount = total == null
               ? null
-              : AmountText(total!, size: AppTokens.body);
+              : AmountText(total!, size: AppTokens.body, currency: '');
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
