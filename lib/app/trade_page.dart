@@ -2477,7 +2477,7 @@ class _TradeSavedViewState extends ConsumerState<_TradeSavedView> {
                     },
               child: Text(widget.sale ? R.newSale : R.newPurchase),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppTokens.innerGap),
             Row(
               mainAxisAlignment: widget.sale
                   ? MainAxisAlignment.spaceEvenly

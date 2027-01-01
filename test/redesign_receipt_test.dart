@@ -315,9 +315,11 @@ void main() {
           expect(find.textContaining('INTERNAL'), findsNothing);
           if (sale) {
             expect(find.text('Share receipt').hitTestable(), findsOneWidget);
+            expect(find.text('Share as text').hitTestable(), findsOneWidget);
             await t.tap(find.text('Share receipt'));
             await t.pumpAndSettle();
-            expect(find.byType(ReceiptScreen), findsOneWidget);
+            expect(find.byType(ReceiptScreen), findsNothing);
+            expect(find.byType(TradeSavedPage), findsOneWidget);
           }
           expect(t.takeException(), isNull);
           await t.pumpWidget(const SizedBox());
