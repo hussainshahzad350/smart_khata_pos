@@ -296,6 +296,7 @@ class _CashPageState extends State<CashPage> {
                         size: AppTokens.body,
                         signed: entry.key == 'Profit change',
                         textAlign: TextAlign.start,
+                        wholeRupees: entry.key == 'Recorded profit after',
                       ),
                     ],
                   ),
@@ -618,7 +619,6 @@ class _CashPageState extends State<CashPage> {
                           'Household',
                           'Repairs',
                           'Other',
-                          'Owner',
                           'Services',
                         ])
                           DropdownMenuItem(value: label, child: Text(label)),

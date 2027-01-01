@@ -132,7 +132,7 @@ class _ProductPageState extends ConsumerState<ProductPage> {
                       'Low-stock alert (optional)',
                     ][i],
                     helperText: i == 4
-                        ? 'Optional. Leave blank to turn alerts off.'
+                        ? 'Leave blank to turn alerts off.'
                         : null,
                     helperMaxLines: 3,
                   ),

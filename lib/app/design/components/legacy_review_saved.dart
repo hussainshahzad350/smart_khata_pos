@@ -15,14 +15,21 @@ class _SummaryValue extends StatelessWidget {
     this.value, {
     this.size = AppTokens.body,
     this.textAlign = TextAlign.start,
+    this.wholeRupees = false,
   });
   final Object value;
   final double size;
   final TextAlign textAlign;
+  final bool wholeRupees;
 
   @override
   Widget build(BuildContext context) => value is int
-      ? AmountText(value as int, size: size, textAlign: textAlign)
+      ? AmountText(
+          value as int,
+          size: size,
+          textAlign: textAlign,
+          wholeRupees: wholeRupees,
+        )
       : Text(
           value.toString(),
           textAlign: textAlign,
@@ -185,6 +192,7 @@ class ReviewPage extends StatefulWidget {
     this.noteContent,
     this.confirmLabel = 'Confirm',
     this.destructive = false,
+    this.wholeRupeeRows = const {},
   });
   final String title, amountLabel, confirmLabel;
   final int amount;
@@ -193,6 +201,7 @@ class ReviewPage extends StatefulWidget {
   final String? note;
   final Widget? noteContent;
   final bool destructive;
+  final Set<String> wholeRupeeRows;
   final Future<SavedReceipt> Function() onConfirm;
   @override
   State<ReviewPage> createState() => _ReviewPageState();
@@ -292,7 +301,12 @@ class _ReviewPageState extends State<ReviewPage> {
                                   row.key,
                                   style: TextStyle(color: context.khata.grey),
                                 ),
-                                _SummaryValue(row.value),
+                                _SummaryValue(
+                                  row.value,
+                                  wholeRupees: widget.wholeRupeeRows.contains(
+                                    row.key,
+                                  ),
+                                ),
                               ],
                             )
                           : Row(
@@ -309,6 +323,9 @@ class _ReviewPageState extends State<ReviewPage> {
                                   child: _SummaryValue(
                                     row.value,
                                     textAlign: TextAlign.end,
+                                    wholeRupees: widget.wholeRupeeRows.contains(
+                                      row.key,
+                                    ),
                                   ),
                                 ),
                               ],

@@ -289,6 +289,7 @@ class _ReportsPageState extends State<ReportsPage> {
                     d.report.profit,
                     size: AppTokens.heroAmount,
                     textAlign: TextAlign.start,
+                    wholeRupees: true,
                   ),
                   const Divider(height: AppTokens.sectionGap),
                   for (final item in calculation.entries)
@@ -300,6 +301,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         label: item.key,
                         amount: item.value,
                         signed: true,
+                        wholeRupees: item.key == AppStrings.costOfItemsSold,
                       ),
                     ),
                 ],
@@ -330,11 +332,19 @@ class _ReportsPageState extends State<ReportsPage> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: AppTokens.innerGap),
-                  AmountText(d.worth, textAlign: TextAlign.start),
+                  AmountText(
+                    d.worth,
+                    textAlign: TextAlign.start,
+                    wholeRupees: true,
+                  ),
                   const SizedBox(height: AppTokens.innerGap),
                   const Divider(height: AppTokens.gap),
                   MoneyRow(label: 'Cash', amount: d.cashBalance),
-                  MoneyRow(label: 'Stock at cost', amount: d.stockBalance),
+                  MoneyRow(
+                    label: 'Stock at cost',
+                    amount: d.stockBalance,
+                    wholeRupees: true,
+                  ),
                   if (d.receivables != 0)
                     MoneyRow(
                       label: 'Receivables',

@@ -773,7 +773,7 @@ class _TradeFlowState extends ConsumerState<TradeFlow> {
     }
     if (reference.text.trim().isNotEmpty) filledExtras++;
     if (note.text.trim().isNotEmpty) filledExtras++;
-    final extrasTitle = widget.sale ? R.moreDetails : R.extras;
+    final extrasTitle = R.moreDetails;
 
     return PopScope(
       canPop: !saving,
@@ -2257,48 +2257,91 @@ class TradeSavedPage extends StatelessWidget {
   final String id;
   @override
   Widget build(BuildContext context) => ProviderScope(
-    child: Consumer(
-      builder: (context, ref, _) => KhataScaffold(
-        title: sale ? R.saleSaved : R.purchaseSaved,
-        body: sale
-            ? ref
-                  .watch(receiptDataProvider((db: db, id: id)))
-                  .when(
-                    loading: () => const LoadingSkeleton(),
-                    error: (_, _) => Center(
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.all(AppTokens.gap),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text(
-                              R.receiptLoadError,
-                              textAlign: TextAlign.center,
-                            ),
-                            TextButton(
-                              onPressed: () => ref.invalidate(
-                                receiptDataProvider((db: db, id: id)),
-                              ),
-                              child: const Text(R.retry),
-                            ),
-                          ],
+    child: _TradeSavedView(db: db, sale: sale, id: id),
+  );
+}
+
+class _TradeSavedView extends ConsumerStatefulWidget {
+  const _TradeSavedView({
+    required this.db,
+    required this.sale,
+    required this.id,
+  });
+  final ShopDatabase db;
+  final bool sale;
+  final String id;
+  @override
+  ConsumerState<_TradeSavedView> createState() => _TradeSavedViewState();
+}
+
+class _TradeSavedViewState extends ConsumerState<_TradeSavedView> {
+  final boundaryKey = GlobalKey();
+  bool sharing = false;
+  String? error;
+
+  Future<void> _share({bool asText = false}) async {
+    if (sharing) return;
+    setState(() {
+      sharing = true;
+      error = null;
+    });
+    final result = await shareReceiptAction(
+      ref: ref,
+      db: widget.db,
+      transactionId: widget.id,
+      boundaryKey: boundaryKey,
+      asText: asText,
+      isMounted: () => mounted,
+    );
+    if (mounted) {
+      setState(() {
+        error = result;
+        sharing = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final record = (db: widget.db, id: widget.id);
+    final receiptAsync = widget.sale
+        ? ref.watch(receiptDataProvider(record))
+        : null;
+    final receipt = receiptAsync?.asData?.value;
+    return PopScope(
+      canPop: !sharing,
+      child: KhataScaffold(
+        title: widget.sale ? R.saleSaved : R.purchaseSaved,
+        body: widget.sale
+            ? receiptAsync!.when(
+                loading: () => const LoadingSkeleton(),
+                error: (_, _) => Center(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          R.receiptLoadError,
+                          textAlign: TextAlign.center,
                         ),
-                      ),
-                    ),
-                    data: (receipt) => SingleChildScrollView(
-                      padding: const EdgeInsetsDirectional.all(AppTokens.gap),
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.topCenter,
-                          child: ReceiptCard(data: receipt),
+                        TextButton(
+                          onPressed: () =>
+                              ref.invalidate(receiptDataProvider(record)),
+                          child: const Text(R.retry),
                         ),
-                      ),
+                      ],
                     ),
-                  )
+                  ),
+                ),
+                data: (value) => ReceiptPreview(
+                  receipt: value,
+                  captureKey: boundaryKey,
+                  capture: sharing,
+                ),
+              )
             : ref
-                  .watch(transactionDetailProvider((db: db, id: id)))
+                  .watch(transactionDetailProvider(record))
                   .when(
                     loading: () => const LoadingSkeleton(),
                     error: (_, _) => Center(
@@ -2313,7 +2356,7 @@ class TradeSavedPage extends StatelessWidget {
                             ),
                             TextButton(
                               onPressed: () => ref.invalidate(
-                                transactionDetailProvider((db: db, id: id)),
+                                transactionDetailProvider(record),
                               ),
                               child: const Text(R.retry),
                             ),
@@ -2361,48 +2404,78 @@ class TradeSavedPage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (sale) ...[
-              FilledButton(
-                onPressed: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ReceiptScreen(db: db, transactionId: id),
-                  ),
+            if (widget.sale) ...[
+              if (error != null) InfoBanner(error!, error: true),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: AppTokens.touch),
+                child: FilledButton(
+                  onPressed: sharing || receipt == null || receipt.cancelled
+                      ? null
+                      : _share,
+                  child: const Text(R.shareReceipt),
                 ),
-                child: const Text(R.shareReceipt),
               ),
               const SizedBox(height: AppTokens.innerGap),
             ],
             OutlinedButton(
-              onPressed: () async {
-                final products = await ref
-                    .read(redesignQueriesProvider(db))
-                    .products();
-                if (context.mounted) {
-                  Navigator.pushReplacement<void, void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          TradePage(db: db, sale: sale, products: products),
-                    ),
-                  );
-                }
-              },
-              child: Text(sale ? R.newSale : R.newPurchase),
+              onPressed: sharing
+                  ? null
+                  : () async {
+                      final products = await ref
+                          .read(redesignQueriesProvider(widget.db))
+                          .products();
+                      if (context.mounted) {
+                        Navigator.pushReplacement<void, void>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => TradePage(
+                              db: widget.db,
+                              sale: widget.sale,
+                              products: products,
+                            ),
+                          ),
+                        );
+                      }
+                    },
+              child: Text(widget.sale ? R.newSale : R.newPurchase),
             ),
-            const SizedBox(height: AppTokens.innerGap),
-            TextButton(
-              onPressed: () {
-                ref.read(homeNavigationProvider.notifier).request();
-                Navigator.popUntil(context, (r) => r.isFirst);
-              },
-              child: const Text(R.done),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: widget.sale
+                  ? MainAxisAlignment.spaceEvenly
+                  : MainAxisAlignment.center,
+              children: [
+                if (widget.sale)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: AppTokens.touch,
+                    ),
+                    child: TextButton(
+                      onPressed: sharing || receipt == null || receipt.cancelled
+                          ? null
+                          : () => _share(asText: true),
+                      child: const Text(R.shareAsText),
+                    ),
+                  ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: AppTokens.touch),
+                  child: TextButton(
+                    onPressed: sharing
+                        ? null
+                        : () {
+                            ref.read(homeNavigationProvider.notifier).request();
+                            Navigator.popUntil(context, (r) => r.isFirst);
+                          },
+                    child: const Text(R.done),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class NewTradeProductSheet extends ConsumerStatefulWidget {

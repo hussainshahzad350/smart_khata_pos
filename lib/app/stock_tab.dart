@@ -171,6 +171,7 @@ class StockTab extends StatelessWidget {
                 amount: displayedStockValue,
                 size: 24,
                 color: context.khata.violet,
+                wholeRupees: true,
               ),
               Text(
                 R.productsCount(filteredProducts.length),

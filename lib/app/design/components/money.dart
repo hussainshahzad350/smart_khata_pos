@@ -134,6 +134,7 @@ class MoneyRow extends StatelessWidget {
     this.color,
     this.numberStyle,
     this.rowCurrency = false,
+    this.wholeRupees = false,
   });
   final String label;
   final int amount;
@@ -142,6 +143,7 @@ class MoneyRow extends StatelessWidget {
   final Color? color;
   final TextStyle? numberStyle;
   final bool rowCurrency;
+  final bool wholeRupees;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
@@ -152,6 +154,7 @@ class MoneyRow extends StatelessWidget {
         color: color,
         numberStyle: numberStyle,
         rowCurrency: rowCurrency,
+        wholeRupees: wholeRupees,
         textAlign: TextAlign.end,
       );
       return Padding(

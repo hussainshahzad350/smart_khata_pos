@@ -125,6 +125,7 @@ class _ExistingStockPageState extends State<ExistingStockPage> {
               'Owner capital increase': value,
               if (savedNote.isNotEmpty) 'Note': savedNote,
             },
+            wholeRupeeRows: const {'Stock value after'},
             confirmLabel: 'Confirm existing stock',
             note:
                 '${warning == null ? '' : '$warning\n'}Only add pieces already owned that are missing from your records. Cash and profit stay the same. New purchases belong in Buy.',
