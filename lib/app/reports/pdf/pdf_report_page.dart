@@ -9,23 +9,30 @@ import '../../../data/shop_database.dart';
 import '../../design.dart';
 import '../../redesign_widgets.dart' show LoadingSkeleton;
 import '../closing_report_models.dart';
+import 'cash_statement_pdf.dart';
 import 'daywise_profit_pdf.dart';
 import 'owner_pdf_shell.dart';
 import 'sales_report_pdf.dart';
+import 'stock_count_pdf.dart';
 
-/// Supported owner-only A4 PDF reports (Batch 1).
+/// Supported owner-only A4 PDF reports (Batches 1 & 2).
 enum PdfReportKind {
   sales('Sales report', 'sales-report'),
-  dayWiseProfit('Day-wise profit', 'daywise-profit');
+  dayWiseProfit('Day-wise profit', 'daywise-profit'),
+  stockCount('Stock count sheet', 'stock-count'),
+  cashStatement('Cash statement', 'cash-statement');
 
   const PdfReportKind(this.title, this.filePrefix);
 
   final String title;
   final String filePrefix;
+
+  bool get isSnapshot => this == PdfReportKind.stockCount;
 }
 
-/// Lightweight owner-only screen to pick a period (<= 31 days), preview key
-/// totals, and share or save the generated A4 PDF report.
+/// Lightweight owner-only screen to pick a period (<= 31 days for range reports,
+/// live snapshot for Stock count sheet), preview key totals, and share or save
+/// the generated A4 PDF report.
 class PdfReportPage extends StatefulWidget {
   const PdfReportPage({super.key, required this.db, required this.kind});
 
@@ -37,10 +44,17 @@ class PdfReportPage extends StatefulWidget {
 }
 
 class _PdfPreviewPayload {
-  const _PdfPreviewPayload({this.sales, this.dayWise});
+  const _PdfPreviewPayload({
+    this.sales,
+    this.dayWise,
+    this.stockCount,
+    this.cashStatement,
+  });
 
   final SalesReportData? sales;
   final DayWiseProfitData? dayWise;
+  final StockCountData? stockCount;
+  final CashStatementData? cashStatement;
 }
 
 class _PdfReportPageState extends State<PdfReportPage> {
@@ -49,6 +63,7 @@ class _PdfReportPageState extends State<PdfReportPage> {
   late ClosingPeriod _month;
   late DateTimeRange _range;
   bool _customMode = false;
+  bool _hideCost = false;
   bool _busy = false;
   String? _rangeError;
   String? _actionError;
@@ -67,20 +82,36 @@ class _PdfReportPageState extends State<PdfReportPage> {
   Future<_PdfPreviewPayload> _load() async {
     final fromIso = _iso(_range.start);
     final toIso = _iso(_range.end);
-    if (widget.kind == PdfReportKind.sales) {
-      final data = await loadSalesReportData(
-        widget.db,
-        fromIso: fromIso,
-        toIso: toIso,
-      );
-      return _PdfPreviewPayload(sales: data);
+    switch (widget.kind) {
+      case PdfReportKind.sales:
+        return _PdfPreviewPayload(
+          sales: await loadSalesReportData(
+            widget.db,
+            fromIso: fromIso,
+            toIso: toIso,
+          ),
+        );
+      case PdfReportKind.dayWiseProfit:
+        return _PdfPreviewPayload(
+          dayWise: await loadDayWiseProfitData(
+            widget.db,
+            fromIso: fromIso,
+            toIso: toIso,
+          ),
+        );
+      case PdfReportKind.stockCount:
+        return _PdfPreviewPayload(
+          stockCount: await loadStockCountData(widget.db),
+        );
+      case PdfReportKind.cashStatement:
+        return _PdfPreviewPayload(
+          cashStatement: await loadCashStatementData(
+            widget.db,
+            fromIso: fromIso,
+            toIso: toIso,
+          ),
+        );
     }
-    final data = await loadDayWiseProfitData(
-      widget.db,
-      fromIso: fromIso,
-      toIso: toIso,
-    );
-    return _PdfPreviewPayload(dayWise: data);
   }
 
   void _reload() => setState(() {
@@ -120,10 +151,12 @@ class _PdfReportPageState extends State<PdfReportPage> {
   }
 
   Future<void> _exportPdf({required bool save}) async {
-    final validation = validatePdfRange(_range);
-    if (validation != null) {
-      setState(() => _rangeError = validation);
-      return;
+    if (!widget.kind.isSnapshot) {
+      final validation = validatePdfRange(_range);
+      if (validation != null) {
+        setState(() => _rangeError = validation);
+        return;
+      }
     }
     setState(() {
       _busy = true;
@@ -131,16 +164,28 @@ class _PdfReportPageState extends State<PdfReportPage> {
     });
     try {
       final payload = await _future;
-      final Uint8List bytes = widget.kind == PdfReportKind.sales
-          ? await buildSalesReportPdf(payload.sales!)
-          : await buildDayWiseProfitPdf(payload.dayWise!);
+      final Uint8List bytes = switch (widget.kind) {
+        PdfReportKind.sales => await buildSalesReportPdf(payload.sales!),
+        PdfReportKind.dayWiseProfit => await buildDayWiseProfitPdf(
+          payload.dayWise!,
+        ),
+        PdfReportKind.stockCount => await buildStockCountPdf(
+          payload.stockCount!,
+          hideCost: _hideCost,
+        ),
+        PdfReportKind.cashStatement => await buildCashStatementPdf(
+          payload.cashStatement!,
+        ),
+      };
       final cacheRoot = await getTemporaryDirectory();
       final dir = Directory('${cacheRoot.path}/report-pdf');
       if (!await dir.exists()) {
         await dir.create(recursive: true);
       }
-      final fileName =
-          '${widget.kind.filePrefix}_${_iso(_range.start)}_${_iso(_range.end)}.pdf';
+      final suffix = widget.kind.isSnapshot
+          ? '${payload.stockCount!.asOfDay}${_hideCost ? '_staff' : ''}'
+          : '${_iso(_range.start)}_${_iso(_range.end)}';
+      final fileName = '${widget.kind.filePrefix}_$suffix.pdf';
       final file = File('${dir.path}/$fileName');
       await file.writeAsBytes(bytes, flush: true);
 
@@ -236,121 +281,232 @@ class _PdfReportPageState extends State<PdfReportPage> {
     );
   }
 
+  Widget _buildStaffToggleCard(BuildContext context) => SectionCard(
+    padding: EdgeInsetsDirectional.zero,
+    child: SwitchListTile(
+      value: _hideCost,
+      onChanged: _busy ? null : (v) => setState(() => _hideCost = v),
+      title: const Text('Hide cost (for staff)'),
+      subtitle: Text(
+        'Omits cost, value & stock total from the PDF',
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: context.khata.grey),
+      ),
+    ),
+  );
+
   Widget _buildPreviewCard(BuildContext context, _PdfPreviewPayload payload) {
     final palette = context.khata;
-    if (widget.kind == PdfReportKind.sales) {
-      final data = payload.sales!;
-      return SectionCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Summary', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppTokens.innerGap),
-            MoneyRow(
-              label: 'Net sales',
-              amount: data.totalSellPaisa,
-              wholeRupees: true,
-            ),
-            MoneyRow(
-              label: 'Total cost',
-              amount: -data.totalCostPaisa,
-              signed: true,
-              wholeRupees: true,
-            ),
-            const Divider(height: AppTokens.gap),
-            MoneyRow(
-              label: 'Gross profit',
-              amount: data.totalProfitPaisa,
-              signed: true,
-              wholeRupees: true,
-              color: data.totalProfitPaisa < 0 ? palette.error : palette.ink,
-              numberStyle: const TextStyle(
-                fontSize: AppTokens.listAmount,
-                fontWeight: AppTokens.weightBold,
+    switch (widget.kind) {
+      case PdfReportKind.sales:
+        final data = payload.sales!;
+        return SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Summary', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: AppTokens.innerGap),
+              MoneyRow(
+                label: 'Net sales',
+                amount: data.totalSellPaisa,
+                wholeRupees: true,
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${data.lines.length} line item${data.lines.length == 1 ? '' : 's'} \u00b7 Net qty ${data.totalQty}',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: palette.grey),
-            ),
-          ],
-        ),
-      );
-    }
+              MoneyRow(
+                label: 'Total cost',
+                amount: -data.totalCostPaisa,
+                signed: true,
+                wholeRupees: true,
+              ),
+              const Divider(height: AppTokens.gap),
+              MoneyRow(
+                label: 'Gross profit',
+                amount: data.totalProfitPaisa,
+                signed: true,
+                wholeRupees: true,
+                color: data.totalProfitPaisa < 0 ? palette.error : palette.ink,
+                numberStyle: const TextStyle(
+                  fontSize: AppTokens.listAmount,
+                  fontWeight: AppTokens.weightBold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${data.lines.length} line item${data.lines.length == 1 ? '' : 's'} \u00b7 Net qty ${data.totalQty}',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: palette.grey),
+              ),
+            ],
+          ),
+        );
 
-    final data = payload.dayWise!;
-    final c = data.closing;
-    return SectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Summary', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppTokens.innerGap),
-          MoneyRow(
-            label: 'Gross profit',
-            amount: c.totalSplitProfitPaisa,
-            signed: true,
-            wholeRupees: true,
+      case PdfReportKind.dayWiseProfit:
+        final data = payload.dayWise!;
+        final c = data.closing;
+        return SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Summary', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: AppTokens.innerGap),
+              MoneyRow(
+                label: 'Gross profit',
+                amount: c.totalSplitProfitPaisa,
+                signed: true,
+                wholeRupees: true,
+              ),
+              if (c.otherIncomePaisa != 0)
+                MoneyRow(
+                  label: 'Add: Other income',
+                  amount: c.otherIncomePaisa,
+                  signed: true,
+                  wholeRupees: true,
+                ),
+              MoneyRow(
+                label: 'Less: Expenses',
+                amount: -c.expensePaisa,
+                signed: true,
+                wholeRupees: true,
+              ),
+              if (c.stockLossPaisa != 0)
+                MoneyRow(
+                  label: 'Less: Stock loss',
+                  amount: -c.stockLossPaisa,
+                  signed: true,
+                  wholeRupees: true,
+                ),
+              if (c.costVariancePaisa != 0)
+                MoneyRow(
+                  label: 'Cost adjustments',
+                  amount: -c.costVariancePaisa,
+                  signed: true,
+                  wholeRupees: true,
+                ),
+              if (c.cashAdjustmentPaisa != 0)
+                MoneyRow(
+                  label: 'Cash difference',
+                  amount: c.cashAdjustmentPaisa,
+                  signed: true,
+                  wholeRupees: true,
+                ),
+              const Divider(height: AppTokens.gap),
+              MoneyRow(
+                label: 'Net profit',
+                amount: c.netProfitPaisa,
+                signed: true,
+                wholeRupees: true,
+                color: c.netProfitPaisa < 0 ? palette.error : palette.ink,
+                numberStyle: const TextStyle(
+                  fontSize: AppTokens.listAmount,
+                  fontWeight: AppTokens.weightBold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${data.days.length} active day${data.days.length == 1 ? '' : 's'} \u00b7 A4 portrait PDF',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: palette.grey),
+              ),
+            ],
           ),
-          if (c.otherIncomePaisa != 0)
-            MoneyRow(
-              label: 'Add: Other income',
-              amount: c.otherIncomePaisa,
-              signed: true,
-              wholeRupees: true,
-            ),
-          MoneyRow(
-            label: 'Less: Expenses',
-            amount: -c.expensePaisa,
-            signed: true,
-            wholeRupees: true,
+        );
+
+      case PdfReportKind.stockCount:
+        final data = payload.stockCount!;
+        return SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppTokens.innerGap,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    'Snapshot',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text(
+                    'As of ${readableDate(data.asOfDay)}',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: palette.grey),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppTokens.innerGap),
+              Text(
+                '${data.rows.length} item${data.rows.length == 1 ? '' : 's'} \u00b7 ${data.totalQty} pieces',
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  fontWeight: AppTokens.weightMedium,
+                ),
+              ),
+              if (!_hideCost) ...[
+                const Divider(height: AppTokens.gap),
+                MoneyRow(
+                  label: 'Stock value',
+                  amount: data.totalValuePaisa,
+                  wholeRupees: true,
+                  numberStyle: const TextStyle(
+                    fontSize: AppTokens.listAmount,
+                    fontWeight: AppTokens.weightBold,
+                  ),
+                ),
+              ],
+            ],
           ),
-          if (c.stockLossPaisa != 0)
-            MoneyRow(
-              label: 'Less: Stock loss',
-              amount: -c.stockLossPaisa,
-              signed: true,
-              wholeRupees: true,
-            ),
-          if (c.costVariancePaisa != 0)
-            MoneyRow(
-              label: 'Cost adjustments',
-              amount: -c.costVariancePaisa,
-              signed: true,
-              wholeRupees: true,
-            ),
-          if (c.cashAdjustmentPaisa != 0)
-            MoneyRow(
-              label: 'Cash difference',
-              amount: c.cashAdjustmentPaisa,
-              signed: true,
-              wholeRupees: true,
-            ),
-          const Divider(height: AppTokens.gap),
-          MoneyRow(
-            label: 'Net profit',
-            amount: c.netProfitPaisa,
-            signed: true,
-            wholeRupees: true,
-            color: c.netProfitPaisa < 0 ? palette.error : palette.ink,
-            numberStyle: const TextStyle(
-              fontSize: AppTokens.listAmount,
-              fontWeight: AppTokens.weightBold,
-            ),
+        );
+
+      case PdfReportKind.cashStatement:
+        final data = payload.cashStatement!;
+        return SectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Summary', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: AppTokens.innerGap),
+              MoneyRow(
+                label: 'Opening balance',
+                amount: data.openingPaisa,
+                wholeRupees: true,
+              ),
+              MoneyRow(
+                label: 'Cash in (+)',
+                amount: data.totalCashInPaisa,
+                signed: data.totalCashInPaisa != 0,
+                wholeRupees: true,
+              ),
+              MoneyRow(
+                label: 'Cash out (-)',
+                amount: -data.totalCashOutPaisa,
+                signed: data.totalCashOutPaisa != 0,
+                wholeRupees: true,
+              ),
+              const Divider(height: AppTokens.gap),
+              MoneyRow(
+                label: 'Closing balance',
+                amount: data.closingPaisa,
+                wholeRupees: true,
+                color: data.closingPaisa < 0 ? palette.error : palette.ink,
+                numberStyle: const TextStyle(
+                  fontSize: AppTokens.listAmount,
+                  fontWeight: AppTokens.weightBold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${data.rows.length} movement${data.rows.length == 1 ? '' : 's'} \u00b7 A4 portrait PDF',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: palette.grey),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            '${data.days.length} active day${data.days.length == 1 ? '' : 's'} \u00b7 A4 portrait PDF',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: palette.grey),
-          ),
-        ],
-      ),
-    );
+        );
+    }
   }
 
   @override
@@ -372,7 +528,10 @@ class _PdfReportPageState extends State<PdfReportPage> {
         return ListView(
           padding: const EdgeInsetsDirectional.all(AppTokens.gap),
           children: [
-            _buildPeriodControls(context),
+            if (widget.kind.isSnapshot)
+              _buildStaffToggleCard(context)
+            else
+              _buildPeriodControls(context),
             const SizedBox(height: AppTokens.gap),
             _buildPreviewCard(context, snapshot.data!),
             if (_actionError != null) ...[

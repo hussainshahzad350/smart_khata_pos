@@ -394,6 +394,18 @@ class _ReportsPageState extends State<ReportsPage> {
               subtitle: 'Daily split & reconciliation PDF',
               onTap: () => _openPdfReport(PdfReportKind.dayWiseProfit),
             ),
+            _ReportHubItem(
+              icon: Icons.inventory_2_outlined,
+              title: 'Stock count sheet',
+              subtitle: 'Printable count sheet (staff-safe)',
+              onTap: () => _openPdfReport(PdfReportKind.stockCount),
+            ),
+            _ReportHubItem(
+              icon: Icons.account_balance_wallet_outlined,
+              title: 'Cash statement',
+              subtitle: 'Opening, cash in/out & closing PDF',
+              onTap: () => _openPdfReport(PdfReportKind.cashStatement),
+            ),
           ];
           return ListView(
             padding: const EdgeInsetsDirectional.all(AppTokens.gap),
