@@ -253,6 +253,54 @@ pw.Widget _buildKpiStrip(List<PdfKpiItem> kpis) => pw.Container(
   ),
 );
 
+pw.Widget _buildFooterLogoLockup() => pw.Row(
+  mainAxisSize: pw.MainAxisSize.min,
+  crossAxisAlignment: pw.CrossAxisAlignment.center,
+  children: [
+    pw.Container(
+      width: 13,
+      height: 13,
+      decoration: pw.BoxDecoration(
+        color: OwnerPdfColors.navy,
+        borderRadius: pw.BorderRadius.circular(3),
+      ),
+      child: pw.CustomPaint(
+        size: const PdfPoint(13, 13),
+        painter: (PdfGraphics canvas, PdfPoint size) {
+          canvas
+            ..setStrokeColor(PdfColors.white)
+            ..setLineWidth(1.5)
+            ..setLineCap(PdfLineCap.round)
+            ..setLineJoin(PdfLineJoin.round)
+            // Vertical stem of K (PDF coordinates: y=0 is bottom).
+            ..moveTo(4.0, 3.2)
+            ..lineTo(4.0, 9.8)
+            // Upper arm.
+            ..moveTo(4.4, 6.4)
+            ..lineTo(9.0, 9.8)
+            // Lower leg.
+            ..moveTo(4.4, 6.4)
+            ..lineTo(9.1, 3.0)
+            ..strokePath();
+        },
+      ),
+    ),
+    pw.SizedBox(width: 5),
+    pw.Text(
+      'Smart Khata',
+      style: pw.TextStyle(
+        fontSize: 8,
+        fontWeight: pw.FontWeight.bold,
+        color: OwnerPdfColors.ink,
+      ),
+    ),
+    pw.Text(
+      ' - Owner Report',
+      style: const pw.TextStyle(fontSize: 8, color: OwnerPdfColors.muted),
+    ),
+  ],
+);
+
 pw.Widget _buildFooter(pw.Context context) => pw.Container(
   decoration: const pw.BoxDecoration(
     border: pw.Border(
@@ -262,11 +310,9 @@ pw.Widget _buildFooter(pw.Context context) => pw.Container(
   padding: const pw.EdgeInsets.fromLTRB(24, 8, 24, 12),
   child: pw.Row(
     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+    crossAxisAlignment: pw.CrossAxisAlignment.center,
     children: [
-      pw.Text(
-        'Smart Khata - Owner Report',
-        style: const pw.TextStyle(fontSize: 8, color: OwnerPdfColors.muted),
-      ),
+      _buildFooterLogoLockup(),
       pw.Text(
         'Page ${context.pageNumber} of ${context.pagesCount}',
         style: const pw.TextStyle(fontSize: 8, color: OwnerPdfColors.muted),

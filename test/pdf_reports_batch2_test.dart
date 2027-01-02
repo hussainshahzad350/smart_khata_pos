@@ -101,9 +101,13 @@ void main() {
       );
       // Archive a product that still holds stock; it must remain in the count sheet total.
       await db.archive(cableId);
+      // Active zero-stock product must be excluded from rows and ITEMS count.
+      await addProduct(name: 'Out of Stock Case', code: 'OOS1', price: 30000);
 
       final data = await loadStockCountData(db);
       expect(data.rows.length, 2);
+      expect(data.rows.any((r) => r.code == 'OOS1'), isFalse);
+      expect(data.rows.every((r) => r.quantity > 0), isTrue);
       expect(data.totalQty, 4);
       expect(data.totalValuePaisa, await db.stock());
 

@@ -57,8 +57,8 @@ class StockCountData {
   final int totalValuePaisa;
 }
 
-/// Loads the live stock snapshot across active products and any archived
-/// product that still holds positive stock so totals reconcile with `db.stock()`.
+/// Loads the live stock snapshot of products currently in stock (`qty > 0`),
+/// including archived items with remaining stock, so totals reconcile with `db.stock()`.
 Future<StockCountData> loadStockCountData(ShopDatabase db) async {
   final shopName = await loadPdfShopName(db);
   final asOfDay = karachiDay(DateTime.now().toUtc());
@@ -69,7 +69,7 @@ Future<StockCountData> loadStockCountData(ShopDatabase db) async {
         '  COALESCE(b.value_paisa, 0) AS value_paisa '
         'FROM products p '
         'LEFT JOIN product_balances b ON b.product_id = p.id '
-        'WHERE p.active = 1 OR COALESCE(b.quantity, 0) > 0 '
+        'WHERE COALESCE(b.quantity, 0) > 0 '
         'ORDER BY p.normalized_name ASC',
       )
       .get();
