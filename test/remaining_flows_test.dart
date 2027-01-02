@@ -219,14 +219,21 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpAndSettle();
 
-      expect(find.text('Profit'), findsOneWidget);
-      expect(find.text('Gross profit'), findsNothing);
-      expect(find.text('Other income'), findsNothing);
+      // Lands on Reports Hub first.
+      expect(find.text('Business reports'), findsOneWidget);
+      expect(find.text('Closing report'), findsOneWidget);
+      await tester.tap(find.text('Closing report'));
+      await tester.pumpAndSettle();
 
-      // Quick period chips are directly visible and tappable.
+      expect(find.text('Net profit'), findsWidgets);
+      expect(find.text('Gross profit'), findsWidgets);
+      expect(find.text('Add: Other income'), findsNothing);
+
+      // Single scrollable pill row contains the 6 period options.
       for (final label in [
+        'Month',
+        'Year',
         'Today',
-        'Yesterday',
         '7 days',
         '30 days',
         'Custom',
@@ -234,9 +241,9 @@ void main() {
         expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
       }
 
-      // Hero Profit and Current shop value AmountTexts are start-aligned.
+      // Hero Net profit and Shop position AmountTexts are start-aligned.
       final profitCard = find.ancestor(
-        of: find.text('Profit'),
+        of: find.text('Net profit').first,
         matching: find.byType(SectionCard),
       );
       final profitHeroAmount = tester
@@ -246,8 +253,13 @@ void main() {
           .first;
       expect(profitHeroAmount.textAlign, TextAlign.start);
 
+      await tester.scrollUntilVisible(
+        find.text('Shop position'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       final shopValueCard = find.ancestor(
-        of: find.text('Current shop value'),
+        of: find.text('Shop position'),
         matching: find.byType(SectionCard),
       );
       final shopValueAmount = tester.widget<AmountText>(
@@ -257,12 +269,16 @@ void main() {
       );
       expect(shopValueAmount.textAlign, TextAlign.start);
 
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Yesterday'));
+      await tester.scrollUntilVisible(
+        find.widgetWithText(ChoiceChip, '30 days'),
+        -150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, '30 days'));
       await tester.pumpAndSettle();
-      expect(find.text('No activity in this date range.'), findsOneWidget);
-
       await tester.tap(find.widgetWithText(ChoiceChip, '30 days'));
       await tester.pumpAndSettle();
+      expect(find.text('Last 30 days'), findsOneWidget);
       expect(find.text('No activity in this date range.'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
