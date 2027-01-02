@@ -163,9 +163,14 @@ void main() {
       await tester.pumpWidget(_wrap(ReportsPage(db: db)));
       await tester.pumpAndSettle();
 
-      expect(find.text('Current shop value'), findsOneWidget);
-      expect(find.text('Receivables'), findsOneWidget);
-      expect(find.text('Payables'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Shop position'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Shop position'), findsOneWidget);
+      expect(find.text('To get'), findsOneWidget);
+      expect(find.text('To give'), findsOneWidget);
       expect(find.textContaining('5,600'), findsWidgets);
     },
   );

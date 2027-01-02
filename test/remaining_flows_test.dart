@@ -219,9 +219,9 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpAndSettle();
 
-      expect(find.text('Profit'), findsOneWidget);
-      expect(find.text('Gross profit'), findsNothing);
-      expect(find.text('Other income'), findsNothing);
+      expect(find.text('Net profit'), findsWidgets);
+      expect(find.text('Gross profit'), findsWidgets);
+      expect(find.text('Add: Other income'), findsNothing);
 
       // Quick period chips are directly visible and tappable.
       for (final label in [
@@ -234,9 +234,9 @@ void main() {
         expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
       }
 
-      // Hero Profit and Current shop value AmountTexts are start-aligned.
+      // Hero Net profit and Shop position AmountTexts are start-aligned.
       final profitCard = find.ancestor(
-        of: find.text('Profit'),
+        of: find.text('Net profit').first,
         matching: find.byType(SectionCard),
       );
       final profitHeroAmount = tester
@@ -246,8 +246,13 @@ void main() {
           .first;
       expect(profitHeroAmount.textAlign, TextAlign.start);
 
+      await tester.scrollUntilVisible(
+        find.text('Shop position'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       final shopValueCard = find.ancestor(
-        of: find.text('Current shop value'),
+        of: find.text('Shop position'),
         matching: find.byType(SectionCard),
       );
       final shopValueAmount = tester.widget<AmountText>(
@@ -257,6 +262,11 @@ void main() {
       );
       expect(shopValueAmount.textAlign, TextAlign.start);
 
+      await tester.scrollUntilVisible(
+        find.widgetWithText(ChoiceChip, 'Yesterday'),
+        -150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.widgetWithText(ChoiceChip, 'Yesterday'));
       await tester.pumpAndSettle();
       expect(find.text('No activity in this date range.'), findsOneWidget);

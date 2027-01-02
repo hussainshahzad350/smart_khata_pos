@@ -13,6 +13,9 @@ import 'entry_card.dart';
 import 'history_redesign.dart';
 import 'ledger_view.dart';
 import 'redesign_widgets.dart';
+import 'reports/closing_report_cards.dart';
+import 'reports/closing_report_models.dart';
+import 'reports/closing_report_queries.dart';
 
 /// Compatibility entry point: all transaction routes use the redesigned detail.
 class TransactionPage extends TransactionDetailScreen {
@@ -33,32 +36,24 @@ class _ReportData {
     this.rows,
     this.products,
     this.cash,
-    this.worth,
     this.productTransactions,
-    this.entryItems,
-    this.ownerStock, {
-    this.cashBalance = 0,
-    this.stockBalance = 0,
-    this.receivables = 0,
-    this.payables = 0,
+    this.entryItems, {
+    this.closing,
   });
   final LedgerReport report;
   final List<QueryRow> rows, products;
   final Map<String, int> cash;
-  final int worth;
   final Set<String>? productTransactions;
   final Map<String, String> entryItems;
-  final int ownerStock;
-  final int cashBalance;
-  final int stockBalance;
-  final int receivables;
-  final int payables;
+  final ClosingReportData? closing;
 }
 
 class _ReportsPageState extends State<ReportsPage> {
   DateTimeRange? range;
   String? type, product;
   int period = 0, limit = 50;
+  ClosingPeriodMode closingMode = ClosingPeriodMode.month;
+  late ClosingPeriod closingPeriod;
   late Future<_ReportData> future;
   static const periods = [
     'Today',
@@ -71,15 +66,47 @@ class _ReportsPageState extends State<ReportsPage> {
   @override
   void initState() {
     super.initState();
+    closingPeriod = ClosingPeriod.currentMonth();
     if (widget.history) {
       period = 5;
+      closingMode = ClosingPeriodMode.quick;
     } else {
-      setRange(0);
+      range = closingPeriod.toRange();
     }
     future = load();
   }
 
   String day(DateTime d) => d.toIso8601String().substring(0, 10);
+
+  void _selectClosingMode(ClosingPeriodMode mode) {
+    if (mode == closingMode) return;
+    if (mode == ClosingPeriodMode.month) {
+      closingMode = ClosingPeriodMode.month;
+      final current = ClosingPeriod.currentMonth();
+      closingPeriod = closingPeriod.year < current.year
+          ? ClosingPeriod.month(closingPeriod.year, 12)
+          : current;
+      range = closingPeriod.toRange();
+    } else if (mode == ClosingPeriodMode.year) {
+      closingMode = ClosingPeriodMode.year;
+      closingPeriod = ClosingPeriod.year(closingPeriod.year);
+      range = closingPeriod.toRange();
+    }
+    refresh();
+  }
+
+  void _stepClosingPeriod(int delta) {
+    if (delta < 0) {
+      closingPeriod = closingPeriod.previous();
+    } else if (closingPeriod.canGoNext()) {
+      closingPeriod = closingPeriod.next();
+    } else {
+      return;
+    }
+    range = closingPeriod.toRange();
+    refresh();
+  }
+
   void setRange(int p) {
     final now = DateTime.now().toUtc().add(const Duration(hours: 5));
     final end = DateTime(now.year, now.month, now.day);
@@ -115,14 +142,38 @@ class _ReportsPageState extends State<ReportsPage> {
       setRange(p);
     }
     period = p;
+    closingMode = ClosingPeriodMode.quick;
     refresh();
+  }
+
+  String _activePeriodLabel() {
+    if (closingMode != ClosingPeriodMode.quick) {
+      return closingPeriod.fullLabel;
+    }
+    if (period == 4 && range != null) {
+      return day(range!.start) == day(range!.end)
+          ? readableDate(day(range!.start))
+          : '${readableDate(day(range!.start))} \u2013 ${readableDate(day(range!.end))}';
+    }
+    return periods[period];
+  }
+
+  bool _isPastActivePeriod() {
+    if (closingMode != ClosingPeriodMode.quick) {
+      return closingPeriod.isPastPeriod();
+    }
+    if (range == null) return false;
+    return day(range!.end).compareTo(karachiDay(DateTime.now().toUtc())) < 0;
   }
 
   void refresh() => setState(() {
     limit = 50;
     future = load();
   });
+
   Future<_ReportData> load() async {
+    final from = range == null ? null : day(range!.start);
+    final to = range == null ? null : day(range!.end);
     final movements = await widget.db
         .customSelect(
           'SELECT transaction_id,SUM(signed_amount_paisa) n FROM cash_movements GROUP BY transaction_id',
@@ -137,63 +188,107 @@ class _ReportsPageState extends State<ReportsPage> {
           r.readNullable<String>('reverses_id') ?? r.read<String>('id'),
       };
     }
-    final cashBalance = await widget.db.cash();
-    final stockBalance = await widget.db.stock();
-    final overview = await widget.db.accountsOverview(includeArchived: true);
-    final worth = checkedSigned(
-      BigInt.from(cashBalance) +
-          BigInt.from(stockBalance) +
-          BigInt.from(overview.totalReceivablesPaisa) -
-          BigInt.from(overview.totalPayablesPaisa),
-    );
+    final closing = widget.history
+        ? null
+        : await ClosingReportQueries(widget.db).load(from: from, to: to);
     return _ReportData(
-      await widget.db.report(
-        from: range == null ? null : day(range!.start),
-        to: range == null ? null : day(range!.end),
-      ),
+      closing?.report ?? await widget.db.report(from: from, to: to),
       widget.history ? await widget.db.history() : [],
       products,
       {
         for (final m in movements)
           m.read<String>('transaction_id'): m.read<int>('n'),
       },
-      worth,
       matched,
       widget.history ? await entryItemSummaries(widget.db) : {},
-      widget.history
-          ? 0
-          : await widget.db.contributedStock(
-              from: range == null ? null : day(range!.start),
-              to: range == null ? null : day(range!.end),
-            ),
-      cashBalance: cashBalance,
-      stockBalance: stockBalance,
-      receivables: overview.totalReceivablesPaisa,
-      payables: overview.totalPayablesPaisa,
+      closing: closing,
     );
   }
 
-  Widget group(String title, Map<String, int> values) {
-    final nonzero = values.entries.where((e) => e.value != 0).toList();
-    if (nonzero.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(bottom: AppTokens.sectionGap),
-      child: SectionCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildClosingControls(BuildContext context) {
+    final palette = context.khata;
+    final canGoNext = closingPeriod.canGoNext();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppTokens.innerGap,
+          runSpacing: AppTokens.innerGap,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppTokens.innerGap),
-            for (final e in nonzero)
-              Padding(
-                padding: const EdgeInsetsDirectional.symmetric(
-                  vertical: AppTokens.innerGap,
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: const Text('Month'),
+                  visualDensity: VisualDensity.compact,
+                  selected: closingMode == ClosingPeriodMode.month,
+                  onSelected: (_) =>
+                      _selectClosingMode(ClosingPeriodMode.month),
                 ),
-                child: MoneyRow(label: e.key, amount: e.value),
+                ChoiceChip(
+                  label: const Text('Year'),
+                  visualDensity: VisualDensity.compact,
+                  selected: closingMode == ClosingPeriodMode.year,
+                  onSelected: (_) => _selectClosingMode(ClosingPeriodMode.year),
+                ),
+              ],
+            ),
+            if (closingMode != ClosingPeriodMode.quick)
+              Container(
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Previous period',
+                      constraints: const BoxConstraints(
+                        minWidth: AppTokens.touch,
+                        minHeight: AppTokens.touch,
+                      ),
+                      icon: const Icon(Icons.navigate_before),
+                      onPressed: () => _stepClosingPeriod(-1),
+                    ),
+                    Flexible(
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: 4,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            closingPeriod.label,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(fontWeight: AppTokens.weightMedium),
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Next period',
+                      constraints: const BoxConstraints(
+                        minWidth: AppTokens.touch,
+                        minHeight: AppTokens.touch,
+                      ),
+                      icon: const Icon(Icons.navigate_next),
+                      onPressed: canGoNext ? () => _stepClosingPeriod(1) : null,
+                    ),
+                  ],
+                ),
               ),
           ],
         ),
-      ),
+        const SizedBox(height: AppTokens.innerGap),
+      ],
     );
   }
 
@@ -225,10 +320,11 @@ class _ReportsPageState extends State<ReportsPage> {
         final customLabel = period == 4 && range != null
             ? day(range!.start) == day(range!.end)
                   ? readableDate(day(range!.start))
-                  : '${readableDate(day(range!.start))} – ${readableDate(day(range!.end))}'
+                  : '${readableDate(day(range!.start))} \u2013 ${readableDate(day(range!.end))}'
             : periods[4];
         final children = <Widget>[
-          if (!widget.history)
+          if (!widget.history) ...[
+            _buildClosingControls(context),
             HorizontalEdgeFade(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -252,7 +348,9 @@ class _ReportsPageState extends State<ReportsPage> {
                               horizontal: 6,
                             ),
                             visualDensity: VisualDensity.compact,
-                            selected: period == i,
+                            selected:
+                                closingMode == ClosingPeriodMode.quick &&
+                                period == i,
                             onSelected: (_) {
                               selectPeriod(i);
                               Scrollable.ensureVisible(
@@ -268,8 +366,8 @@ class _ReportsPageState extends State<ReportsPage> {
                   ],
                 ),
               ),
-            )
-          else
+            ),
+          ] else
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: PopupMenuButton<int>(
@@ -291,98 +389,27 @@ class _ReportsPageState extends State<ReportsPage> {
           const SizedBox(height: AppTokens.gap),
         ];
         if (!widget.history) {
-          final calculation = <String, int>{
-            'Sales': d.report.amounts['sales_paisa']!,
-            AppStrings.costOfItemsSold: -d.report.amounts['cogs_paisa']!,
-            'Expenses': -d.report.amounts['expense_paisa']!,
-            if (d.report.amounts['other_income_paisa'] != 0)
-              'Other income': d.report.amounts['other_income_paisa']!,
-            if (d.report.amounts['stock_loss_paisa'] != 0)
-              'Stock losses': -d.report.amounts['stock_loss_paisa']!,
-            if (d.report.amounts['cash_adjustment_paisa'] != 0)
-              'Cash differences': d.report.amounts['cash_adjustment_paisa']!,
-          };
+          final closing = d.closing!;
+          final activeLabel = _activePeriodLabel();
+          final isPast = _isPastActivePeriod();
           children.addAll([
-            SectionCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(AppStrings.profit),
-                  const SizedBox(height: AppTokens.innerGap),
-                  AmountText(
-                    d.report.profit,
-                    size: AppTokens.heroAmount,
-                    textAlign: TextAlign.start,
-                    wholeRupees: true,
-                  ),
-                  const Divider(height: AppTokens.sectionGap),
-                  for (final item in calculation.entries)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.symmetric(
-                        vertical: 4,
-                      ),
-                      child: MoneyRow(
-                        label: item.key,
-                        amount: item.value,
-                        signed: true,
-                        wholeRupees: item.key == AppStrings.costOfItemsSold,
-                      ),
-                    ),
-                ],
-              ),
-            ),
+            ClosingHeroCard(data: closing, periodLabel: activeLabel),
             const SizedBox(height: AppTokens.sectionGap),
-            group('Owner funds', {
-              'Existing stock added': d.ownerStock,
-              'Cash added': checkedSigned(
-                BigInt.from(d.report.amounts['investment_paisa']!) -
-                    BigInt.from(d.ownerStock),
-              ),
-              'Cash taken': -d.report.amounts['withdrawal_paisa']!,
-            }),
-            if (d.report.amounts.values.every((v) => v == 0))
+            if (closing.hasNoActivity)
               const Padding(
                 padding: EdgeInsetsDirectional.only(
                   bottom: AppTokens.sectionGap,
                 ),
                 child: Text('No activity in this date range.'),
               ),
-            SectionCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Current shop value',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: AppTokens.innerGap),
-                  AmountText(
-                    d.worth,
-                    textAlign: TextAlign.start,
-                    wholeRupees: true,
-                  ),
-                  const SizedBox(height: AppTokens.innerGap),
-                  const Divider(height: AppTokens.gap),
-                  MoneyRow(label: 'Cash', amount: d.cashBalance),
-                  MoneyRow(
-                    label: 'Stock at cost',
-                    amount: d.stockBalance,
-                    wholeRupees: true,
-                  ),
-                  if (d.receivables != 0)
-                    MoneyRow(
-                      label: 'Receivables',
-                      amount: d.receivables,
-                      signed: true,
-                    ),
-                  if (d.payables != 0)
-                    MoneyRow(
-                      label: 'Payables',
-                      amount: -d.payables,
-                      signed: true,
-                    ),
-                ],
-              ),
+            ClosingSalesSplitCard(data: closing),
+            const SizedBox(height: AppTokens.sectionGap),
+            ClosingAdjustmentsCard(data: closing),
+            const SizedBox(height: AppTokens.sectionGap),
+            ClosingShopPositionCard(
+              data: closing,
+              isPastPeriod: isPast,
+              periodLabel: activeLabel,
             ),
             const SizedBox(height: AppTokens.sectionGap),
             ActionRow(
