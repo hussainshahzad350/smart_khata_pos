@@ -189,8 +189,12 @@ class _ReportsPageState extends State<ReportsPage> {
   Widget _buildHubSummaryCard(BuildContext context, ClosingReportData closing) {
     final palette = context.khata;
     final margin = closing.marginLabel;
-    final salesShort = money(roundedRupees(closing.netSalesPaisa));
-    final shopShort = money(roundedRupees(closing.shopValuePaisa));
+    final salesShort = money(
+      roundedRupees(closing.netSalesPaisa),
+    ).replaceFirst('PKR ', '');
+    final shopShort = money(
+      roundedRupees(closing.shopValuePaisa),
+    ).replaceFirst('PKR ', '');
 
     return Material(
       color: Colors.transparent,
@@ -258,6 +262,7 @@ class _ReportsPageState extends State<ReportsPage> {
               Divider(height: 1, color: Colors.white.withValues(alpha: 0.2)),
               const SizedBox(height: AppTokens.innerGap),
               Wrap(
+                alignment: WrapAlignment.spaceBetween,
                 spacing: AppTokens.gap,
                 runSpacing: 4,
                 children: [
@@ -364,7 +369,7 @@ class _ReportsPageState extends State<ReportsPage> {
             _ReportHubItem(
               icon: Icons.assessment_outlined,
               title: 'Closing report',
-              subtitle: 'Monthly & yearly profit, mobiles vs accessories',
+              subtitle: 'Profit, mobiles vs accessories',
               onTap: _openClosingReport,
             ),
           ];
@@ -375,7 +380,11 @@ class _ReportsPageState extends State<ReportsPage> {
               const SizedBox(height: AppTokens.sectionGap),
               Text(
                 'Business reports',
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.khata.grey,
+                  fontWeight: AppTokens.weightMedium,
+                  letterSpacing: 0.2,
+                ),
               ),
               const SizedBox(height: AppTokens.innerGap),
               SectionCard(

@@ -200,54 +200,51 @@ class _ClosingReportPageState extends State<ClosingReportPage> {
   Widget _buildStepper(BuildContext context) {
     final palette = context.khata;
     final canGoNext = _closingPeriod.canGoNext();
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Container(
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: palette.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Previous period',
-              constraints: const BoxConstraints(
-                minWidth: AppTokens.touch,
-                minHeight: AppTokens.touch,
-              ),
-              icon: const Icon(Icons.navigate_before),
-              onPressed: () => _stepPeriod(-1),
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Previous period',
+            constraints: const BoxConstraints(
+              minWidth: AppTokens.touch,
+              minHeight: AppTokens.touch,
             ),
-            Flexible(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.symmetric(horizontal: 6),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    _closingPeriod.label,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: AppTokens.weightMedium,
-                    ),
+            icon: const Icon(Icons.navigate_before),
+            onPressed: () => _stepPeriod(-1),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.symmetric(horizontal: 6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _closingPeriod.label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: AppTokens.weightMedium,
                   ),
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Next period',
-              constraints: const BoxConstraints(
-                minWidth: AppTokens.touch,
-                minHeight: AppTokens.touch,
-              ),
-              icon: const Icon(Icons.navigate_next),
-              onPressed: canGoNext ? () => _stepPeriod(1) : null,
+          ),
+          IconButton(
+            tooltip: 'Next period',
+            constraints: const BoxConstraints(
+              minWidth: AppTokens.touch,
+              minHeight: AppTokens.touch,
             ),
-          ],
-        ),
+            icon: const Icon(Icons.navigate_next),
+            onPressed: canGoNext ? () => _stepPeriod(1) : null,
+          ),
+        ],
       ),
     );
   }

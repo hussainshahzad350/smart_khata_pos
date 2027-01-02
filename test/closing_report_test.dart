@@ -596,10 +596,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Business reports'), findsOneWidget);
       expect(find.text('Closing report'), findsOneWidget);
-      expect(
-        find.text('Monthly & yearly profit, mobiles vs accessories'),
-        findsOneWidget,
-      );
+      expect(find.text('Profit, mobiles vs accessories'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('View transactions'),
         150,
