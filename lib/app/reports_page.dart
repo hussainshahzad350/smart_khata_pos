@@ -16,6 +16,7 @@ import 'redesign_widgets.dart';
 import 'reports/closing_report_models.dart';
 import 'reports/closing_report_page.dart';
 import 'reports/closing_report_queries.dart';
+import 'reports/pdf/pdf_report_page.dart';
 
 /// Compatibility entry point: all transaction routes use the redesigned detail.
 class TransactionPage extends TransactionDetailScreen {
@@ -148,6 +149,15 @@ class _ReportsPageState extends State<ReportsPage> {
       MaterialPageRoute(
         builder: (_) =>
             ClosingReportPage(db: widget.db, onOpenHistory: _openHistory),
+      ),
+    );
+  }
+
+  void _openPdfReport(PdfReportKind kind) {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PdfReportPage(db: widget.db, kind: kind),
       ),
     );
   }
@@ -371,6 +381,30 @@ class _ReportsPageState extends State<ReportsPage> {
               title: 'Closing report',
               subtitle: 'Profit, mobiles vs accessories',
               onTap: _openClosingReport,
+            ),
+            _ReportHubItem(
+              icon: Icons.receipt_long_outlined,
+              title: 'Sales report',
+              subtitle: 'Item-by-item cost, sell & profit PDF',
+              onTap: () => _openPdfReport(PdfReportKind.sales),
+            ),
+            _ReportHubItem(
+              icon: Icons.calendar_view_day_outlined,
+              title: 'Day-wise profit',
+              subtitle: 'Daily split & reconciliation PDF',
+              onTap: () => _openPdfReport(PdfReportKind.dayWiseProfit),
+            ),
+            _ReportHubItem(
+              icon: Icons.inventory_2_outlined,
+              title: 'Stock count sheet',
+              subtitle: 'Printable count sheet (staff-safe)',
+              onTap: () => _openPdfReport(PdfReportKind.stockCount),
+            ),
+            _ReportHubItem(
+              icon: Icons.account_balance_wallet_outlined,
+              title: 'Cash statement',
+              subtitle: 'Opening, cash in/out & closing PDF',
+              onTap: () => _openPdfReport(PdfReportKind.cashStatement),
             ),
           ];
           return ListView(
