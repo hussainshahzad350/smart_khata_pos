@@ -13,8 +13,8 @@ import 'entry_card.dart';
 import 'history_redesign.dart';
 import 'ledger_view.dart';
 import 'redesign_widgets.dart';
-import 'reports/closing_report_cards.dart';
 import 'reports/closing_report_models.dart';
+import 'reports/closing_report_page.dart';
 import 'reports/closing_report_queries.dart';
 
 /// Compatibility entry point: all transaction routes use the redesigned detail.
@@ -48,12 +48,25 @@ class _ReportData {
   final ClosingReportData? closing;
 }
 
+class _ReportHubItem {
+  const _ReportHubItem({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+}
+
 class _ReportsPageState extends State<ReportsPage> {
   DateTimeRange? range;
   String? type, product;
-  int period = 0, limit = 50;
-  ClosingPeriodMode closingMode = ClosingPeriodMode.month;
-  late ClosingPeriod closingPeriod;
+  int period = 5, limit = 50;
+  late ClosingPeriod currentMonth;
   late Future<_ReportData> future;
   static const periods = [
     'Today',
@@ -63,49 +76,18 @@ class _ReportsPageState extends State<ReportsPage> {
     'Custom',
     'All dates',
   ];
+
   @override
   void initState() {
     super.initState();
-    closingPeriod = ClosingPeriod.currentMonth();
-    if (widget.history) {
-      period = 5;
-      closingMode = ClosingPeriodMode.quick;
-    } else {
-      range = closingPeriod.toRange();
+    currentMonth = ClosingPeriod.currentMonth();
+    if (!widget.history) {
+      range = currentMonth.toRange();
     }
     future = load();
   }
 
   String day(DateTime d) => d.toIso8601String().substring(0, 10);
-
-  void _selectClosingMode(ClosingPeriodMode mode) {
-    if (mode == closingMode) return;
-    if (mode == ClosingPeriodMode.month) {
-      closingMode = ClosingPeriodMode.month;
-      final current = ClosingPeriod.currentMonth();
-      closingPeriod = closingPeriod.year < current.year
-          ? ClosingPeriod.month(closingPeriod.year, 12)
-          : current;
-      range = closingPeriod.toRange();
-    } else if (mode == ClosingPeriodMode.year) {
-      closingMode = ClosingPeriodMode.year;
-      closingPeriod = ClosingPeriod.year(closingPeriod.year);
-      range = closingPeriod.toRange();
-    }
-    refresh();
-  }
-
-  void _stepClosingPeriod(int delta) {
-    if (delta < 0) {
-      closingPeriod = closingPeriod.previous();
-    } else if (closingPeriod.canGoNext()) {
-      closingPeriod = closingPeriod.next();
-    } else {
-      return;
-    }
-    range = closingPeriod.toRange();
-    refresh();
-  }
 
   void setRange(int p) {
     final now = DateTime.now().toUtc().add(const Duration(hours: 5));
@@ -142,34 +124,33 @@ class _ReportsPageState extends State<ReportsPage> {
       setRange(p);
     }
     period = p;
-    closingMode = ClosingPeriodMode.quick;
     refresh();
-  }
-
-  String _activePeriodLabel() {
-    if (closingMode != ClosingPeriodMode.quick) {
-      return closingPeriod.fullLabel;
-    }
-    if (period == 4 && range != null) {
-      return day(range!.start) == day(range!.end)
-          ? readableDate(day(range!.start))
-          : '${readableDate(day(range!.start))} \u2013 ${readableDate(day(range!.end))}';
-    }
-    return periods[period];
-  }
-
-  bool _isPastActivePeriod() {
-    if (closingMode != ClosingPeriodMode.quick) {
-      return closingPeriod.isPastPeriod();
-    }
-    if (range == null) return false;
-    return day(range!.end).compareTo(karachiDay(DateTime.now().toUtc())) < 0;
   }
 
   void refresh() => setState(() {
     limit = 50;
     future = load();
   });
+
+  void _openHistory([DateTimeRange? initialRange]) {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            _ReportHistoryPage(db: widget.db, initialRange: initialRange),
+      ),
+    );
+  }
+
+  void _openClosingReport() {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            ClosingReportPage(db: widget.db, onOpenHistory: _openHistory),
+      ),
+    );
+  }
 
   Future<_ReportData> load() async {
     final from = range == null ? null : day(range!.start);
@@ -205,90 +186,157 @@ class _ReportsPageState extends State<ReportsPage> {
     );
   }
 
-  Widget _buildClosingControls(BuildContext context) {
+  Widget _buildHubSummaryCard(BuildContext context, ClosingReportData closing) {
     final palette = context.khata;
-    final canGoNext = closingPeriod.canGoNext();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: AppTokens.innerGap,
-          runSpacing: AppTokens.innerGap,
-          children: [
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                ChoiceChip(
-                  label: const Text('Month'),
-                  visualDensity: VisualDensity.compact,
-                  selected: closingMode == ClosingPeriodMode.month,
-                  onSelected: (_) =>
-                      _selectClosingMode(ClosingPeriodMode.month),
+    final margin = closing.marginLabel;
+    final salesShort = money(roundedRupees(closing.netSalesPaisa));
+    final shopShort = money(roundedRupees(closing.shopValuePaisa));
+
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(AppTokens.radius),
+      child: InkWell(
+        onTap: _openClosingReport,
+        borderRadius: BorderRadius.circular(AppTokens.radius),
+        child: Ink(
+          padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+          decoration: BoxDecoration(
+            gradient: palette.heroGradient,
+            borderRadius: BorderRadius.circular(AppTokens.radius),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppTokens.innerGap,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    '${currentMonth.fullLabel} \u00b7 Net profit',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
+                  ),
+                  if (margin != null)
+                    Container(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$margin margin',
+                        softWrap: false,
+                        style: const TextStyle(
+                          fontSize: AppTokens.caption,
+                          fontWeight: AppTokens.weightMedium,
+                          color: Colors.white,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppTokens.innerGap),
+              AmountText(
+                closing.netProfitPaisa,
+                size: AppTokens.heroAmount,
+                textAlign: TextAlign.start,
+                wholeRupees: true,
+                color: Colors.white,
+                numberStyle: const TextStyle(
+                  fontSize: AppTokens.heroAmount,
+                  fontWeight: AppTokens.weightBold,
                 ),
-                ChoiceChip(
-                  label: const Text('Year'),
-                  visualDensity: VisualDensity.compact,
-                  selected: closingMode == ClosingPeriodMode.year,
-                  onSelected: (_) => _selectClosingMode(ClosingPeriodMode.year),
-                ),
-              ],
-            ),
-            if (closingMode != ClosingPeriodMode.quick)
+              ),
+              const SizedBox(height: AppTokens.compactGap),
+              Divider(height: 1, color: Colors.white.withValues(alpha: 0.2)),
+              const SizedBox(height: AppTokens.innerGap),
+              Wrap(
+                spacing: AppTokens.gap,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    'Sales $salesShort',
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: AppTokens.caption,
+                      color: Colors.white.withValues(alpha: 0.9),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  Text(
+                    'Shop value $shopShort',
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: AppTokens.caption,
+                      color: Colors.white.withValues(alpha: 0.9),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHubRow(BuildContext context, _ReportHubItem item) {
+    final palette = context.khata;
+    return InkWell(
+      onTap: item.onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppTokens.touch + 16),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: AppTokens.gap,
+            vertical: AppTokens.compactGap,
+          ),
+          child: Row(
+            children: [
               Container(
+                width: AppTokens.iconCircle,
+                height: AppTokens.iconCircle,
                 decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: palette.border),
+                  color: palette.info,
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Icon(item.icon, size: 20, color: palette.violet),
+              ),
+              const SizedBox(width: AppTokens.compactGap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    IconButton(
-                      tooltip: 'Previous period',
-                      constraints: const BoxConstraints(
-                        minWidth: AppTokens.touch,
-                        minHeight: AppTokens.touch,
-                      ),
-                      icon: const Icon(Icons.navigate_before),
-                      onPressed: () => _stepClosingPeriod(-1),
-                    ),
-                    Flexible(
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.symmetric(
-                          horizontal: 4,
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            closingPeriod.label,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            softWrap: false,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(fontWeight: AppTokens.weightMedium),
-                          ),
-                        ),
+                    Text(
+                      item.title,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontWeight: AppTokens.weightMedium,
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Next period',
-                      constraints: const BoxConstraints(
-                        minWidth: AppTokens.touch,
-                        minHeight: AppTokens.touch,
-                      ),
-                      icon: const Icon(Icons.navigate_next),
-                      onPressed: canGoNext ? () => _stepClosingPeriod(1) : null,
+                    const SizedBox(height: 2),
+                    Text(
+                      item.subtitle,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: palette.grey),
                     ),
                   ],
                 ),
               ),
-          ],
+              const SizedBox(width: AppTokens.innerGap),
+              Icon(Icons.navigate_next, size: 20, color: palette.grey),
+            ],
+          ),
         ),
-        const SizedBox(height: AppTokens.innerGap),
-      ],
+      ),
     );
   }
 
@@ -309,6 +357,55 @@ class _ReportsPageState extends State<ReportsPage> {
           return const LoadingSkeleton();
         }
         final d = snapshot.data!;
+        if (!widget.history) {
+          final closing = d.closing!;
+          // Data-driven list of live business reports (future PDF reports drop in here).
+          final businessReports = <_ReportHubItem>[
+            _ReportHubItem(
+              icon: Icons.assessment_outlined,
+              title: 'Closing report',
+              subtitle: 'Monthly & yearly profit, mobiles vs accessories',
+              onTap: _openClosingReport,
+            ),
+          ];
+          return ListView(
+            padding: const EdgeInsetsDirectional.all(AppTokens.gap),
+            children: [
+              _buildHubSummaryCard(context, closing),
+              const SizedBox(height: AppTokens.sectionGap),
+              Text(
+                'Business reports',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppTokens.innerGap),
+              SectionCard(
+                padding: EdgeInsetsDirectional.zero,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < businessReports.length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      _buildHubRow(context, businessReports[i]),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppTokens.sectionGap),
+              SectionCard(
+                padding: EdgeInsetsDirectional.zero,
+                child: _buildHubRow(
+                  context,
+                  _ReportHubItem(
+                    icon: Icons.history,
+                    title: 'View transactions',
+                    subtitle: 'Browse all activity in History',
+                    onTap: () => _openHistory(),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+
         final events = ledgerEvents(
           d.rows,
           d.cash,
@@ -323,219 +420,134 @@ class _ReportsPageState extends State<ReportsPage> {
                   : '${readableDate(day(range!.start))} \u2013 ${readableDate(day(range!.end))}'
             : periods[4];
         final children = <Widget>[
-          if (!widget.history) ...[
-            _buildClosingControls(context),
-            HorizontalEdgeFade(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsetsDirectional.only(end: 24),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < 5; i++)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 6),
-                        child: Builder(
-                          builder: (chipContext) => ChoiceChip(
-                            avatar: i == 4
-                                ? const Icon(
-                                    Icons.calendar_today_outlined,
-                                    size: 16,
-                                  )
-                                : null,
-                            tooltip: i == 4 ? R.dateRange : null,
-                            label: Text(i == 4 ? customLabel : periods[i]),
-                            labelPadding: const EdgeInsetsDirectional.symmetric(
-                              horizontal: 6,
-                            ),
-                            visualDensity: VisualDensity.compact,
-                            selected:
-                                closingMode == ClosingPeriodMode.quick &&
-                                period == i,
-                            onSelected: (_) {
-                              selectPeriod(i);
-                              Scrollable.ensureVisible(
-                                chipContext,
-                                alignment: 0.5,
-                                duration: const Duration(milliseconds: 220),
-                                curve: Curves.easeOut,
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ] else
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: PopupMenuButton<int>(
-                tooltip: R.dateRange,
-                onSelected: selectPeriod,
-                itemBuilder: (_) => [
-                  for (var i = 0; i < periods.length; i++)
-                    PopupMenuItem(value: i, child: Text(periods[i])),
-                ],
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: AppTokens.touch),
-                  child: Chip(
-                    avatar: const Icon(Icons.calendar_today_outlined),
-                    label: Text(period == 4 ? customLabel : periods[period]),
-                  ),
-                ),
-              ),
-            ),
-          const SizedBox(height: AppTokens.gap),
-        ];
-        if (!widget.history) {
-          final closing = d.closing!;
-          final activeLabel = _activePeriodLabel();
-          final isPast = _isPastActivePeriod();
-          children.addAll([
-            ClosingHeroCard(data: closing, periodLabel: activeLabel),
-            const SizedBox(height: AppTokens.sectionGap),
-            if (closing.hasNoActivity)
-              const Padding(
-                padding: EdgeInsetsDirectional.only(
-                  bottom: AppTokens.sectionGap,
-                ),
-                child: Text('No activity in this date range.'),
-              ),
-            ClosingSalesSplitCard(data: closing),
-            const SizedBox(height: AppTokens.sectionGap),
-            ClosingAdjustmentsCard(data: closing),
-            const SizedBox(height: AppTokens.sectionGap),
-            ClosingShopPositionCard(
-              data: closing,
-              isPastPeriod: isPast,
-              periodLabel: activeLabel,
-            ),
-            const SizedBox(height: AppTokens.sectionGap),
-            ActionRow(
-              icon: Icons.history,
-              title: 'View transactions',
-              onTap: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      _ReportHistoryPage(db: widget.db, initialRange: range),
-                ),
-              ),
-            ),
-          ]);
-        } else {
-          children.addAll([
-            Wrap(
-              spacing: AppTokens.innerGap,
-              runSpacing: AppTokens.innerGap,
-              children: [
-                for (final f in <String?, String>{
-                  null: 'All',
-                  'SALE': 'Sales',
-                  'PURCHASE': 'Purchases',
-                  'CASH': 'Cash',
-                  'EXPENSE': 'Expenses',
-                }.entries)
-                  ChoiceChip(
-                    label: Text(f.value),
-                    selected: type == f.key,
-                    onSelected: (_) {
-                      type = f.key;
-                      refresh();
-                    },
-                  ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PopupMenuButton<int>(
+              tooltip: R.dateRange,
+              onSelected: selectPeriod,
+              itemBuilder: (_) => [
+                for (var i = 0; i < periods.length; i++)
+                  PopupMenuItem(value: i, child: Text(periods[i])),
               ],
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: AppTokens.touch),
+                child: Chip(
+                  avatar: const Icon(Icons.calendar_today_outlined),
+                  label: Text(period == 4 ? customLabel : periods[period]),
+                ),
+              ),
             ),
-            ExpansionTile(
-              title: const Text('More filters'),
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: product,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Product'),
-                  items: [
-                    const DropdownMenuItem<String>(
-                      value: null,
-                      child: Text('All products'),
-                    ),
-                    for (final p in d.products)
-                      DropdownMenuItem(
-                        value: p.read<String>('id'),
-                        child: Text(p.read<String>('name')),
-                      ),
-                  ],
-                  onChanged: (v) {
-                    product = v;
+          ),
+          const SizedBox(height: AppTokens.gap),
+          Wrap(
+            spacing: AppTokens.innerGap,
+            runSpacing: AppTokens.innerGap,
+            children: [
+              for (final f in <String?, String>{
+                null: 'All',
+                'SALE': 'Sales',
+                'PURCHASE': 'Purchases',
+                'CASH': 'Cash',
+                'EXPENSE': 'Expenses',
+              }.entries)
+                ChoiceChip(
+                  label: Text(f.value),
+                  selected: type == f.key,
+                  onSelected: (_) {
+                    type = f.key;
                     refresh();
                   },
                 ),
-              ],
-            ),
-            const SizedBox(height: AppTokens.gap),
-            HistoryCashSummary(
-              range: range,
-              amount: checkedSigned(
-                events.fold(
-                  BigInt.zero,
-                  (sum, e) => sum + BigInt.from(e.cashEffect),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppTokens.gap),
-          ]);
-          String? lastDay;
-          for (final event in events.take(limit)) {
-            if (lastDay != event.day) {
-              children.add(
-                Padding(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    vertical: AppTokens.innerGap,
+            ],
+          ),
+          ExpansionTile(
+            title: const Text('More filters'),
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: product,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Product'),
+                items: [
+                  const DropdownMenuItem<String>(
+                    value: null,
+                    child: Text('All products'),
                   ),
-                  child: Text(
-                    postingDayLabel(event.day),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              );
-              lastDay = event.day;
-            }
-            children.add(
-              EntryCard(
-                row: event.original,
-                cash: event.displayCash,
-                cancelled: event.cancelled,
-                subtitleOverride: cancellationDescription(event),
-                itemsSummary: d.entryItems[event.original.read<String>('id')],
-                onTap: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => TransactionPage(
-                      db: widget.db,
-                      id: event.original.read<String>('id'),
+                  for (final p in d.products)
+                    DropdownMenuItem(
+                      value: p.read<String>('id'),
+                      child: Text(p.read<String>('name')),
                     ),
-                  ),
+                ],
+                onChanged: (v) {
+                  product = v;
+                  refresh();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTokens.gap),
+          HistoryCashSummary(
+            range: range,
+            amount: checkedSigned(
+              events.fold(
+                BigInt.zero,
+                (sum, e) => sum + BigInt.from(e.cashEffect),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppTokens.gap),
+        ];
+        String? lastDay;
+        for (final event in events.take(limit)) {
+          if (lastDay != event.day) {
+            children.add(
+              Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  vertical: AppTokens.innerGap,
+                ),
+                child: Text(
+                  postingDayLabel(event.day),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
             );
-            children.add(const SizedBox(height: AppTokens.innerGap));
+            lastDay = event.day;
           }
-          if (events.isEmpty) {
-            children.add(
-              const Text('No matching entries. Try different filters.'),
-            );
-          }
-          if (events.length > limit) {
-            children.add(
-              TextButton(
-                onPressed: () => setState(() => limit += 50),
-                child: const Text('Load more'),
+          children.add(
+            EntryCard(
+              row: event.original,
+              cash: event.displayCash,
+              cancelled: event.cancelled,
+              subtitleOverride: cancellationDescription(event),
+              itemsSummary: d.entryItems[event.original.read<String>('id')],
+              onTap: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => TransactionPage(
+                    db: widget.db,
+                    id: event.original.read<String>('id'),
+                  ),
+                ),
               ),
-            );
-          }
+            ),
+          );
+          children.add(const SizedBox(height: AppTokens.innerGap));
+        }
+        if (events.isEmpty) {
+          children.add(
+            const Text('No matching entries. Try different filters.'),
+          );
+        }
+        if (events.length > limit) {
+          children.add(
+            TextButton(
+              onPressed: () => setState(() => limit += 50),
+              child: const Text('Load more'),
+            ),
+          );
         }
         return ListView(
-          padding: const EdgeInsets.all(AppTokens.gap),
+          padding: const EdgeInsetsDirectional.all(AppTokens.gap),
           children: children,
         );
       },

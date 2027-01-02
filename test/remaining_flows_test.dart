@@ -219,14 +219,21 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpAndSettle();
 
+      // Lands on Reports Hub first.
+      expect(find.text('Business reports'), findsOneWidget);
+      expect(find.text('Closing report'), findsOneWidget);
+      await tester.tap(find.text('Closing report'));
+      await tester.pumpAndSettle();
+
       expect(find.text('Net profit'), findsWidgets);
       expect(find.text('Gross profit'), findsWidgets);
       expect(find.text('Add: Other income'), findsNothing);
 
-      // Quick period chips are directly visible and tappable.
+      // Single scrollable pill row contains the 6 period options.
       for (final label in [
+        'Month',
+        'Year',
         'Today',
-        'Yesterday',
         '7 days',
         '30 days',
         'Custom',
@@ -263,16 +270,15 @@ void main() {
       expect(shopValueAmount.textAlign, TextAlign.start);
 
       await tester.scrollUntilVisible(
-        find.widgetWithText(ChoiceChip, 'Yesterday'),
+        find.widgetWithText(ChoiceChip, '30 days'),
         -150,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Yesterday'));
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, '30 days'));
       await tester.pumpAndSettle();
-      expect(find.text('No activity in this date range.'), findsOneWidget);
-
       await tester.tap(find.widgetWithText(ChoiceChip, '30 days'));
       await tester.pumpAndSettle();
+      expect(find.text('Last 30 days'), findsOneWidget);
       expect(find.text('No activity in this date range.'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());

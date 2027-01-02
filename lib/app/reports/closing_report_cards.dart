@@ -4,6 +4,87 @@ import '../../core/finance.dart';
 import '../design.dart';
 import 'closing_report_models.dart';
 
+/// Compact label + tabular amount row with optional `currency` (empty string
+/// omits repeated `PKR` inside cards that declare `PKR` once in the header).
+class _PlainMoneyRow extends StatelessWidget {
+  const _PlainMoneyRow({
+    required this.label,
+    required this.amount,
+    this.size = AppTokens.listAmount,
+    this.signed = false,
+    this.color,
+    this.labelStyle,
+    this.numberStyle,
+  });
+
+  final String label;
+  final int amount;
+  final double size;
+  final bool signed;
+  final Color? color;
+  final TextStyle? labelStyle;
+  final TextStyle? numberStyle;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final value = AmountText(
+        amount,
+        size: size,
+        currency: '',
+        signed: signed,
+        color: color,
+        numberStyle: numberStyle,
+        wholeRupees: true,
+        textAlign: TextAlign.end,
+      );
+      final labelWidget = Text(label, style: labelStyle);
+      return Padding(
+        padding: const EdgeInsetsDirectional.symmetric(vertical: 4),
+        child:
+            MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
+                bounds.maxWidth < 280
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [labelWidget, value],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: labelWidget),
+                  const SizedBox(width: AppTokens.innerGap),
+                  Expanded(flex: 2, child: value),
+                ],
+              ),
+      );
+    },
+  );
+}
+
+/// Subtle top-right `PKR` unit header used on Cards 2 & 3.
+class _CardUnitHeader extends StatelessWidget {
+  const _CardUnitHeader({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: AppTokens.innerGap,
+    runSpacing: 2,
+    children: [
+      Text(title, style: Theme.of(context).textTheme.titleMedium),
+      Text(
+        'PKR',
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: context.khata.grey),
+      ),
+    ],
+  );
+}
+
 /// Card 1: Hero Net Profit with integer-rounded Margin % pill.
 class ClosingHeroCard extends StatelessWidget {
   const ClosingHeroCard({
@@ -83,7 +164,7 @@ class ClosingHeroCard extends StatelessWidget {
   }
 }
 
-/// Card 2: Sales & Gross Profit mini-table (Mobiles | Accessories | Total).
+/// Card 2: Sales & profit mini-table (`Mobiles | Access. | Total`).
 ///
 /// Omits repeated `PKR` prefixes inside table cells and shows `Returns` only
 /// as an informational caption so net sales are never double-subtracted.
@@ -92,13 +173,9 @@ class ClosingSalesSplitCard extends StatelessWidget {
 
   final ClosingReportData data;
 
-  Widget _headerCell(
-    BuildContext context,
-    String text, {
-    TextAlign align = TextAlign.end,
-  }) => Text(
+  Widget _headerCell(BuildContext context, String text) => Text(
     text,
-    textAlign: align,
+    textAlign: TextAlign.end,
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -152,7 +229,7 @@ class ClosingSalesSplitCard extends StatelessWidget {
               child: Text(label, maxLines: 1, style: labelStyle),
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 10),
           Expanded(
             flex: 2,
             child: _amountCell(
@@ -162,7 +239,7 @@ class ClosingSalesSplitCard extends StatelessWidget {
               signed: signed,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 10),
           Expanded(
             flex: 2,
             child: _amountCell(
@@ -172,7 +249,7 @@ class ClosingSalesSplitCard extends StatelessWidget {
               signed: signed,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 10),
           Expanded(
             flex: 2,
             child: _amountCell(
@@ -205,25 +282,29 @@ class ClosingSalesSplitCard extends StatelessWidget {
               color: palette.ink,
             ),
           ),
-          MoneyRow(
+          _PlainMoneyRow(
             label: 'Sales',
             amount: row.salesPaisa,
-            wholeRupees: true,
             size: AppTokens.body,
           ),
-          MoneyRow(
+          _PlainMoneyRow(
             label: 'Cost',
             amount: -row.costPaisa,
             signed: true,
-            wholeRupees: true,
             size: AppTokens.body,
           ),
-          MoneyRow(
+          _PlainMoneyRow(
             label: 'Gross profit',
             amount: row.profitPaisa,
             signed: true,
-            wholeRupees: true,
             size: AppTokens.body,
+            labelStyle: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: AppTokens.weightBold),
+            numberStyle: const TextStyle(
+              fontSize: AppTokens.body,
+              fontWeight: AppTokens.weightBold,
+            ),
           ),
         ],
       ),
@@ -242,27 +323,13 @@ class ClosingSalesSplitCard extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, bounds) {
           final useStacked = scale >= 1.6 || bounds.maxWidth < 290;
+          final accessoriesHeader = bounds.maxWidth >= 380
+              ? 'Accessories'
+              : 'Access.';
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: AppTokens.innerGap,
-                runSpacing: 2,
-                children: [
-                  Text(
-                    'Sales & gross profit',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Text(
-                    'PKR',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: palette.grey),
-                  ),
-                ],
-              ),
+              const _CardUnitHeader(title: 'Sales & profit'),
               if (returnsCaption != null) ...[
                 const SizedBox(height: 2),
                 Text(
@@ -295,7 +362,7 @@ class ClosingSalesSplitCard extends StatelessWidget {
                 Row(
                   children: [
                     const Expanded(flex: 3, child: SizedBox.shrink()),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 10),
                     Expanded(
                       flex: 2,
                       child: FittedBox(
@@ -304,16 +371,16 @@ class ClosingSalesSplitCard extends StatelessWidget {
                         child: _headerCell(context, 'Mobiles'),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 10),
                     Expanded(
                       flex: 2,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerEnd,
-                        child: _headerCell(context, 'Accessories'),
+                        child: _headerCell(context, accessoriesHeader),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 10),
                     Expanded(
                       flex: 2,
                       child: FittedBox(
@@ -360,7 +427,7 @@ class ClosingSalesSplitCard extends StatelessWidget {
   }
 }
 
-/// Card 3: Income, Expenses & Adjustments reconciling to Net profit.
+/// Card 3: Profit breakdown reconciling to bold Net profit with no repeating `PKR`.
 class ClosingAdjustmentsCard extends StatefulWidget {
   const ClosingAdjustmentsCard({super.key, required this.data});
 
@@ -383,23 +450,18 @@ class _ClosingAdjustmentsCardState extends State<ClosingAdjustmentsCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Income, expenses & adjustments',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+          const _CardUnitHeader(title: 'Profit breakdown'),
           const SizedBox(height: AppTokens.innerGap),
-          MoneyRow(
+          _PlainMoneyRow(
             label: 'Gross profit',
             amount: data.totalSplitProfitPaisa,
             signed: true,
-            wholeRupees: true,
           ),
           if (data.otherIncomePaisa != 0)
-            MoneyRow(
+            _PlainMoneyRow(
               label: 'Add: Other income',
               amount: data.otherIncomePaisa,
               signed: true,
-              wholeRupees: true,
             ),
           Semantics(
             button: hasExpenseBreakdown,
@@ -416,11 +478,10 @@ class _ClosingAdjustmentsCardState extends State<ClosingAdjustmentsCard> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: MoneyRow(
+                        child: _PlainMoneyRow(
                           label: 'Less: Expenses',
                           amount: -data.expensePaisa,
                           signed: true,
-                          wholeRupees: true,
                         ),
                       ),
                       if (hasExpenseBreakdown) ...[
@@ -450,11 +511,10 @@ class _ClosingAdjustmentsCardState extends State<ClosingAdjustmentsCard> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final row in data.expensesByCategory)
-                    MoneyRow(
+                    _PlainMoneyRow(
                       label: row.category,
                       amount: -row.amountPaisa,
                       signed: true,
-                      wholeRupees: true,
                       size: AppTokens.caption,
                       color: palette.grey,
                     ),
@@ -462,33 +522,32 @@ class _ClosingAdjustmentsCardState extends State<ClosingAdjustmentsCard> {
               ),
             ),
           if (data.stockLossPaisa != 0)
-            MoneyRow(
+            _PlainMoneyRow(
               label: 'Less: Stock loss',
               amount: -data.stockLossPaisa,
               signed: true,
-              wholeRupees: true,
             ),
           if (data.costVariancePaisa != 0)
-            MoneyRow(
+            _PlainMoneyRow(
               label: 'Cost adjustments',
               amount: -data.costVariancePaisa,
               signed: true,
-              wholeRupees: true,
             ),
           if (data.cashAdjustmentPaisa != 0)
-            MoneyRow(
+            _PlainMoneyRow(
               label: 'Cash difference',
               amount: data.cashAdjustmentPaisa,
               signed: true,
-              wholeRupees: true,
             ),
           const Divider(height: AppTokens.sectionGap),
-          MoneyRow(
+          _PlainMoneyRow(
             label: 'Net profit',
             amount: data.netProfitPaisa,
             signed: true,
-            wholeRupees: true,
             color: data.netProfitPaisa < 0 ? palette.error : palette.ink,
+            labelStyle: Theme.of(
+              context,
+            ).textTheme.bodyLarge?.copyWith(fontWeight: AppTokens.weightBold),
             numberStyle: const TextStyle(
               fontSize: AppTokens.listAmount,
               fontWeight: AppTokens.weightBold,
@@ -501,6 +560,8 @@ class _ClosingAdjustmentsCardState extends State<ClosingAdjustmentsCard> {
 }
 
 /// Card 4: Shop Position ("As of today") + Period Owner Flow footer.
+///
+/// Shows `PKR` only on the bold headline total; sub-rows omit repeating `PKR`.
 class ClosingShopPositionCard extends StatelessWidget {
   const ClosingShopPositionCard({
     super.key,
@@ -560,32 +621,29 @@ class ClosingShopPositionCard extends StatelessWidget {
             data.shopValuePaisa,
             textAlign: TextAlign.start,
             wholeRupees: true,
+            numberStyle: const TextStyle(
+              fontSize: AppTokens.heroAmount,
+              fontWeight: AppTokens.weightBold,
+            ),
           ),
           const SizedBox(height: AppTokens.innerGap),
           const Divider(height: AppTokens.gap),
-          MoneyRow(
-            label: 'Cash',
-            amount: data.cashBalancePaisa,
-            wholeRupees: true,
-          ),
-          MoneyRow(
+          _PlainMoneyRow(label: 'Cash', amount: data.cashBalancePaisa),
+          _PlainMoneyRow(
             label: 'Stock at cost',
             amount: data.stockBalancePaisa,
-            wholeRupees: true,
           ),
           if (data.receivablesPaisa != 0)
-            MoneyRow(
+            _PlainMoneyRow(
               label: 'To get',
               amount: data.receivablesPaisa,
               signed: true,
-              wholeRupees: true,
             ),
           if (data.payablesPaisa != 0)
-            MoneyRow(
+            _PlainMoneyRow(
               label: 'To give',
               amount: -data.payablesPaisa,
               signed: true,
-              wholeRupees: true,
             ),
           if (hasOwnerFlow) ...[
             const Divider(height: AppTokens.sectionGap),
@@ -597,11 +655,10 @@ class ClosingShopPositionCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             if (data.ownerInvestedPaisa != 0) ...[
-              MoneyRow(
+              _PlainMoneyRow(
                 label: 'Owner invested',
                 amount: data.ownerInvestedPaisa,
                 signed: true,
-                wholeRupees: true,
               ),
               if (data.ownerStockPaisa != 0 && data.ownerCashInvestedPaisa != 0)
                 Padding(
@@ -612,19 +669,17 @@ class ClosingShopPositionCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      MoneyRow(
+                      _PlainMoneyRow(
                         label: 'Cash added',
                         amount: data.ownerCashInvestedPaisa,
                         signed: true,
-                        wholeRupees: true,
                         size: AppTokens.caption,
                         color: palette.grey,
                       ),
-                      MoneyRow(
+                      _PlainMoneyRow(
                         label: 'Existing stock added',
                         amount: data.ownerStockPaisa,
                         signed: true,
-                        wholeRupees: true,
                         size: AppTokens.caption,
                         color: palette.grey,
                       ),
@@ -633,11 +688,10 @@ class ClosingShopPositionCard extends StatelessWidget {
                 ),
             ],
             if (data.ownerWithdrewPaisa != 0)
-              MoneyRow(
+              _PlainMoneyRow(
                 label: 'Owner withdrew',
                 amount: -data.ownerWithdrewPaisa,
                 signed: true,
-                wholeRupees: true,
               ),
           ],
         ],

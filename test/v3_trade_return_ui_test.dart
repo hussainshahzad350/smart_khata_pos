@@ -163,6 +163,8 @@ void main() {
       await tester.pumpWidget(_wrap(ReportsPage(db: db)));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('Closing report'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Shop position'),
         150,

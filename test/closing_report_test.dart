@@ -592,14 +592,64 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Zero overflow at 320 dp width and 200% text scale.
+      // Initial frame lands on the calm Reports Hub.
       expect(tester.takeException(), isNull);
+      expect(find.text('Business reports'), findsOneWidget);
+      expect(find.text('Closing report'), findsOneWidget);
+      expect(
+        find.text('Monthly & yearly profit, mobiles vs accessories'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('View transactions'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('View transactions'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Closing report'),
+        -150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Closing report'));
+      await tester.pumpAndSettle();
+
+      // Tap Closing report to push the dedicated ClosingReportPage.
+      await tester.tap(find.text('Closing report'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Single pill row with exact 6 options.
+      for (final pill in [
+        'Month',
+        'Year',
+        'Today',
+        '7 days',
+        '30 days',
+        'Custom',
+      ]) {
+        expect(find.widgetWithText(ChoiceChip, pill), findsOneWidget);
+      }
 
       // Next button is disabled on current Asia/Karachi month.
       final nextBtn = tester.widget<IconButton>(
         find.widgetWithIcon(IconButton, Icons.navigate_next),
       );
       expect(nextBtn.onPressed, isNull);
+
+      // Stepper hides when switching to a quick preset (Today) and returns on Month.
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Today'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Today'));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithIcon(IconButton, Icons.navigate_before),
+        findsNothing,
+      );
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Month'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Month'));
+      await tester.pumpAndSettle();
 
       // Step back to previous month -> shows "As of today" badge and enables Next.
       await tester.tap(find.widgetWithIcon(IconButton, Icons.navigate_before));
@@ -637,6 +687,32 @@ void main() {
       await tester.tap(find.widgetWithIcon(IconButton, Icons.navigate_next));
       await tester.pumpAndSettle();
 
+      // Card 2 renamed to Sales & profit; Card 3 renamed to Profit breakdown with no repeating PKR on sub-rows.
+      await tester.scrollUntilVisible(
+        find.text('Sales & profit'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Sales & profit'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Profit breakdown'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Profit breakdown'), findsOneWidget);
+
+      // Verify zero PKR prefixes inside Profit breakdown sub-rows.
+      final breakdownCard = find.ancestor(
+        of: find.text('Profit breakdown'),
+        matching: find.byType(SectionCard),
+      );
+      final breakdownAmounts = tester.widgetList<AmountText>(
+        find.descendant(of: breakdownCard, matching: find.byType(AmountText)),
+      );
+      for (final amt in breakdownAmounts) {
+        expect(amt.currency, isEmpty);
+      }
+
       // Expand Expenses breakdown on tap.
       expect(find.text('Rent'), findsNothing);
       await tester.scrollUntilVisible(
@@ -651,15 +727,16 @@ void main() {
       expect(find.text('Rent'), findsOneWidget);
       expect(find.text('Other'), findsOneWidget);
 
-      // View transactions opens HistoryRedesign filtered to the active period.
+      // Bottom card routes to HistoryRedesign filtered to the active period.
+      final viewTxFinder = find.textContaining('transactions');
       await tester.scrollUntilVisible(
-        find.text('View transactions'),
+        viewTxFinder,
         150,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(find.text('View transactions'));
+      await tester.ensureVisible(viewTxFinder);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('View transactions'));
+      await tester.tap(viewTxFinder);
       await tester.pumpAndSettle();
       expect(find.byType(HistoryRedesign), findsOneWidget);
       await tester.pumpWidget(const SizedBox());

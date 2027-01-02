@@ -711,6 +711,8 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
+      await t.tap(find.text('Closing report'));
+      await t.pumpAndSettle();
       expect(find.text('Less: Stock loss'), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
